@@ -2453,7 +2453,7 @@ function invoiceForm(main, doc, preset) {
 <dt>Due date</dt><dd><input type="date" name="dueDate" value="${esc(due)}" aria-label="Due date"></dd>${sentMeta(d)}</dl></div>
 ${itemsCard(items, `<input type="hidden" name="depositCreditRemoved" value="${d.depositCreditRemoved ? 'yes' : ''}"><input type="hidden" name="referralCreditRemoved" value=""><div class="icredit"></div>`, d)}
 <div class="qcard"><h2>Client message</h2><div class="ai-box"><textarea name="notes" rows="3" placeholder="A message to your client, shown on the invoice">${esc(d.notes || '')}</textarea>${aiTextBar('invoice', 'notes')}</div></div>
-${discCard('invoice', d.id ? d.disclaimer || '' : company.invoiceDisclaimer ?? '')}
+${discCard('invoice', d.id || 'disclaimer' in d ? d.disclaimer || '' : company.invoiceDisclaimer ?? '')}
 </div>
 <aside class="qside"><div class="qcard pay-c"><h3>Client payments</h3><p class="muted">How the client can pay this invoice.</p>
 ${planHas('onlinePayments') ? switchRow('allowCard', 'Card payments', on('allowCard') && cardReady(), cardReady() ? '' : cardHint(), !cardReady()) : ''}${achSw('invoice', d)}
@@ -2515,7 +2515,7 @@ function docPage(kind, isNew) {
   return {
     title: `${isNew ? 'New' : 'Edit'} ${kind}`,
     async render(main) {
-      const copy = isNew && kind === 'quote' && qp('copy') ? quoteCopy(byId(D.quotes, qp('copy'))) : null; // Create Similar Quote: filled in, the client left to pick
+      const copy = isNew && qp('copy') ? (kind === 'quote' ? quoteCopy(byId(D.quotes, qp('copy'))) : invoiceCopy(byId(D.invoices, qp('copy')))) : null; // Create Similar Quote / Invoice: filled in, the client to pick
       if (isNew) return phoneMq.matches ? mobileNew(kind, main, { clientId: qp('client'), copy }) : form(main, copy, { clientId: qp('client') });
       const doc = byId(D[kind + 's'], qp('id'));
       if (!doc) { main.innerHTML = `<div class="card"><h1>${kind === 'quote' ? 'Quote' : 'Invoice'} not found</h1><p><a href="/${kind}s" data-link>Back to the list</a></p></div>`; return; }
@@ -3017,17 +3017,17 @@ ${d.status === 'draft' ? `<hr class="mi-sep"><div class="mi-h">Mark as…</div>$
 <a class="mi" href="/api/invoices/${d.id}/pdf" target="_blank" title="Invoice ${esc(d.number)}">${QM.pdf}Print or Save PDF</a>
 ${b('delDoc', 'trash', 'Delete')}</div></details>`;
 }
-// Create Similar Invoice: a new draft for the same client with the same subject, line items, terms and client view (not linked to the job, so no deposit credit twice)
-A.copyInvoice = async (x) => {
-  const i = byId(D.invoices, x.id);
-  const keep = ['clientId', 'subject', 'items', 'taxRate', 'discountType', 'discountValue', 'discountName', 'notes', 'disclaimer', 'internalNotes', 'allowCard', 'allowAch', 'allowZelle', 'allowVenmo', 'allowCashapp', 'allowPaypal', 'allowPartial', 'lateFee', 'paymentTerms', 'showQty', 'showUnit', 'showLineTotals', 'showAccountBalance', 'showLateStamp'];
-  const body = Object.fromEntries(keep.filter((k) => i[k] !== undefined).map((k) => [k, i[k]]));
-  body.items = (body.items || []).filter((it) => !it.lateFee).map(({ job, ...it }) => it); // not its late fees, nor the batch invoice's job marks
-  const today = ymd(new Date()); body.issueDate = today;
-  if (body.paymentTerms && body.paymentTerms !== 'custom') body.dueDate = ymd(addDays(new Date(), Number(body.paymentTerms))); else { body.paymentTerms = '0'; body.dueDate = today; }
-  const saved = await api('POST', '/api/invoices', body);
-  toast(`Invoice ${saved.number} created`); return navigate('/invoices/view?id=' + saved.id);
+// Create Similar Invoice: the New invoice form filled in with the same subject, line items, terms, payments and client view;
+// the original's client is picked to start and can be changed, and nothing is saved until Save (not linked to the job, so no deposit credit twice)
+const invoiceCopy = (i) => {
+  if (!i) return null;
+  const keep = ['subject', 'items', 'taxRate', 'discountType', 'discountValue', 'discountName', 'notes', 'disclaimer', 'internalNotes', 'allowCard', 'allowAch', 'allowZelle', 'allowVenmo', 'allowCashapp', 'allowPaypal', 'allowPartial', 'lateFee', 'paymentTerms', 'showQty', 'showUnit', 'showLineTotals', 'showAccountBalance', 'showLateStamp'];
+  const c = JSON.parse(JSON.stringify(Object.fromEntries(keep.filter((k) => i[k] !== undefined).map((k) => [k, i[k]]))));
+  c.items = (c.items || []).filter((it) => !it.lateFee).map(({ job, ...it }) => it); // not its late fees, nor the batch invoice's job marks
+  if (!c.paymentTerms || c.paymentTerms === 'custom') c.paymentTerms = '0';
+  c.dueDate = ymd(addDays(new Date(), Number(c.paymentTerms))); return c;
 };
+A.copyInvoice = (x) => { const i = byId(D.invoices, x.id); return navigate('/invoices/new?copy=' + encodeURIComponent(x.id) + (i && i.clientId ? '&client=' + encodeURIComponent(i.clientId) : '')); };
 A.markInvoiceSent = async (x) => { await api('PUT', '/api/invoices/' + x.id, { status: 'sent' }); toast('Invoice marked as awaiting payment'); return refresh(); };
 // Create Similar Quote: the New quote form filled in with the same title, line items, options, prices, messages, payments and Estimate / Site visit;
 // the client is left empty to pick, and nothing is saved until Save
@@ -3508,7 +3508,7 @@ function mobileNew(kind, main, preset) {
   if (client) onlyProp();
   main.innerHTML = `<div class="mdoc mnew"><div class="mn-top"><a href="/${kind}s" data-link class="mn-x" aria-label="Close">${X_ICO}</a><h1>New ${kind}</h1><span></span></div>
 <form class="mnew-f" novalidate><h2 class="mn-sh">Service for</h2><div class="mn-who"></div><h2 class="mn-sh">Overview</h2>
-${mField(kind === 'invoice' ? 'Subject' : 'Title', `<input name="${kind === 'invoice' ? 'subject' : 'title'}" maxlength="120" placeholder="${q ? 'e.g. Backyard cleanup' : job ? 'e.g. Streamer Install' : 'e.g. Camera System Install'}" value="${esc((preset.copy || {}).title || '')}">`)}
+${mField(kind === 'invoice' ? 'Subject' : 'Title', `<input name="${kind === 'invoice' ? 'subject' : 'title'}" maxlength="120" placeholder="${q ? 'e.g. Backyard cleanup' : job ? 'e.g. Streamer Install' : 'e.g. Camera System Install'}" value="${esc((preset.copy || {})[kind === 'invoice' ? 'subject' : 'title'] || '')}">`)}
 ${job && canDo('jobs.edit') ? '<div class="mn-fq"></div>' : ''}${job ? mField('Date', `<input type="date" name="date" value="${esc(preset.date || ymd(new Date()))}">`) + repeatCard({}, preset.date || ymd(new Date())) : ''}${q ? estCard(preset.copy || {}) : ''}
 <button class="btn ms-save">Save</button>${q && (planHas('snapQuote') || canDo('quotes')) ? `<button class="btn alt ms-snap" data-snap="1">${svgIcon(SNAP_CAM, 20)}<span>Snap to quote: draft from photos</span></button>` : ''}<p class="muted mn-next">${job ? 'You’ll set the time and team next.' : 'You’ll add line items next.'}</p></form></div>`;
   const f = $('form', main); const who = $('.mn-who', f); if (job) wireRepeat(f);
@@ -3569,7 +3569,7 @@ ${newOk ? `<div class="mn-row">${ic.contact}<div class="mn-stack"><input name="f
         const saved = await saveJobWithRepeat({}, { ...b, ...(fromQ ? { quoteId: fromQ.id } : {}), date: v('date'), startTime: '09:00', endTime: '11:00', status: 'scheduled', staffIds: [], ...where }, readRepeat(f), f); // with its Repeats settings
         return navigate('/jobs/edit?id=' + saved.id);
       }
-      const cp = q && preset.copy; // Create Similar Quote: the original's line items, prices and messages (the address and tax from this client's property)
+      const cp = preset.copy; // Create Similar Quote / Invoice: the original's line items, prices and messages (the address and tax from this client's property)
       const saved = await api('POST', `/api/${kind}s`, { items: [], disclaimer: q ? company.quoteDisclaimer ?? DEFAULT_DISCLAIMER : company.invoiceDisclaimer ?? '', ...(cp || {}), ...b, ...where, ...(q ? {} : { paymentTerms: client.paymentTerms || '0', dueDate: ymd(addDays(new Date(), Number(client.paymentTerms) || 0)) }) });
       await navigate(`/${kind}s/view?id=${saved.id}`);
       if (!cp) A.mEdit({ kind, id: saved.id, sec: 'item', i: '' });
