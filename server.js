@@ -2786,6 +2786,12 @@ const EMAIL_TEMPLATES = {
     body: '# Your site visit is booked\n\nHello {{client_name}},\n\nYour site visit is booked:\n\n> **{{date}} at {{time}}**\n> {{staff_name}} · {{duration}}\n> {{address}}\n\nWe\x27ll look at the details on site, then send you the quote to approve and sign. Need a different time? You can change or cancel it here:\n\n[View your booking]({{link}})\n\n{{company_name}}',
     vars: { client_name: 'Client name', company_name: 'Your business name', company_email: 'Your business email', date: 'Visit date', time: 'Start time', staff_name: 'Who goes on the visit', duration: 'How long it takes', address: 'Address', link: 'Link to the booking' },
   },
+  surveyCancelled: { // Site visit: the business cancelled it (Cancel Visit on its page, with Email the client ticked)
+    label: 'Site visit cancelled', description: 'Sent when you cancel a site visit and choose to email the client.',
+    subject: 'Your site visit with {{company_name}} is cancelled',
+    body: '# Your site visit is cancelled\n\nHello {{client_name}},\n\nWe\x27ve cancelled your site visit:\n\n> **{{date}} at {{time}}**\n> {{address}}\n\nSorry for any trouble. To book another time, get in touch with us at {{company_email}}.\n\n{{company_name}}',
+    vars: { client_name: 'Client name', company_name: 'Your business name', company_email: 'Your business email', date: 'Visit date', time: 'Start time', address: 'Address' },
+  },
   surveyReminder: { // Site visit: a day ahead
     label: 'Site visit reminder', description: 'Sent a day before a site visit.',
     subject: 'Reminder: your site visit with {{company_name}}',
@@ -4677,6 +4683,26 @@ const svyDone = (what) => (req, res) => {
 };
 app.post('/api/site-visits/:id/complete', svyDone('complete'));
 app.post('/api/site-visits/:id/reopen', svyDone('reopen'));
+// Cancel Visit on the visit's page (owners, admins and managers): the visit comes off the calendar. Anyone still on the clock for it is clocked
+// out (their time stays on the timesheet). With a quote still waiting on its visit, the client can book another time from the estimate page,
+// as when they cancel it themselves. email: the client is told (only for a visit that hasn't happened yet).
+app.post('/api/site-visits/:id/cancel', (req, res) => {
+  const u = currentUser(req); const t = svyFind(req, res); if (!t) return;
+  if (!u || !SVY_ROLES.includes(u.role)) return res.status(403).json({ error: 'Only owners, admins and managers can cancel a site visit' });
+  const at = new Date().toISOString(); let clockedOut = 0;
+  for (const e of timeList()) if (e.visitId === t.id && !e.end) { e.end = at; e.autoOut = 'visit-cancelled'; clockedOut++; }
+  const q = t.survey.quoteId ? db.quotes.find((x) => x.id === t.survey.quoteId) : null;
+  db.tasks = db.tasks.filter((x) => x.id !== t.id); if (q && q.surveyTaskId === t.id) q.surveyTaskId = null; save();
+  const c = findClient(t.clientId || (q && q.clientId)); let emailed = false;
+  if (req.body && req.body.email && !t.done && c && c.email) {
+    emailed = true;
+    inClientLang(c.id, () => {
+      const m = renderEmail('surveyCancelled', { client_name: c.name || '', company_name: db.company.name, date: svyDay(t.date), time: pushTime(t.startTime), address: t.address || '' });
+      return notify({ clientId: c.id, channel: 'email', kind: 'survey', refId: q ? q.id : t.id, refNumber: q ? q.number : '', subject: m.subject, body: m.body, html: m.html });
+    }).then(() => save()).catch(() => {});
+  }
+  res.json({ ok: true, clockedOut, emailed, quoteId: q ? q.id : null });
+});
 app.post('/api/site-visits/:id/notes', (req, res) => {
   const u = currentUser(req); const t = svyFind(req, res); if (!t) return;
   const text = String((req.body && req.body.text) || '').trim().slice(0, 5000); if (!text) return res.status(400).json({ error: 'Write a note first' });

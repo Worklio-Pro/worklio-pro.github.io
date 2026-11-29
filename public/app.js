@@ -5098,6 +5098,20 @@ const svClockBadge = (t) => (onThisVisit(t) ? `<span class="vsign clock-badge">�
 // completing it also clocks out everyone still on the clock for it (the server does that and says how many)
 A.svComplete = async (d) => { const r = await api('POST', `/api/site-visits/${d.id}/complete`, {}); const n = r.clockedOut || 0; const out = n ? ` ${n === 1 ? (onThisVisit(byId(D.tasks, d.id)) ? 'You were' : '1 person was') : `${n} people were`} clocked out.` : '';
   toast((!svQuotes() ? 'Site visit completed. Add your notes from the visit.' : svQuote(byId(D.tasks, d.id)) ? 'Site visit completed. Add your notes, then update the final quote.' : 'Site visit completed. Add your notes, then create the final quote.') + out); refresh(); };
+// Cancel Visit (owners, admins and managers): a sheet to confirm, with Email the client for a visit that hasn't happened yet; the visit comes off
+// the calendar and the page goes back to the list (or to the quote it was for)
+A.svCancel = (d) => {
+  const t = byId(D.tasks, d.id); if (!t) return; const c = svClient(t); const q = svQuote(t); const mail = !t.done && !!c.email;
+  const m = modal(t.done ? 'Delete site visit' : 'Cancel site visit', `<form id="svCx"><p style="margin-top:0">${t.done ? 'This visit is marked complete. Deleting it removes it and its visit notes.' : `The visit on <strong>${esc(fmtDate(t.date))}, ${esc(fmtTime(t.startTime))}</strong> comes off the calendar.`}${q && qSvyStage(q) ? ` Quote ${esc(q.number)} stays as it is: the client can book another time from the estimate.` : ''}</p>
+${mail ? `<div class="chk"><label><input type="checkbox" name="email" checked> Email ${esc(c.name || 'the client')} that it’s cancelled</label></div>` : !t.done ? '<p class="muted" style="font-size:13px">This client has no email address, so they won’t be told.</p>' : ''}
+<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Keep it</button><button class="btn danger">${t.done ? 'Delete' : 'Cancel Visit'}</button></div></form>`);
+  const fm = $('#svCx', m);
+  fm.addEventListener('submit', async (e) => { e.preventDefault(); const btn = $('.foot .btn:not(.alt)', fm); btn.disabled = true;
+    try { const r = await api('POST', `/api/site-visits/${t.id}/cancel`, { email: !!(fm.email && fm.email.checked) }); closeModal(); svEditId = null;
+      const n = r.clockedOut || 0; toast((t.done ? 'Site visit deleted' : 'Site visit cancelled') + (r.emailed ? ': the client was emailed' : '') + (n ? `. ${n === 1 ? '1 person was' : n + ' people were'} clocked out.` : ''));
+      jobView = { ...jobView, kind: 'visits' }; navigate('/jobs'); }
+    catch (x) { btn.disabled = false; toast(x.message, true); } });
+};
 A.svReopen = async (d) => { await api('POST', `/api/site-visits/${d.id}/reopen`, {}); toast('Site visit reopened'); refresh(); };
 // Create final quote: the visit's own quote opens to edit and send; with none, a new draft for the client (visit notes in its internal
 // notes) is made and linked to the visit
@@ -5190,7 +5204,7 @@ ${sec('Who', withClocked(team, 'visit', t.id).length ? `<span class="md-team">${
 ${sec('Instructions', t.description ? `<span class="md-text">${esc(t.description)}</span>` : '<span class="md-text muted">None</span>')}
 ${sec('Visit notes', `<p class="muted" style="margin:-4px 0 10px">What you saw on site. Clients never see these.</p><textarea id="svNote" rows="3" maxlength="5000" placeholder="Add a note from the visit"></textarea><div class="md-acts" style="padding:10px 0 0"><button type="button" class="btn" data-act="svAddNote" data-id="${t.id}">Add note</button></div>
 ${notes.length ? `<ul class="sv-notes">${notes.map((n) => `<li><div class="sv-n-h"><strong>${esc(n.by || 'Someone')}</strong><span class="muted">${esc(fmtDate(n.at.slice(0, 10)))} ${esc(fmtTime(new Date(n.at).toTimeString().slice(0, 5)))}</span>${canDo('jobs.edit') || (me && n.byId === me.id) ? `<button type="button" class="link-btn" data-act="svDelNote" data-id="${t.id}" data-n="${esc(n.id)}" aria-label="Delete note">Delete</button>` : ''}</div><p class="md-text">${esc(n.text)}</p></li>`).join('')}</ul>` : ''}`)}
-${svQuotes() ? sec('Final quote', qCard) : ''}</div>`;
+${svQuotes() ? sec('Final quote', qCard) : ''}${canCal() ? `<div class="md-acts"><button type="button" class="btn alt" data-act="svCancel" data-id="${t.id}">${t.done ? 'Delete Site Visit' : 'Cancel Visit'}</button></div>` : ''}</div>`;
 }
 // A site visit's own page, laid out like a job's: the client, when and who, instructions, visit notes, and the final quote
 PAGES['/jobs/site-visit'] = {
@@ -5207,7 +5221,7 @@ PAGES['/jobs/site-visit'] = {
 ${svQuoteUnsent(q) ? `<p class="muted svq-tip">${t.done ? 'Update the prices from what you saw on site, then send it.' : 'After the visit, update it and send it.'}</p><button type="button" class="btn${t.done ? '' : ' alt'} svq-btn" data-act="svFinalQuote" data-id="${t.id}">Update final quote</button>` : `<button type="button" class="btn alt svq-btn" data-act="svQuoteOpen" data-id="${q.id}">Open quote</button>`}`;
     if (phoneMq.matches) { main.innerHTML = mobileSiteVisit(t, c, q, st, team, notes, qCard); return; } // phones: laid out like the phone job page
     main.innerHTML = `<div class="qview jview svview"><div class="qpage"><div class="qmain"><div class="qtop"><div class="qtop-l"><a href="/jobs" data-link class="back">← Site visits</a><span class="cstatus ${SV_CLASS[st]}">${SV_STATUS[st]}</span>${svClockBadge(t)}</div>
-<div class="actions">${svClockBtn(t)}${canCal() ? `<button type="button" class="btn alt" data-act="svOpen" data-id="${t.id}">${t.done ? 'Edit' : 'Reschedule'}</button>` : ''}${!svCanDo(t) ? '' : t.done ? `<button type="button" class="btn alt" data-act="svReopen" data-id="${t.id}">↺ Reopen</button>` : `<button type="button" class="btn" data-act="svComplete" data-id="${t.id}">Mark Complete</button>`}</div></div>
+<div class="actions">${svClockBtn(t)}${canCal() ? `<button type="button" class="btn alt" data-act="svOpen" data-id="${t.id}">${t.done ? 'Edit' : 'Reschedule'}</button>` : ''}${canCal() ? `<button type="button" class="btn alt" data-act="svCancel" data-id="${t.id}">${t.done ? 'Delete' : 'Cancel Visit'}</button>` : ''}${!svCanDo(t) ? '' : t.done ? `<button type="button" class="btn alt" data-act="svReopen" data-id="${t.id}">↺ Reopen</button>` : `<button type="button" class="btn" data-act="svComplete" data-id="${t.id}">Mark Complete</button>`}</div></div>
 <div class="vhead"><div class="vtitle-row"><h1 class="vtitle">Site visit</h1></div>
 <div class="qhead"><div class="qclient"><div class="vclient"><span>${esc(c.name || c.company || 'No client')}</span>${c.id ? clientMenu(c) : ''}</div><div class="muted qlabel">Property address</div><div class="qaddr">${esc(t.address || c.address || '') || none('No address on file')}</div>${dirLink(t.address || c.address || '')}
 ${c.phone || c.email ? `<div class="vclient-c">${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(fmtUsPhone(c.phone))}</a>` : ''}${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</div>` : ''}</div>
