@@ -405,7 +405,7 @@ function smtpSend({ host, port, user, pass }, { from, fromName, to, replyTo, sub
     const reply = () => new Promise((r) => { if (ready.length) r(ready.shift()); else waiting = r; });
     const step = async (line, expect) => { if (line) sock.write(line + '\r\n'); const r = await reply(); if (r.code !== expect) throw new Error(r.text); };
     (async () => {
-      await step(null, 220); await step('EHLO localhost', 250);
+      await step(null, 220); await step('EHLO ' + ((clean(from).split('@')[1] || '').replace(/[^a-z0-9.-]/gi, '') || 'localhost'), 250); // greet as the sending domain: spam filters mark down "localhost"
       await step('AUTH PLAIN ' + Buffer.from(`\0${user}\0${pass}`).toString('base64'), 235);
       await step(`MAIL FROM:<${clean(from)}>`, 250); await step(`RCPT TO:<${clean(to)}>`, 250); await step('DATA', 354);
       sock.write(msg + '\r\n.\r\n'); await step(null, 250);
