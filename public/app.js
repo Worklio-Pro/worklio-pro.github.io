@@ -235,7 +235,7 @@ const role = () => (me && me.role) || 'owner';
 const isAdminMe = () => ['owner', 'admin'].includes(role());
 const canDo = (k) => isAdminMe() || !!(me && (me.perms || []).includes(k));
 const OWNER_PAGES = ['/settings/billing']; // the business's subscription: the owner only
-const memberCan = (path) => (OWNER_PAGES.includes(path) ? role() === 'owner' || (role() === 'admin' && pausedNow()) : isAdminMe() || !!(me && me.pages && me.pages.includes(path)));
+const memberCan = (path) => path === '/search' || (OWNER_PAGES.includes(path) ? role() === 'owner' || (role() === 'admin' && pausedNow()) : isAdminMe() || !!(me && me.pages && me.pages.includes(path)));
 // body classes that hide what a role can't do (styles.css): .limit for anyone but owner/admin, p-<permission> for each permission
 function permClasses() { const b = document.body; const lim = !isAdminMe(); b.classList.toggle('limit', lim); [...b.classList].filter((c) => c.startsWith('p-')).forEach((c) => b.classList.remove(c)); if (lim) (me && me.perms || []).forEach((k) => b.classList.add('p-' + k.replace('.', '-'))); }
 // the account's plan (from /api/company): features it includes and pages it doesn't. The server enforces the same.
@@ -368,8 +368,11 @@ const NAV_ICONS = {
 // Alpha → Settings → Menu icons can change them (sent with the account info)
 const iconOf = (p) => { const ni = company.account && company.account.navIcons; const hub = MK_PAGES.includes(p) && mkHub(); return (ni && (ni[p] || (hub && ni['/marketing/dashboard']))) || NAV_ICONS[hub ? '/marketing/dashboard' : p]; };
 const navIcon = (p) => (iconOf(p) ? `<span class="nav-ic">${bico(iconOf(p))}</span>` : '<span class="nav-ic"></span>');
+// Quotes and Jobs are under More; Search (recent activity, and a search across clients, quotes, jobs and invoices) takes their place.
+// Anyone can open Search: it only lists what their other pages let them see
+const BNAV_SEARCH = ['/search', 'Search', '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'];
 function renderBottomNav(path) {
-  const items = BNAV.filter(([p]) => memberCan(p) && !planLocked(p)).slice(0, 4);
+  const items = [...BNAV.filter(([p]) => !['/quotes', '/jobs'].includes(p) && memberCan(p) && !planLocked(p)).slice(0, 2), BNAV_SEARCH];
   $('#bnav').innerHTML = items.map(([p, l, d]) => { const on = p === path || (!navPaths.includes(path) && path.startsWith(p + '/')); return `<a href="${p}" data-link class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${bico(iconOf(p) || d)}<span>${l}</span></a>`; }).join('')
     + `<button type="button" data-act="toggleSide" aria-label="More menu" aria-expanded="false">${bico('<path d="M4 6h16M4 12h16M4 18h16"/>')}<span>More</span></button>`;
 }
@@ -3599,6 +3602,52 @@ function mobileList(main, o) {
 }
 A.mlChip = (x) => { mlState.onStatus(x.k); refresh(); };
 A.mlOpen = (x) => navigate(x.href);
+
+/* ===== Search (the phone tab bar's Search): recently active clients, quotes, jobs and invoices, newest first, and a search across them.
+   The chips narrow it to one kind. Each kind shows only when this login can open its page. Typing also lists matching pages and settings. ===== */
+let srState = { q: '', type: '' };
+const SR_PERSON = '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>';
+const SR_COMPANY = '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3"/>';
+// the last thing that happened to a record (there's no "last changed" date): created, sent, approved, signed, paid, completed, or a visit that's been
+const srAt = (x, extra = []) => { const now = new Date().toISOString(); return [x.createdAt, x.sentAt, x.approvedAt, x.signedAt, x.declinedAt, x.paidAt, x.completedAt, ...extra].filter((s) => s && String(s) <= now).map(String).sort().pop() || ''; };
+function srItems() {
+  const can = (p) => memberCan(p) && !planLocked(p);
+  const cn = (id) => { const c = byId(D.clients, id); return c ? c.name || c.company || '' : ''; };
+  const words = (...a) => a.filter((x) => x != null && x !== '').join(' ').toLowerCase();
+  const out = [];
+  if (can('/clients')) D.clients.filter((c) => !c.archived).forEach((c) => out.push({ type: 'clients', at: srAt(c), name: c.name || c.company, meta: [c.address ? splitAddr(c.address).street : ''], label: '', ic: c.company && c.company !== c.name ? SR_COMPANY : SR_PERSON, href: '/clients/view?id=' + c.id, words: words(c.name, c.company, c.email, c.phone, c.address) }));
+  if (can('/quotes')) D.quotes.forEach((q) => { const st = quoteStatus(q); out.push({ type: 'quotes', at: srAt(q), name: cn(q.clientId) || `Quote #${q.number}`, meta: [mAmt(q.total), q.title], label: Q_STATUS[st] || st, cls: 'q-' + st, ic: NAV_ICONS['/quotes'], href: '/quotes/view?id=' + q.id, words: words(cn(q.clientId), '#' + q.number, q.number, q.title, q.address, money(q.total)) }); });
+  if (can('/jobs')) D.jobs.forEach((j) => { const st = jobStatus(j); const amt = canDo('jobs.prices') ? jobTotal(j) : null; out.push({ type: 'jobs', at: srAt(j, j.date <= ymd(new Date()) ? [j.date] : []), name: cn(j.clientId) || `Job #${j.number}`, meta: [amt == null ? '' : mAmt(amt), j.title], label: J_STATUS[st], cls: J_CLASS[st], ic: NAV_ICONS['/jobs'], href: '/jobs/edit?id=' + j.id, words: words(cn(j.clientId), '#' + j.number, j.number, j.title, j.address) }); });
+  if (can('/invoices')) D.invoices.forEach((i) => out.push({ type: 'invoices', at: srAt(i, [i.issueDate]), name: cn(i.clientId) || `Invoice #${i.number}`, meta: [mAmt(i.total), invSubject(i)], label: I_STATUS[i.displayStatus] || i.displayStatus, cls: I_CLASS[i.displayStatus], ic: NAV_ICONS['/invoices'], href: '/invoices/view?id=' + i.id, words: words(cn(i.clientId), '#' + i.number, i.number, invSubject(i), i.address, money(i.total)) }));
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+const SR_TYPES = [['clients', 'Clients', '/clients'], ['quotes', 'Quotes', '/quotes'], ['jobs', 'Jobs', '/jobs'], ['invoices', 'Invoices', '/invoices']];
+function srRows() {
+  const terms = srState.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = srItems().filter((x) => (!srState.type || x.type === srState.type) && terms.every((t) => x.words.includes(t))).slice(0, terms.length ? 80 : 40);
+  const rows = list.map((x) => `<button type="button" class="ml-row" data-act="mlOpen" data-href="${esc(x.href)}"><span class="ml-ic sr-${x.type}">${svgIcon(x.ic, 24)}</span>
+<span class="ml-main"><strong>${esc(x.name || '—')}</strong><span class="ml-meta">${[mDay(x.at), ...x.meta.map((m) => (m ? esc(m) : ''))].filter(Boolean).join('<i>|</i>')}</span></span>
+${x.label ? `<span class="ml-st"><span>${esc(x.label)}</span><i class="cstatus ${x.cls || ''}"></i></span>` : ''}</button>`).join('');
+  const feats = terms.length && !srState.type ? searchFeatures(srState.q) : [];
+  const kind = (SR_TYPES.find(([k]) => k === srState.type) || [, ''])[1].toLowerCase();
+  return `<h2 class="ml-sub">${terms.length ? 'Results' : 'Recently active'}</h2><div class="ml-rows">${rows || `<p class="muted ml-empty">${terms.length ? `Nothing matches “${esc(srState.q.trim())}”` : `No ${kind || 'activity'} yet`}</p>`}</div>
+${feats.length ? `<h2 class="ml-sub">Pages and settings</h2><div class="ml-rows">${feats.map((f) => `<button type="button" class="ml-row" data-act="mlOpen" data-href="${esc(f.p)}"><span class="ml-main"><strong>${esc(f.l)}</strong><span class="ml-meta">${esc(f.g)}</span></span></button>`).join('')}</div>` : ''}`;
+}
+PAGES['/search'] = {
+  title: 'Search',
+  render(main) {
+    const types = SR_TYPES.filter(([, , p]) => memberCan(p) && !planLocked(p));
+    if (!types.some(([k]) => k === srState.type)) srState.type = '';
+    main.innerHTML = `<div class="mlist srch"><div class="ml-top"><h1 class="ml-h">Search</h1></div>
+<label class="ml-search">${svgIcon(ICONS.search, 22)}<input type="search" id="srq" placeholder="Search" value="${esc(srState.q)}" aria-label="Search clients, quotes, jobs and invoices" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+${types.length > 1 ? `<div class="ml-chips" role="group" aria-label="Show only">${types.map(([k, l, p]) => `<button type="button" class="ml-chip${srState.type === k ? ' on' : ''}" data-act="srType" data-k="${k}" aria-pressed="${srState.type === k}"><span class="sr-${k}">${svgIcon(NAV_ICONS[p], 20)}</span>${l}${srState.type === k ? `<span class="ml-x" aria-label="Clear filter">${X_ICO}</span>` : ''}</button>`).join('')}</div>` : ''}
+<div id="srOut">${srRows()}</div></div>`;
+    const input = $('#srq');
+    input.addEventListener('input', () => { srState.q = input.value; $('#srOut').innerHTML = srRows(); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); }); // closes the phone keyboard so the results show
+  },
+};
+A.srType = (x) => { srState.type = srState.type === x.k ? '' : x.k; PAGES['/search'].render($('#main')); };
 
 /* ===== phones: the job page, tap-to-edit like quotes and invoices. Visit, team, details, instructions,
    line items and notes each open their own page or sheet; team members without “edit jobs” only view. ===== */
