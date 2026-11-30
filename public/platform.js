@@ -2009,7 +2009,7 @@ ${copy(S.connectWebhookUrl, 'Connect webhook URL')}
 ${copy(S.billingWebhookUrl, 'Billing webhook URL')}
 ${I.localhost ? '<p class="muted ig-p" style="margin-top:8px">Stripe can’t reach localhost: set <code>BASE_URL</code> (or <code>PLATFORM_DOMAIN</code>) to your public address first.</p>' : ''}</div></div>`)}
 </div>`;
-  addHolds(box, I.holds || {});
+  addHolds(box, I.holds || {}); addPhoneTexts(box, I);
   igTabs(box);
   $$('[data-ai]', box).forEach((c) => c.addEventListener('change', async () => {
     const k = c.dataset.ai; c.disabled = true;
@@ -2112,6 +2112,20 @@ const HOLD_NOTES = {
   ai: 'Claude shows Coming soon in the App Marketplace. The AI switches below still decide which AI features work.',
   stripe: 'Card payments show Coming soon in the App Marketplace and Account Connections. Businesses already set up keep taking payments.',
 };
+// Texts from the sender’s phone: a text sent by hand (Send, receipt, reminder, On my way) opens the sender’s own messaging app,
+// even with Twilio connected. Automatic texts still follow Twilio and Coming soon
+function addPhoneTexts(box, I) {
+  const sec = $$('section.ig', box).find((s) => $('h3', s).textContent === 'Text messages (Twilio)'); if (!sec) return;
+  const at = $('.ig-hold', sec) || $('.ig-h', sec);
+  at.insertAdjacentHTML('afterend', `<label class="sw-row ig-hold"><span>Texts from the sender’s phone<small class="muted">While it’s on, a text someone sends by hand (a quote, invoice, receipt, reminder or On my way) opens their own phone’s messaging app with the message ready, for every business. Automatic texts still go through Twilio, or are only recorded while Coming soon is on. Turn it off once Twilio approves your campaign.</small></span><input type="checkbox" class="sw" data-phone-texts ${I.phoneTexts ? 'checked' : ''}><i></i></label>`);
+  const c = $('[data-phone-texts]', sec);
+  c.addEventListener('change', async () => {
+    c.disabled = true;
+    try { await api('PUT', '/api/platform/phone-texts', { on: c.checked }); toast(c.checked ? 'Texts sent by hand now open the sender’s phone' : 'Texts sent by hand go through Twilio again'); }
+    catch (x) { c.checked = !c.checked; toast(x.message, true); }
+    c.disabled = false;
+  });
+}
 function addHolds(box, holds) {
   IG_TABS.forEach(([k, , title]) => {
     if (!(k in holds)) return; const sec = $$('section.ig', box).find((s) => $('h3', s).textContent === title); if (!sec) return;

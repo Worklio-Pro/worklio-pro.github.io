@@ -543,7 +543,8 @@ const smsBranded = (body) => { const p = `${smsSender()}: `; return String(body)
 // device: a text someone sends by hand (Send, receipt, reminder, On my way). While the platform can't send texts (no Twilio, or its Alpha
 // card on Coming soon) it goes from the sender's own phone instead: the app opens their messaging app with the number and the message
 // filled in (status 'device', the body in the result). Person to person, so no opt-in needed and no sender name or STOP line. Automatic texts stay logged only
-const phoneTexts = () => !smsReady();
+// Alpha → Settings → Integrations → Text messages (Twilio) → Texts from the sender’s phone (on unless turned off): hand-sent texts use the phone even with Twilio connected
+const phoneTexts = () => tenancy.platform().phoneTexts !== false || !smsReady();
 async function notify({ clientId, channel, kind, refId, refNumber, subject, body, html = '', to = '', attachments = [], tag = '', device = false }) { // to: an email address other than the client's (texts always go to the client's number)
   const c = findClient(clientId);
   if (channel === 'sms' && !tenancy.has('sms')) return { id: uid(), at: new Date().toISOString(), clientId, channel, kind, status: 'failed', detail: 'Text messages aren’t included in your plan' };
