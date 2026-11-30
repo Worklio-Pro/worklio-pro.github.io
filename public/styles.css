@@ -1121,6 +1121,7 @@ a.conn-chip{text-decoration:none}a.conn-chip:hover{text-decoration:underline}
 .em-drop{display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 12px;border:1.5px dashed var(--border);border-radius:10px;text-align:center;font-size:13px;color:var(--muted)}.em-drop.over{border-color:var(--brand);background:var(--tint)}
 .em-use{font-size:12px;margin:12px 0 6px}.em-bar{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}.em-bar i{display:block;height:100%;width:0;background:var(--brand)}
 .em-files{display:flex;flex-direction:column;gap:8px;margin-top:14px}.em-up{display:contents}
+.sd-att{margin-top:4px}.sd-att[hidden]{display:none}.sd-att>.em-nh:first-child{margin-top:8px}.sd-att .em-file{margin-bottom:4px}
 .em-nh{margin:18px 0 2px}.em-nsub{margin:0 0 8px;font-size:13px}.em-nimgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
 .em-nimg{position:relative;display:flex;flex-direction:column;gap:4px;margin:0;font-weight:400;font-size:12px;color:var(--muted);cursor:pointer;min-width:0}
 .em-nimg img{width:100%;aspect-ratio:1;object-fit:cover;border:2px solid var(--line);border-radius:8px;background:var(--surface-2)}.em-nimg span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
