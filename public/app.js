@@ -1306,6 +1306,11 @@ const fileIco = (pdf) => `<span class="em-ic${pdf ? ' pdf' : ''}">${QI(pdf ? '<p
 const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 function emailDialog(kind, doc, c, receipt = false) { // receipt: a paid invoice's receipt (the Payment receipt template)
   const word = kind === 'invoice' ? 'invoice' : 'quote'; let files = []; let typed = false;
+  // photos in the notes: this quote / invoice's own, and (an invoice) its job's notes. None ticked to start
+  const jobsOf = kind === 'invoice' ? (D.jobs || []).filter((j) => j.id === doc.jobId || (doc.jobIds || []).includes(j.id)) : [];
+  const seen = new Set(); const noteImgs = [[doc, ''], ...jobsOf.map((j) => [j, `Job #${j.number}`])]
+    .flatMap(([x, from]) => (x.noteEntries || []).flatMap((n) => (n.files || []).filter((fl) => fl.type !== 'pdf' && fl.url).map((fl) => ({ url: fl.url, name: fl.name || 'photo.jpg', from }))))
+    .filter((x) => !seen.has(x.url) && seen.add(x.url));
   const mb = modal(`Email ${receipt ? 'receipt for ' : ''}${word} #${doc.number} to ${c.name || 'the client'}`, `<form class="em-form" data-sticky novalidate><div class="em-grid"><div class="em-main">
 <label class="fl"><span>To</span><input name="to" value="${esc(c.email || '')}" placeholder="Email address (separate several with commas)" autocomplete="off"></label>
 <label class="fl"><span>Subject</span><input name="subject" maxlength="200" placeholder="Loading…"></label>
@@ -1315,7 +1320,8 @@ function emailDialog(kind, doc, c, receipt = false) { // receipt: a paid invoice
 <div class="em-side"><h3>Attachments</h3>
 <div class="em-drop"><button type="button" class="btn alt sm em-pick">Select</button><span>Select or drag files here to upload</span><input type="file" multiple hidden></div>
 <p class="em-use"></p><div class="em-bar"><i></i></div>
-<div class="em-files"><label class="em-file"><input type="checkbox" name="pdf" ${receipt ? 'checked' : ''}>${fileIco(true)}<span><b>${esc(word)}_${esc(String(doc.number).replace(/[^\w-]+/g, ''))}.pdf</b><small><a href="/api/${kind}s/${doc.id}/pdf" target="_blank" title="${esc(word)} ${esc(doc.number)}">Preview</a></small></span></label><div class="em-up"></div></div></div></div>
+<div class="em-files"><label class="em-file"><input type="checkbox" name="pdf" ${receipt ? 'checked' : ''}>${fileIco(true)}<span><b>${esc(word)}_${esc(String(doc.number).replace(/[^\w-]+/g, ''))}.pdf</b><small><a href="/api/${kind}s/${doc.id}/pdf" target="_blank" title="${esc(word)} ${esc(doc.number)}">Preview</a></small></span></label><div class="em-up"></div></div>
+${noteImgs.length ? `<h3 class="em-nh">Photos from notes</h3><p class="muted em-nsub">Tick the ones to attach.</p><div class="em-nimgs">${noteImgs.map((x, i) => `<label class="em-nimg" title="${esc(x.name)}${x.from ? ` (from ${esc(x.from)})` : ''}"><input type="checkbox" data-ni="${i}"><img src="${esc(x.url)}" alt="" loading="lazy"><span>${esc(x.from || x.name)}</span></label>`).join('')}</div>` : ''}</div></div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Send Email</button></div></form>`, true);
   const f = $('form', mb); const picker = $('input[type=file]', mb); const drop = $('.em-drop', mb);
   f.message.addEventListener('input', () => { typed = true; }); f.subject.addEventListener('input', () => { typed = true; });
@@ -1342,7 +1348,19 @@ function emailDialog(kind, doc, c, receipt = false) { // receipt: a paid invoice
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); });
-  $('.em-up', mb).addEventListener('click', (e) => { const b = e.target.closest('.em-x'); if (b) { files.splice(Number(b.dataset.i), 1); draw(); } });
+  $('.em-up', mb).addEventListener('click', (e) => { const b = e.target.closest('.em-x'); if (!b) return; const [gone] = files.splice(Number(b.dataset.i), 1); if (gone && gone.ni != null) { const box = $(`[data-ni="${gone.ni}"]`, mb); if (box) box.checked = false; } draw(); });
+  // a photo from the notes: fetched when ticked and attached like an uploaded file (it counts toward the 10 MB)
+  $$('[data-ni]', mb).forEach((box) => box.addEventListener('change', async () => {
+    const ni = Number(box.dataset.ni); const x = noteImgs[ni];
+    if (!box.checked) { files = files.filter((fl) => fl.ni !== ni); return draw(); }
+    try {
+      const r = await fetch(x.url, { credentials: 'same-origin' }); if (!r.ok) throw new Error(); const blob = await r.blob(); if (!box.checked) return;
+      if (total() + blob.size > EMAIL_FILES_MAX) { box.checked = false; return toast(`${x.name} doesn’t fit in the 10 MB limit`, true); }
+      const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1] || ''); rd.onerror = no; rd.readAsDataURL(blob); });
+      const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+      files.push({ name: /\.\w{2,5}$/.test(x.name) ? x.name : `${x.name}.${ext}`, type: blob.type || 'image/jpeg', size: blob.size, data, ni }); draw();
+    } catch { box.checked = false; toast(`Couldn’t attach ${x.name}`, true); }
+  }));
   draw();
   return sendSubmit(kind, doc, mb, () => ['email'], () => {
     if (!f.message.value.trim()) throw new Error('Write a message first');
