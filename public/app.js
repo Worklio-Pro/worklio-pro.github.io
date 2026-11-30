@@ -3916,7 +3916,7 @@ const quoteStatus = (q) => (quoteJob(q) ? 'converted' : q.status === 'sent' && q
 const qOut = (s) => s === 'sent' || s === 'estimate'; // with the client, waiting for an answer
 const qBadge = (s) => `<span class="cstatus q-${s}">${Q_STATUS[s] || esc(s)}</span>`;
 const moneyShort = (n) => (n >= 1000 ? '$' + (n / 1000).toFixed(n >= 1e5 ? 0 : 1) + 'k' : money(n));
-// The Quotes page opens on Needs action: the client asked for changes, a deposit the client says they sent, approved with no job yet,
+// The Quotes page opens on All. Needs action: the client asked for changes, a deposit the client says they sent, approved with no job yet,
 // and quotes sent 7 or more days ago with no answer. Same layout as Invoices: status tabs, a one-line stats strip, rows grouped by why.
 // Sent: when this quote, job or invoice went to the client by email or text (d.sends from the server, newest first). Up to 3 lines, then how many more
 // Nothing in the message log (imported from another app, or marked Sent by hand): the date it was sent, the same one the Quotes list shows
@@ -3928,7 +3928,7 @@ const sentOnly = (d) => {
 // Sent: the newest send first, then up to two earlier ones; latest: only the newest (quotes). Hovering lists them all
 const sentMeta = (d, latest) => { const s = (d && d.sends) || []; if (!s.length) return d ? sentOnly(d) : ''; const line = (x) => { const t = new Date(x.at); return `${fmtDate(ymd(t))} at ${fmtTime(t.toTimeString().slice(0, 5))} by ${x.channel === 'sms' ? 'text' : 'email'}`; };
   return `<dt>Sent</dt><dd class="sent-dd" title="${esc(s.map(line).join('\n'))}">${s.slice(0, latest ? 1 : 3).map((x, i) => (i ? `<div class="muted sm-l">${line(x)}</div>` : line(x))).join('')}${!latest && s.length > 3 ? `<div class="muted sm-l">${s.length - 3} more before that</div>` : ''}</dd>`; };
-let quoteView = { status: 'action', date: 'all', q: '', sort: 'urgent', dir: 1 }; const quoteSel = new Set(); let quoteStaleIds = [];
+let quoteView = { status: 'all', date: 'all', q: '', sort: 'urgent', dir: 1 }; const quoteSel = new Set(); let quoteStaleIds = [];
 const qDay = (s) => (s || '').slice(0, 10);
 const qSentOn = (q) => qDay(q.sentAt || (q.status !== 'draft' ? q.createdAt : ''));
 const daysSince = (d) => (d ? Math.max(0, Math.round((parseD(ymd(new Date())) - parseD(d)) / 864e5)) : 0);
@@ -3948,7 +3948,7 @@ PAGES['/quotes'] = {
   title: 'Quotes',
   async render(main) {
     const v = quoteView; const day = qDay;
-    if (!v.picked) v.status = D.quotes.some(quoteWhy) ? 'action' : 'all'; // opens on Needs action, or All when nothing needs action
+    if (!v.picked) v.status = 'all'; // opens on All; Needs action is one click away
     const ago = (n) => ymd(addDays(new Date(), -n)); const tomorrow = ymd(addDays(new Date(), 1));
     const convOn = (q) => day((quoteJob(q) || {}).createdAt);
     const inWin = (d, from, to) => d && d >= from && d < to;
@@ -4114,9 +4114,9 @@ const I_CLASS = { overdue: 'q-declined', sent: 'q-sent', partial: 'q-converted',
 const iBadge = (s) => `<span class="cstatus ${I_CLASS[s] || ''}">${I_STATUS[s] || esc(s)}</span>`;
 const invBalance = (i) => (i.status === 'paid' ? 0 : i.balanceDue ?? i.total ?? 0);
 const invSubject = (i) => i.subject || (byId(D.jobs, i.jobId) || {}).title || ((i.items || [])[0] || {}).desc || '';
-// The Invoices page opens on Needs action: past due, and invoices the client says they paid (Zelle, Venmo…) that aren't recorded yet.
+// The Invoices page opens on All. Needs action: past due, and invoices the client says they paid (Zelle, Venmo…) that aren't recorded yet.
 // Status tabs (count and amount owed) replace the old Overview card and Status dropdown; the 30-day stats are one line above them.
-let invView = { status: 'action', date: 'all', q: '', sort: 'urgent', dir: 1 };
+let invView = { status: 'all', date: 'all', q: '', sort: 'urgent', dir: 1 };
 const invSel = new Set(); let invLateIds = [];
 const invClaimed = (i) => !!i.zelleSentAt && i.status !== 'paid';
 const invNeedsAction = (i) => i.displayStatus === 'overdue' || invClaimed(i);
@@ -4131,7 +4131,7 @@ PAGES['/invoices'] = {
   title: 'Invoices',
   async render(main) {
     const v = invView; const day = (s) => (s || '').slice(0, 10);
-    if (!v.picked) v.status = D.invoices.some(invNeedsAction) ? 'action' : 'all'; // opens on Needs action, or All when nothing needs action
+    if (!v.picked) v.status = 'all'; // opens on All; Needs action is one click away
     const ago = (n) => ymd(addDays(new Date(), -n)); const tomorrow = ymd(addDays(new Date(), 1));
     const inWin = (d, from, to) => d && d >= from && d < to;
     const issued = (from, to) => D.invoices.filter((i) => i.status !== 'draft' && inWin(day(i.issueDate), from, to));
@@ -4997,8 +4997,8 @@ function jobStatus(j) {
 }
 // value of a job: its invoices, or the quote it came from when not invoiced yet
 const jobTotal = (j) => { const inv = jobInvoices(j); if (inv.length) return inv.reduce((s, i) => s + (i.total || 0), 0); const add = coAdded(j); if (j.items && j.items.length) return (j.total || 0) + add; const q = byId(D.quotes, j.quoteId); return q ? (q.total || 0) + add : add || null; }; // approved change orders count
-// The Jobs page opens on Needs action: late visits and completed jobs that need an invoice. Same layout as Invoices and Quotes.
-let jobView = { status: 'action', staff: '', q: '', sort: 'urgent', dir: 1 }; const jobSel = new Set();
+// The Jobs page opens on All. Needs action: late visits and completed jobs that need an invoice. Same layout as Invoices and Quotes.
+let jobView = { status: 'all', staff: '', q: '', sort: 'urgent', dir: 1 }; const jobSel = new Set();
 const jobNeedsAction = (j) => ['late', 'invoice'].includes(jobStatus(j));
 const jobInTab = (j, s) => s === 'all' || (s === 'action' ? jobNeedsAction(j) : jobStatus(j) === s);
 // most urgent first: late (oldest first), requires invoicing, today, upcoming (soonest first), then archived and cancelled (newest first)
@@ -5240,7 +5240,7 @@ PAGES['/jobs'] = {
   async render(main) {
     if (jobView.kind === 'visits') { if (canSurvey() || svList().length) return renderSiteVisits(main); jobView.kind = 'jobs'; }
     const v = jobView; const today = ymd(new Date());
-    if (!v.picked) v.status = D.jobs.some(jobNeedsAction) ? 'action' : 'all'; // opens on Needs action, or All when nothing needs action
+    if (!v.picked) v.status = 'all'; // opens on All; Needs action is one click away
     const ago = (n) => ymd(addDays(new Date(), -n)); const ahead = (n) => ymd(addDays(new Date(), n));
     const live = D.jobs.filter((j) => j.status !== 'cancelled');
     const recent = (from, to) => live.filter((j) => j.date >= from && j.date < to);
