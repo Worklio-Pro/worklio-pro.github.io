@@ -3204,8 +3204,39 @@ function mNotesPane(kind, d, older = '') {
   return `<div class="mnt-acts"><button type="button" class="btn alt mcv-noteb" data-act="mNoteEdit" ${at}>Add Note</button><label class="btn alt mnt-cam" aria-label="Take a photo for a new note">${CAM}<input type="file" accept="image/*" capture="environment" hidden data-note-cam data-kind="${kind}" data-id="${d.id}"></label></div>
 ${own.map((n) => noteView(n, { edit: pencil(n) })).join('')}${linked.map((x) => noteView(x.n, { label: x.label })).join('')}${older}${!own.length && !linked.length && !older ? '<p class="muted mnt-none">No notes yet. Clients never see these.</p>' : ''}`;
 }
-// desktop: the same notes and files beside the internal notes
-const noteFilesCard = (kind, d) => { const own = d.noteEntries || []; const linked = linkedNotes(kind, d); return own.length || linked.length ? `<div class="qcard mnt-card"><div class="qcard-h"><h2>Notes and files</h2></div>${own.map((n) => noteView(n, {})).join('')}${linked.map((x) => noteView(x.n, { label: x.label })).join('')}</div>` : ''; };
+// desktop: the same notes and files beside the internal notes; this page's own notes have Edit and Delete (notes linked from another page are changed there)
+const NOTE_TRASH = '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>';
+const noteBtns = (kind, d, n) => `<span class="mnt-btns"><button type="button" class="icon-btn" data-act="noteEdit" data-kind="${kind}" data-id="${d.id}" data-note="${esc(n.id)}" title="Edit note" aria-label="Edit note">${svgIcon('<path d="M17 3a2.850 2.850 0 0 1 4 4L7.500 20.500 2 22l1.500-5.500z"/>', 18)}</button><button type="button" class="icon-btn" data-act="noteDel" data-kind="${kind}" data-id="${d.id}" data-note="${esc(n.id)}" title="Delete note" aria-label="Delete note">${svgIcon(NOTE_TRASH, 18)}</button></span>`;
+const noteFilesCard = (kind, d) => { const own = d.noteEntries || []; const linked = linkedNotes(kind, d); return own.length || linked.length ? `<div class="qcard mnt-card"><div class="qcard-h"><h2>Notes and files</h2></div>${own.map((n) => noteView(n, { edit: noteBtns(kind, d, n) })).join('')}${linked.map((x) => noteView(x.n, { label: x.label })).join('')}</div>` : ''; };
+A.noteDel = async (x) => {
+  if (!confirm('Delete this note and its files? This can’t be undone.')) return;
+  try { await api('DELETE', `/api/${x.kind}s/${x.id}/notes/${x.note}`); toast('Note deleted'); refresh(); } catch (e) { toast(e.message, true); }
+};
+// desktop: Edit note in a popup: the text, its files (remove any, add more) and which linked pages share it
+A.noteEdit = (x) => {
+  const d = byId(D[x.kind + 's'], x.id); const note = d && (d.noteEntries || []).find((n) => n.id === x.note); if (!note) return;
+  const keep = [...(note.files || [])]; const added = []; const links = new Set(note.links || []);
+  const tiles = () => `${keep.map((f, i) => `<div class="mnt-tile">${noteFile(f)}<button type="button" class="mnt-x" data-rm-keep="${i}" aria-label="Remove ${esc(f.name)}">${X_ICO}</button></div>`).join('')}${added.map((f, i) => `<div class="mnt-tile"><span class="mnt-file"><span class="mnt-thumb">${f.dataUrl.startsWith('data:image') ? `<img src="${f.dataUrl}" alt="">` : NOTE_ICO.pdf}</span><span class="mnt-name">${esc(f.name)}</span></span><button type="button" class="mnt-x" data-rm-add="${i}" aria-label="Remove ${esc(f.name)}">${X_ICO}</button></div>`).join('')}
+<label class="mnt-add" title="Attach files and photos" aria-label="Attach files and photos">${svgIcon('<path d="M12 5v14M5 12h14"/>', 26)}<input type="file" accept="image/*,application/pdf" multiple hidden data-add></label>`;
+  const mb = modal('Edit note', `<form class="nte-form" novalidate><label class="fl"><span>Note</span><textarea name="text" rows="4" maxlength="5000">${esc(note.text || '')}</textarea></label>
+<h3 class="nte-h">Files and photos</h3><div class="mnt-tiles">${tiles()}</div>
+${(NOTE_LINK[x.kind] || []).length ? `<h3 class="nte-h">Share with</h3>${NOTE_LINK[x.kind].map(([k, l]) => `<label class="chk-row"><input type="checkbox" name="link" value="${k}" ${links.has(k) ? 'checked' : ''}> ${l} for this ${x.kind}</label>`).join('')}` : ''}
+<div class="foot"><button type="button" class="btn alt nte-del" data-del>Delete note</button><span class="nte-sp"></span><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save</button></div></form>`, true);
+  const f = $('form', mb); const box = $('.mnt-tiles', f); const draw = () => { box.innerHTML = tiles(); };
+  f.addEventListener('change', async (e) => { if (!e.target.matches('[data-add]')) return; try { for (const fl of e.target.files) { if (fl.size > 12e6) { toast(`${fl.name} is too large (12 MB at most)`, true); continue; } added.push(await noteRead(fl)); } draw(); } catch { toast('Couldn’t read that file', true); } });
+  f.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-rm-keep], [data-rm-add], [data-del]'); if (!t) return; e.preventDefault();
+    if (t.dataset.rmKeep !== undefined) { keep.splice(Number(t.dataset.rmKeep), 1); return draw(); }
+    if (t.dataset.rmAdd !== undefined) { added.splice(Number(t.dataset.rmAdd), 1); return draw(); }
+    closeModal(); A.noteDel(x);
+  });
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); const text = f.text.value.trim(); if (!text && !keep.length && !added.length) return toast('Write a note or attach a file', true);
+    const btn = $('.foot .btn:last-child', f); btn.disabled = true;
+    try { await api('PUT', `/api/${x.kind}s/${d.id}/notes/${note.id}`, { text, add: added, keep: keep.map((fl) => fl.url), links: $$('[name=link]:checked', f).map((i) => i.value) }); closeModal(); toast('Note saved'); refresh(); }
+    catch (err) { toast(err.message, true); btn.disabled = false; }
+  });
+};
 // phones: a note's PDF or photo opens inside the app with a Back link, so nobody gets stuck outside it. pdf.js draws every page (iPhones often show only a PDF's first page in a frame); without it, the browser's own view
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const pdfjsReady = () => (window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = PDFJS + 'pdf.min.js'; s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; res(window.pdfjsLib); }; s.onerror = rej; document.head.append(s); }));
