@@ -1478,6 +1478,10 @@ body.ms-open{overflow:hidden}
 @media (orientation:landscape){.sg-page .ms-head{padding:6px calc(14px + env(safe-area-inset-right)) 6px calc(14px + env(safe-area-inset-left))}.sg-page .ms-x{width:36px;height:36px}.sg-page .ms-head h2{font-size:17px}.sg-page .mp-page{padding:6px calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
 .sg{flex-direction:column-reverse}.sg-acts{flex-direction:row;align-items:center;width:auto;padding:4px 10px;border-right:0;border-top:1px solid var(--line)}.sg-acts span,.sg-doc,.sg-label strong,.sg-hint{writing-mode:horizontal-tb}.sg-right{flex-direction:row;align-items:center}.sg-acts button{width:auto;padding:6px 14px}.sg-acts .btn.sg-ok{padding:8px 22px}
 .sg-label{top:8px;left:12px;right:auto;flex-direction:column;gap:0}.sg-doc svg{transform:none}.sg-label strong{margin:0;font-size:22px}}
+/* after Confirm: who signed (over the pad, always upright) */
+.sg-page .mp-page{position:relative}
+.sg-who{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;gap:12px;padding:20px 16px calc(20px + env(safe-area-inset-bottom));background:var(--card);overflow-y:auto}.sg-who[hidden]{display:none}
+.sg-who h2{margin:0;font-size:22px}.sg-who p{margin:0}.sg-who-acts{display:flex;gap:10px;margin-top:6px}.sg-who-acts .btn{flex:1;min-height:48px;font-size:16px}
 /* notes on a quote, job or invoice */
 .mnt-acts{display:flex;gap:10px;padding:18px 14px 6px}.mnt-acts .mcv-noteb{flex:1;width:auto}.btn.mnt-cam{display:grid;place-items:center;flex:none;width:64px;height:50px;padding:0;color:var(--link);cursor:pointer}.mnt-none{padding:12px 14px;margin:0;text-align:center}
 .mnt{padding:16px 14px;border-top:1px solid var(--line)}.mnt:first-of-type{border-top:0}.mnt-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.mnt-h strong{display:block;font-size:17px}.mnt-h small{display:block;margin-top:3px;color:var(--muted);font-size:14px}.mnt-edit{display:grid;padding:4px;border:0;background:none;color:var(--text);cursor:pointer}.mnt-text{margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}

@@ -4756,9 +4756,12 @@ ${s.statement ? `<p class="muted sig-stmt">“${esc(s.statement)}”</p>` : ''}<
     : ''}</div>`; };
 // phones: a full-screen pad for signing sideways. Upright on the screen it reads turned a quarter; once the phone rotates its screen it's laid out normally.
 // The ink is kept across a rotation, and the saved picture is always upright with dark ink
-function mSignPad({ icon, label, amount, save }) {
+// Confirm asks who signed (the client's name to start; someone else may sign for them), then save(dataUrl, name)
+function mSignPad({ icon, label, amount, name = '', save }) {
   const page = mPage('Collect signature', `<div class="sg"><div class="sg-acts"><button type="button" class="sg-skip" data-sg="skip"><span>Skip</span></button><span class="sg-right"><button type="button" class="sg-clear" data-sg="clear"><span>Clear</span></button><button type="button" class="btn sg-ok" data-sg="ok"><span>Confirm</span></button></span></div>
-<div class="sg-pad"><canvas aria-label="Signature pad. Turn the phone sideways and sign with your finger"></canvas><div class="sg-label"><span class="sg-doc">${icon}${esc(label)}</span>${amount ? `<strong>${esc(amount)}</strong>` : ''}</div><span class="sg-hint">Sign here</span></div></div>`, '', true);
+<div class="sg-pad"><canvas aria-label="Signature pad. Turn the phone sideways and sign with your finger"></canvas><div class="sg-label"><span class="sg-doc">${icon}${esc(label)}</span>${amount ? `<strong>${esc(amount)}</strong>` : ''}</div><span class="sg-hint">Sign here</span></div></div>
+<form class="sg-who" hidden novalidate><h2>Who signed?</h2>${mField('Name of person signing*', `<input name="name" maxlength="100" value="${esc(name)}" autocomplete="off" autocapitalize="words" enterkeyhint="done">`)}<p class="muted sm">Change it if someone other than the client signed.</p>
+<div class="sg-who-acts"><button type="button" class="btn alt" data-sg="back">Back</button><button class="btn" data-sg="save">Save signature</button></div></form>`, '', true);
   page.classList.add('sg-page'); const pad = $('.sg-pad', page); const cv = $('canvas', page); const ctx = cv.getContext('2d');
   const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)); const ink = getComputedStyle(pad).color;
   let inked = false; let last = null; let sideways = false;
@@ -4780,24 +4783,32 @@ function mSignPad({ icon, label, amount, save }) {
     const px = x.getImageData(0, 0, o.width, o.height).data; let l = o.width; let r = 0; let t = o.height; let b = 0; for (let yy = 0; yy < o.height; yy++) for (let xx = 0; xx < o.width; xx++) if (px[(yy * o.width + xx) * 4 + 3] > 16) { if (xx < l) l = xx; if (xx > r) r = xx; if (yy < t) t = yy; if (yy > b) b = yy; }
     if (r < l) return o.toDataURL('image/png'); const pad = Math.round(6 * dpr); l = Math.max(0, l - pad); t = Math.max(0, t - pad); r = Math.min(o.width - 1, r + pad); b = Math.min(o.height - 1, b + pad);
     const c = document.createElement('canvas'); c.width = r - l + 1; c.height = b - t + 1; c.getContext('2d').drawImage(o, -l, -t); return c.toDataURL('image/png'); };
-  page.addEventListener('click', async (e) => {
+  const who = $('.sg-who', page); const nameIn = $('input[name=name]', who);
+  page.addEventListener('click', (e) => {
     const b = e.target.closest('[data-sg]'); if (!b) return;
     if (b.dataset.sg === 'skip') return A.mPageBack({}, b);
     if (b.dataset.sg === 'clear') { ctx.clearRect(0, 0, cv.width, cv.height); inked = false; pad.classList.remove('inked'); return; }
+    if (b.dataset.sg === 'back') { who.hidden = true; return; }
+    if (b.dataset.sg !== 'ok') return;
     if (!inked) return toast('Please sign in the box first', true);
-    b.disabled = true; try { await save(upright()); mPagesClose(); toast('Signature saved'); refresh(); } catch (x) { toast(x.message, true); b.disabled = false; }
+    who.hidden = false; nameIn.focus(); nameIn.select();
+  });
+  who.addEventListener('submit', async (e) => {
+    e.preventDefault(); const n = nameIn.value.trim(); if (!n) { nameIn.focus(); return toast('Type the name of the person signing', true); }
+    const btn = $('[data-sg=save]', who); btn.disabled = true;
+    try { await save(upright(), n); mPagesClose(); toast('Signature saved'); refresh(); } catch (x) { toast(x.message, true); btn.disabled = false; }
   });
 }
 A.mSignQuote = (d) => {
   const q = byId(D.quotes, d.id); const c = byId(D.clients, q.clientId) || {};
-  const pad = (option) => { const o = option && q.options.find((x) => x.id === option); mSignPad({ icon: PI.quote, label: `Quote #${q.number}${o ? ` · ${o.name}` : ''}`, amount: money(o ? q.optionTotals[o.id].total : q.total || 0), save: (dataUrl) => api('POST', `/api/quotes/${q.id}/signature`, { name: c.name || 'Client', dataUrl, ...(option ? { option } : {}) }) }); };
+  const pad = (option) => { const o = option && q.options.find((x) => x.id === option); mSignPad({ icon: PI.quote, label: `Quote #${q.number}${o ? ` · ${o.name}` : ''}`, amount: money(o ? q.optionTotals[o.id].total : q.total || 0), name: c.name || '', save: (dataUrl, name) => api('POST', `/api/quotes/${q.id}/signature`, { name, dataUrl, ...(option ? { option } : {}) }) }); };
   if (qHasOpts(q) && !q.chosenOption) return qPickOption(q, 'Which option is the client signing for?', pad); // Good / Better / Best
   return pad();
 };
-A.mSignInvoice = (d) => { const i = byId(D.invoices, d.id); const c = byId(D.clients, i.clientId) || {}; mSignPad({ icon: QM.invoice, label: `Invoice #${i.number}`, amount: money(i.total || 0), save: (dataUrl) => api('POST', `/api/invoices/${i.id}/signature`, { name: c.name || 'Client', dataUrl }) }); };
+A.mSignInvoice = (d) => { const i = byId(D.invoices, d.id); const c = byId(D.clients, i.clientId) || {}; mSignPad({ icon: QM.invoice, label: `Invoice #${i.number}`, amount: money(i.total || 0), name: c.name || '', save: (dataUrl, name) => api('POST', `/api/invoices/${i.id}/signature`, { name, dataUrl }) }); };
 A.collectSignature = (d) => {
   const j = byId(D.jobs, d.id); const c = byId(D.clients, j.clientId) || {};
-  if (phoneMq.matches) return mSignPad({ icon: PI.job, label: `Job #${j.number}`, save: (dataUrl) => api('POST', `/api/jobs/${j.id}/signature`, { name: c.name || 'Client', statement: SIG_STATEMENT, dataUrl }) });
+  if (phoneMq.matches) return mSignPad({ icon: PI.job, label: `Job #${j.number}`, name: c.name || '', save: (dataUrl, name) => api('POST', `/api/jobs/${j.id}/signature`, { name, statement: SIG_STATEMENT, dataUrl }) });
   sigModal({ head: `<strong>${esc(j.title)}</strong> <span class="muted">#${esc(j.number)}</span><div class="muted">${esc(c.name || '')}${j.date ? ' · ' + fmtDate(j.date) : ''}</div>`, statement: SIG_STATEMENT, name: c.name || '', save: (b) => api('POST', `/api/jobs/${j.id}/signature`, b) });
 };
 // the signature pad in a popup (computers and tablets): head says what's being signed; statement (optional) is an editable line above the pad.
@@ -4891,7 +4902,7 @@ function woCard(j, phone) {
 A.woSign = (d) => {
   const j = byId(D.jobs, d.id); const c = byId(D.clients, j.clientId) || {}; const amt = canDo('jobs.prices') && jobTotal(j) !== null ? money(jobTotal(j)) : ''; mClose(true);
   const save = (b) => api('POST', `/api/jobs/${j.id}/work-order/signature`, { name: b.name || c.name || 'Client', dataUrl: b.dataUrl });
-  if (phoneMq.matches) return mSignPad({ icon: PI.job, label: `Work order · Job #${j.number}`, amount: amt, save: (dataUrl) => save({ dataUrl }) });
+  if (phoneMq.matches) return mSignPad({ icon: PI.job, label: `Work order · Job #${j.number}`, amount: amt, name: c.name || '', save: (dataUrl, name) => save({ dataUrl, name }) });
   sigModal({ title: 'Client approves the work', head: `<strong>${esc(j.title || 'Job')}</strong> <span class="muted">#${esc(j.number)}</span><div class="muted">${esc(c.name || '')}${j.date ? ' · ' + jobDates(j) : ''}${amt ? ` · ${amt}` : ''}</div><p class="muted sm" style="margin:8px 0 0">I authorize ${esc(company.name || 'the business')} to do this work at the price shown. Any change to this work needs a signed change order.</p>`, name: c.name || '', save });
 };
 A.woSend = async (d) => { const j = byId(D.jobs, d.id); const c = byId(D.clients, j.clientId) || {}; if (!c.email) return toast('This client has no email address. Add one on their profile, or get the signature now.', true); try { await api('POST', `/api/jobs/${j.id}/work-order/send`, {}); toast(`Work order emailed to ${c.email}`); refresh(); } catch (x) { toast(x.message, true); } };
@@ -4960,7 +4971,7 @@ ${boss ? `<div class="co-acts co-more"><span class="muted sm">Client answered an
 const coGo = async (msg, call) => { try { await call(); closeModal(); toast(msg); refresh(); } catch (x) { toast(x.message, true); } };
 A.coSign = (d) => {
   const c = byId(D.changeOrders, d.id); const cl = byId(D.clients, c.clientId) || {}; closeModal();
-  if (phoneMq.matches) return mSignPad({ icon: PI.job, label: `Change order ${c.number}`, amount: coMoney(c.total), save: (dataUrl) => api('POST', `/api/change-orders/${c.id}/signature`, { name: cl.name || 'Client', dataUrl }) });
+  if (phoneMq.matches) return mSignPad({ icon: PI.job, label: `Change order ${c.number}`, amount: coMoney(c.total), name: cl.name || '', save: (dataUrl, name) => api('POST', `/api/change-orders/${c.id}/signature`, { name, dataUrl }) });
   sigModal({ title: 'Client approves the change', head: `<strong>Change order ${esc(c.number)}${c.title ? ` · ${esc(c.title)}` : ''}</strong><div class="muted">${esc(cl.name || '')} · ${coMoney(c.total)}. Signing approves this change and its price.</div>`, name: cl.name || '', save: (b) => api('POST', `/api/change-orders/${c.id}/signature`, { name: b.name, dataUrl: b.dataUrl }) });
 };
 A.coSend = (d) => { const c = byId(D.changeOrders, d.id); const cl = byId(D.clients, c.clientId) || {}; if (!cl.email) return toast('This client has no email address. Add one on their profile, or get the signature now.', true); coGo(`Emailed to ${cl.email}`, () => api('POST', `/api/change-orders/${c.id}/send`, {})); };
