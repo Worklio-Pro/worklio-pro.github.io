@@ -194,6 +194,9 @@ async function loadAll() {
 }
 // approved time off for this team member covering a date (and the hours, if it's part of a day)
 // Holiday hours (Company Profile): the business's holiday on that day, and its hours in words
+// jobs for a picker (an invoice's "Invoice for"): visits that have happened, most recent first, then upcoming ones, soonest first
+const jobsRecentFirst = () => { const today = ymd(new Date()); const past = (j) => (j.date || '') <= today;
+  return [...D.jobs].sort((a, b) => past(b) - past(a) || (past(a) ? String(b.date || '').localeCompare(String(a.date || '')) : String(a.date || '').localeCompare(String(b.date || ''))) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))); };
 const holidayOn = (date) => ((company && company.holidays) || []).find((h) => h.from <= date && h.to >= date);
 const holHours = (h) => (h.closed ? 'Closed' : `${fmtTime(h.start)} – ${fmtTime(h.end)}`);
 const offOn = (staffId, date, start, end) => (D.timeOff || []).find((r) => r.staffId === staffId && r.from <= date && r.to >= date && (!r.start || !start || (r.start < (end || start) && r.end > start)));
@@ -2450,7 +2453,7 @@ function invoiceForm(main, doc, preset) {
 <input name="subject" class="qtitle" value="${esc(d.subject || '')}" placeholder="Invoice subject (e.g. Camera System Install)" aria-label="Invoice subject">
 <div class="qhead"><div class="qclient"><div class="qclient-pick"><select name="clientId" required aria-label="Client">${clientOptions(d.clientId || p.clientId)}</select>${clientMenu()}</div><div class="iclient"></div><input type="hidden" name="address" value="${esc(d.address || '')}"></div>
 <dl class="qmeta"><dt>Invoice #</dt><dd><input name="number" class="num-in" maxlength="30" value="${esc(d.number || '')}" placeholder="Automatic" aria-label="Invoice number" title="Leave blank for the next automatic number"></dd>
-<dt>Invoice for</dt><dd><select name="jobId" aria-label="Linked job"><option value="">No job</option>${D.jobs.map((j) => `<option value="${j.id}" ${(d.jobId || p.jobId) === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title)}</option>`).join('')}</select></dd>
+<dt>Invoice for</dt><dd><select name="jobId" aria-label="Linked job"><option value="">No job</option>${jobsRecentFirst().map((j) => `<option value="${j.id}" ${(d.jobId || p.jobId) === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title)}</option>`).join('')}</select></dd>
 <dt>Issued</dt><dd><input type="date" name="issueDate" value="${esc(issue)}" aria-label="Issue date"></dd>
 <dt>Payment terms</dt><dd><select name="paymentTerms" aria-label="Payment terms">${TERMS.map(([k, l]) => `<option value="${k}" ${terms === k ? 'selected' : ''}>${l}</option>`).join('')}</select></dd>
 <dt>Due date</dt><dd><input type="date" name="dueDate" value="${esc(due)}" aria-label="Due date"></dd>${sentMeta(d)}</dl></div>
@@ -3275,7 +3278,7 @@ const M_EDIT = {
 ${mField('Client', `<select name="clientId">${clientOptions(d.clientId)}</select>`)}
 ${mField(q ? 'Quote #' : 'Invoice #', `<input name="number" value="${esc(d.number || '')}" maxlength="30">`)}
 ${q ? (d.estimateApprovedAt ? '' : switchRow('estimate', 'Send as an estimate first', estOn(d), ESTIMATE_NOTE) + switchRow('survey', 'Site visit', !!d.survey, 'With an estimate: the client books a visit before getting the quote.')) + mField('Status', `<select name="status">${['draft', 'sent', 'approved', 'declined'].map((s) => `<option value="${s}" ${d.status === s ? 'selected' : ''}>${Q_STATUS[s]}</option>`).join('')}</select>`) + (qHasOpts(d) ? mField('Client chose', `<select name="chosenOption"><option value="">Not yet</option>${d.options.map((o) => `<option value="${esc(o.id)}" ${d.chosenOption === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`) : '')
-    : `${mField('Invoice for', `<select name="jobId"><option value="">No job</option>${D.jobs.map((j) => `<option value="${j.id}" ${d.jobId === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title)}</option>`).join('')}</select>`)}
+    : `${mField('Invoice for', `<select name="jobId"><option value="">No job</option>${jobsRecentFirst().map((j) => `<option value="${j.id}" ${d.jobId === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title)}</option>`).join('')}</select>`)}
 ${mField('Issued', `<input type="date" name="issueDate" value="${esc(d.issueDate || '')}">`)}
 ${mField('Payment terms', `<select name="paymentTerms">${TERMS.map(([k, l]) => `<option value="${k}" ${String(d.paymentTerms || 'custom') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
 ${mField('Due date', `<input type="date" name="dueDate" value="${esc(d.dueDate || '')}">`)}`}`, { full: true, foot: mSaveBtn() });
