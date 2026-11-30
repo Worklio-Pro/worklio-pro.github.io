@@ -29,7 +29,7 @@ const fmtTime = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number
 const monthLabel = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('en-US', { month: 'short', year: '2-digit' }); };
 const byId = (arr, id) => (arr || []).find((x) => x.id === id);
 const hoursOf = (j) => { const [a, b] = [j.startTime, j.endTime].map((t) => { const [h, m] = (t || '0:0').split(':').map(Number); return h * 60 + m; }); return Math.max(0, (b - a) / 60); };
-const badge = (s) => `<span class="badge ${esc(s)}">${esc(s)}</span>`;
+const badge = (s) => `<span class="badge ${esc(s)}">${esc(s === 'device' ? 'from phone' : s)}</span>`; // device: a text sent from the sender's own messaging app
 // US phone numbers as (123) 456-7890 while typing; numbers starting with + (international) are left alone
 const fmtUsPhone = (s) => {
   if (/^\s*\+/.test(s)) return s;
@@ -245,6 +245,12 @@ function permClasses() { const b = document.body; const lim = !isAdminMe(); b.cl
 // Settings → How You Work: is this step part of how the business works? Nothing saved yet (older accounts) means every step shows
 const flow = (k) => { const w = company && company.workflow; return !w || !w.steps || w.steps[k] !== false; };
 const planHas = (f) => !(company.account && company.account.features) || company.account.features.includes(f);
+// texts: until the platform can send them (Twilio), a text sent by hand opens the sender's own messaging app with the number and message
+// filled in (the server answers with status 'device'). From their own phone, the client doesn't need to have agreed to texts
+const phoneTexts = () => !!(company.account && company.account.phoneTexts);
+const canText = (c) => planHas('sms') && !!(c && c.phone) && (phoneTexts() || !!c.smsConsent);
+const smsHref = (to, body) => `sms:${String(to || '').replace(/[^\d+]/g, '')}${body ? `?&body=${encodeURIComponent(body)}` : ''}`; // ?&body= works on iPhones, Android and Macs
+const openText = (x) => { if (x && x.status === 'device') location.href = smsHref(x.to, x.body); };
 const planLocked = (path) => !!(company.account && (company.account.lockedPages || []).includes(path));
 // owners and admins see the pages their plan leaves out in the menus, with a lock; opening one shows what it does and how to get it
 const showLocked = () => isAdminMe();
@@ -1295,7 +1301,7 @@ function sendDialog(kind, doc, only) { // only: 'email' | 'sms' ticks just that 
   const imgs = noteImgsOf(kind, doc);
   const mb = modal(`Send ${kind} ${doc.number}`, `<p>To <strong>${esc(c.name)}</strong></p>
 <form><div class="chk"><label><input type="checkbox" name="ch" value="email" ${only === 'sms' ? '' : 'checked'}> Email ${c.email ? `(${esc(c.email)})` : '<span class="muted">(no email on file)</span>'}</label>
-${planHas('sms') ? `<label><input type="checkbox" name="ch" value="sms" ${c.phone && c.smsConsent ? (only === 'sms' ? 'checked' : '') : 'disabled'}> Text message ${!c.phone ? '<span class="muted">(no phone on file)</span>' : c.smsConsent ? `(${esc(c.phone)})` : '<span class="muted">(hasn’t agreed to texts)</span>'}</label>` : ''}</div>
+${planHas('sms') ? `<label><input type="checkbox" name="ch" value="sms" ${canText(c) ? (only === 'sms' ? 'checked' : '') : 'disabled'}> Text message ${!c.phone ? '<span class="muted">(no phone on file)</span>' : canText(c) ? `(${esc(c.phone)})${phoneTexts() ? ' <span class="muted">from your phone</span>' : ''}` : '<span class="muted">(hasn’t agreed to texts)</span>'}</label>` : ''}</div>
 <p class="muted">The client gets a link to ${kind === 'invoice' ? 'view and pay this invoice online' : 'view and approve this quote'}. Every message is recorded in the Notifications Log.</p>
 <div class="sd-att"><h3 class="em-nh">Attach to the email</h3><label class="em-file"><input type="checkbox" name="pdf">${fileIco(true)}<span><b>${esc(kind)}_${esc(String(doc.number).replace(/[^\w-]+/g, ''))}.pdf</b><small><a href="/api/${kind}s/${doc.id}/pdf" target="_blank">Preview</a></small></span></label>${noteImgsHtml(imgs)}<p class="muted em-nsub sd-use" hidden></p></div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Send</button></div></form>`);
@@ -1392,17 +1398,17 @@ const TEXT_MAX = 160;
 function textDialog(kind, doc, c, receipt = false) { // receipt: a paid invoice's receipt
   const word = kind === 'invoice' ? 'invoice' : 'quote'; const co = company.name || '';
   const label = receipt ? 'View your receipt here' : kind === 'invoice' ? 'View and pay your invoice here' : 'View your quote here';
-  const why = !c.phone ? 'There’s no mobile number on file for this client. Add one on their client page first.' : !c.smsConsent ? 'This client hasn’t agreed to get texts. Ask them first, then tick “Agreed to receive text messages” on their client page.' : '';
+  const why = !c.phone ? 'There’s no mobile number on file for this client. Add one on their client page first.' : !canText(c) ? 'This client hasn’t agreed to get texts. Ask them first, then tick “Agreed to receive text messages” on their client page.' : '';
   const mb = modal(`Send ${receipt ? 'receipt for ' : ''}${word} #${doc.number} to ${c.name || 'the client'} as a text message`, `<form class="tx-form">
 <label class="fl tx-to"><span>To</span><input value="${c.phone ? esc(fmtUsPhone(c.phone)) : ''}" placeholder="No mobile number on file" readonly title="Texts go to the client’s mobile number on file"></label>
 ${why ? `<div class="notice">${why}</div>` : ''}
 <div class="tx-grid"><div><label class="fl"><span>Message</span><textarea name="message" rows="5" maxlength="${TEXT_MAX}">${esc(receipt ? `Hi ${c.name || 'there'}, thank you for your payment to ${co}. Here's your receipt.` : `Hi ${c.name || 'there'}, here's your ${word} from ${co}.`)}</textarea></label><span class="tx-left"></span></div>
-<div><div class="tx-bubble"></div><p class="muted tx-note">The link opens the ${receipt ? 'receipt' : word} so they can ${receipt ? 'view it online' : kind === 'invoice' ? 'view and pay it online' : 'view and approve it'}. Every text is recorded in the Notifications Log.</p></div></div>
+<div><div class="tx-bubble"></div><p class="muted tx-note">The link opens the ${receipt ? 'receipt' : word} so they can ${receipt ? 'view it online' : kind === 'invoice' ? 'view and pay it online' : 'view and approve it'}. ${phoneTexts() ? 'Send opens the messaging app on this phone or computer with the text ready: tap send there. It’s recorded in the Notifications Log.' : 'Every text is recorded in the Notifications Log.'}</p></div></div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>Send</button></div></form>`, true);
   const ta = $('textarea', mb); let link = '…';
   const show = () => {
     const m = `${(company.account && company.account.productName) || 'Worklio Pro'}${co && co !== ((company.account && company.account.productName) || 'Worklio Pro') ? ' for ' + co : ''}: ${ta.value.trim()}`; // what notify() sends
-    $('.tx-bubble', mb).textContent = `${m}\n\n${label} ${link}\n\nReply STOP to opt out.`; $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
+    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label} ${link}` : `${m}\n\n${label} ${link}\n\nReply STOP to opt out.`; // from their own phone: no sender name or STOP line $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
   };
   ta.addEventListener('input', show); show();
   // the short link the text will carry (…/s/CODE); the server adds the same one when it sends
@@ -1428,10 +1434,11 @@ function sendSubmit(kind, doc, mb, pick, extra = () => ({}), path = 'send') { //
     const zero = zeroOkAsk(kind, doc); if (!zero) return;
     try { if (btn) btn.disabled = true; r = await api('POST', `/api/${kind}s/${doc.id}/${path}`, { channels, ...zero, ...extra() }); } // extra() can refuse too (no message yet)
     catch (x) { if (btn) btn.disabled = false; return toast(x.message, true); }
+    const dev = r.results.find((x) => x.status === 'device'); openText(dev);
     const rows = r.results.map((x) => `<tr><td>${x.channel === 'email' ? 'Email' : 'Text'}</td><td>${esc(x.to || '—')}</td><td>${badge(x.status)}</td></tr>`).join('');
     const sim = r.results.some((x) => x.status === 'simulated');
     mb.innerHTML = `<div class="tablewrap"><table><tr><th>Channel</th><th>To</th><th>Status</th></tr>${rows}</table></div>
-${sim ? '<div class="notice" style="margin-top:12px">Messages were recorded but not delivered because no email/SMS provider is connected yet. Contact support to get them switched on.</div>' : ''}
+${dev ? `<div class="notice" style="margin-top:12px">The text is ready in your messaging app: tap send there. Didn’t open? <a href="${esc(smsHref(dev.to, dev.body))}">Open it again</a></div>` : ''}${sim ? '<div class="notice" style="margin-top:12px">Messages were recorded but not delivered because no email/SMS provider is connected yet. Contact support to get them switched on.</div>' : ''}
 <div class="foot"><button class="btn" data-act="closeModal">Done</button></div>`;
     refresh();
   });
@@ -3038,7 +3045,7 @@ function quoteMore(d, { job, canJob, c }) {
     d.status !== 'declined' && d.depositFee > 0 && !d.depositPaidAt ? b('markDepositPaid', 'deposit', `Deposit Paid${d.zelleSentAt ? ` (${sentName(d)} sent)` : ''}`) : ''].join('');
   return `<details class="menu more-menu">${MORE_SUM}<div class="menu-list">
 ${canJob ? b('quoteToJob', 'job', 'Convert to Job') : ''}${job ? `<a class="mi" href="/jobs/edit?id=${job.id}" data-link>${QM.goJob}Go to Job ${esc(job.number)}</a>` : ''}${b('copyQuote', 'copy', 'Create Similar Quote')}
-<hr class="mi-sep"><div class="mi-h">Send as…</div>${b('sendDoc', 'email', 'Email', 'data-ch="email"')}${planHas('sms') && c.phone && c.smsConsent ? b('sendDoc', 'text', 'Text Message', 'data-ch="text"') : ''}
+<hr class="mi-sep"><div class="mi-h">Send as…</div>${b('sendDoc', 'email', 'Email', 'data-ch="email"')}${canText(c) ? b('sendDoc', 'text', 'Text Message', 'data-ch="text"') : ''}
 ${marks ? `<hr class="mi-sep"><div class="mi-h">Mark as…</div>${marks}` : ''}
 <hr class="mi-sep"><a class="mi" href="/p/quote/${d.token}" target="_blank">${QM.eye}Preview as Client</a>
 ${d.signedAt ? '' : `<a class="mi" href="/p/quote/${d.token}?collect=1" target="_blank" title="Opens the client’s quote page, where they approve and sign">${QM.sign}Collect Signature</a>`}
@@ -3054,7 +3061,7 @@ function invoiceMore(d, c) {
   const open = d.status !== 'paid';
   return `<details class="menu more-menu">${MORE_SUM}<div class="menu-list">
 ${open ? b('collectPayment', 'pay', 'Collect Payment') + (invBalance(d) > 0 ? b('payQr', 'qr', 'Show Pay QR Code') : '') : ''}${b('copyInvoice', 'copy', 'Create Similar Invoice')}
-<hr class="mi-sep"><div class="mi-h">${open ? 'Send as…' : 'Send receipt as…'}</div>${b(open ? 'sendDoc' : 'sendReceipt', 'email', 'Email', 'data-ch="email"')}${planHas('sms') && c.phone && c.smsConsent ? b(open ? 'sendDoc' : 'sendReceipt', 'text', 'Text Message', 'data-ch="text"') : ''}
+<hr class="mi-sep"><div class="mi-h">${open ? 'Send as…' : 'Send receipt as…'}</div>${b(open ? 'sendDoc' : 'sendReceipt', 'email', 'Email', 'data-ch="email"')}${canText(c) ? b(open ? 'sendDoc' : 'sendReceipt', 'text', 'Text Message', 'data-ch="text"') : ''}
 ${d.status === 'draft' ? `<hr class="mi-sep"><div class="mi-h">Mark as…</div>${b('markInvoiceSent', 'awaiting', 'Awaiting Payment')}` : ''}
 <hr class="mi-sep"><a class="mi" href="/pay/${d.token}" target="_blank">${QM.eye}${open ? 'Preview as Client' : 'View Receipt'}</a>
 <a class="mi" href="/api/invoices/${d.id}/pdf" target="_blank" title="Invoice ${esc(d.number)}">${QM.pdf}Print or Save PDF</a>
@@ -3791,7 +3798,7 @@ ${mField('Ends on (if it runs several days)', `<input type="date" name="endDate"
 A.mJobMore = (x) => {
   const j = byId(D.jobs, x.id); const edit = canDo('jobs.edit');
   const f = mSheet('More', `<div class="ms-list">${omwBtn(j, '')}${planHas('signatures') ? `<button type="button" data-act="collectSignature" data-id="${j.id}">${j.signature ? 'Collect another sign-off' : 'Collect sign-off (work done)'}</button>` : ''}${!flow('workOrder') && !j.wo && planHas('signatures') ? `<button type="button" data-act="woSign" data-id="${j.id}">Get work order signed</button>` : ''}${!flow('changeOrders') && canDo('changeOrders') ? `<button type="button" data-act="coNew" data-id="${j.id}">Add change order</button>` : ''}
-${edit && !jobPaidInFull(j) ? `<button type="button" data-act="jobRemind" data-id="${j.id}">${planHas('sms') && byId(D.clients, j.clientId)?.smsConsent ? 'Text' : 'Email'} reminder to client</button>` : ''}
+${edit && !jobPaidInFull(j) ? `<button type="button" data-act="jobRemind" data-id="${j.id}">${canText(byId(D.clients, j.clientId)) ? 'Text' : 'Email'} reminder to client</button>` : ''}
 ${planHas('invoices') && canInvoiceJob(j) ? `<button type="button" class="need-invoices" data-act="jobInvoice" data-id="${j.id}">Create invoice</button>` : ''}
 ${planHas('timeOff') && me && me.staffId && (j.staffIds || []).includes(me.staffId) && j.date >= ymd(new Date()) ? `<button type="button" data-act="jobRequestOff" data-id="${j.id}">Request off for this job</button>` : ''}
 <a href="/calendar" data-link>Open calendar</a>${edit ? `${j.seriesId && planHas('recurringJobs') ? `<button type="button" data-act="stopRepeat" data-id="${j.id}">Stop repeating</button>` : ''}${jobLocked(j) ? '' : `<a href="/jobs/edit?id=${j.id}&full=1" data-link>Edit everything at once</a>`}<button type="button" class="danger-text" data-act="delJob" data-id="${j.id}">Delete job</button>` : ''}</div>`);
@@ -4623,7 +4630,7 @@ const omwBtn = (j, cls = 'btn alt') => (canOnMyWay(j) ? `<button type="button" c
 const omwBadge = (j) => (j.onMyWay && j.status === 'scheduled' && ymd(new Date(j.onMyWay.at)) === ymd(new Date()) ? `<span class="vsign" title="${esc(j.onMyWay.name)} sent On my way">➜ On the way · ${esc(fmtTime(new Date(j.onMyWay.at).toTimeString().slice(0, 5)))}</span>` : '');
 function jobMore(j) {
   const b = (act, icon, label, cls = '') => `<button type="button" class="mi ${cls}" data-act="${act}" data-id="${j.id}">${QM[icon]}${label}</button>`;
-  const sms = planHas('sms') && byId(D.clients, j.clientId)?.smsConsent;
+  const sms = canText(byId(D.clients, j.clientId));
   const off = planHas('timeOff') && me && me.staffId && (j.staffIds || []).includes(me.staffId) && j.date >= ymd(new Date());
   return `<details class="menu more-menu">${MORE_SUM}<div class="menu-list">
 ${planHas('invoices') && canInvoiceJob(j) ? b('jobInvoice', 'invoice', 'Create Invoice', 'need-invoices') : ''}${!planHas('signatures') ? '' : b('collectSignature', 'sign', j.signature ? 'Collect Another Sign-off' : 'Collect Sign-off (Work Done)')}${!flow('workOrder') && !j.wo && planHas('signatures') ? b('woSign', 'sign', 'Get Work Order Signed') : ''}${!flow('changeOrders') && canDo('changeOrders') ? b('coNew', 'job', 'Add Change Order') : ''}
@@ -4758,7 +4765,7 @@ function jobPage(main, job, preset) {
 <div class="qtop"><div class="qtop-l"><a href="/jobs" data-link class="back">← Jobs</a><span class="cstatus ${J_CLASS[st]}">${J_STATUS[st]}</span></div>
 <div class="actions">${j.id ? `<details class="menu">${MORE_SUM}<div class="menu-list">
 ${!planHas('signatures') ? '' : `<button type="button" data-act="collectSignature" data-id="${j.id}">${j.signature ? 'Collect another sign-off' : 'Collect sign-off (work done)'}</button>`}${planHas('timeOff') && me && me.staffId && (j.staffIds || []).includes(me.staffId) && j.date >= ymd(new Date()) ? `<button type="button" data-act="jobRequestOff" data-id="${j.id}">Request off for this job</button>` : ''}
-${jobPaidInFull(j) ? '' : `<button type="button" class="need-jobs-edit" data-act="jobRemind" data-id="${j.id}">${planHas('sms') && byId(D.clients, j.clientId)?.smsConsent ? 'Text' : 'Email'} reminder to client</button>`}${planHas('invoices') && canInvoiceJob(j) ? `<button type="button" class="need-invoices" data-act="jobInvoice" data-id="${j.id}">Create invoice</button>` : ''}
+${jobPaidInFull(j) ? '' : `<button type="button" class="need-jobs-edit" data-act="jobRemind" data-id="${j.id}">${canText(byId(D.clients, j.clientId)) ? 'Text' : 'Email'} reminder to client</button>`}${planHas('invoices') && canInvoiceJob(j) ? `<button type="button" class="need-invoices" data-act="jobInvoice" data-id="${j.id}">Create invoice</button>` : ''}
 <a href="/calendar" data-link>Open calendar</a><button type="button" class="danger-text need-jobs-edit" data-act="delJob" data-id="${j.id}">Delete job</button></div></details>
 ${j.status === 'scheduled' ? `<button type="button" class="btn alt need-jobs-edit" data-act="completeJob" data-id="${j.id}">Mark complete</button>` : `<button type="button" class="btn alt need-jobs-edit" data-act="reopenJob" data-id="${j.id}">↺ Reopen job</button>`}
 ` : ''}</div></div>
@@ -5106,8 +5113,8 @@ function remindDialog(j) {
 }
 A.jobRemind = async (d) => {
   const j = byId(D.jobs, d.id); const c = j && byId(D.clients, j.clientId);
-  if (j && !(planHas('sms') && c && c.smsConsent)) return remindDialog(j); // Email reminder: the preview box
-  const r = await api('POST', `/api/jobs/${d.id}/remind`, {}); const x = r.results[0]; toast(x.status === 'simulated' ? 'Reminder logged (no message provider connected)' : x.status === 'failed' ? x.detail || 'Reminder failed' : `Reminder sent by ${x.channel === 'sms' ? 'text' : 'email'}`, x.status === 'failed'); }; // the server texts clients who agreed to texts, and emails the rest
+  if (j && !canText(c)) return remindDialog(j); // Email reminder: the preview box
+  const r = await api('POST', `/api/jobs/${d.id}/remind`, {}); const x = r.results[0]; openText(x); toast(x.status === 'device' ? 'Reminder ready in your messaging app: tap send there' : x.status === 'simulated' ? 'Reminder logged (no message provider connected)' : x.status === 'failed' ? x.detail || 'Reminder failed' : `Reminder sent by ${x.channel === 'sms' ? 'text' : 'email'}`, x.status === 'failed'); }; // the server texts clients who agreed to texts, and emails the rest
 // Job status as shown on the Jobs page, derived from the stored status (scheduled/completed/cancelled), the date and invoices
 const J_STATUS = { late: 'Late', today: 'Today', upcoming: 'Upcoming', invoice: 'Requires invoicing', archived: 'Archived', cancelled: 'Cancelled' };
 const J_CLASS = { late: 'q-declined', today: 'q-converted', upcoming: 'q-approved', invoice: 'q-sent', archived: 'q-draft', cancelled: 'q-draft' };
@@ -5470,12 +5477,12 @@ A.completeJob = async (d) => {
 // On my way: pick about how long until you arrive; the server texts the client (if they agreed to texts) or emails them
 A.onMyWay = (d) => {
   $$('details.menu[open]').forEach((x) => { x.open = false; });
-  const j = byId(D.jobs, d.id); const c = byId(D.clients, j.clientId) || {}; const sms = planHas('sms') && c.smsConsent && c.phone;
+  const j = byId(D.jobs, d.id); const c = byId(D.clients, j.clientId) || {}; const sms = canText(c);
   const opts = [5, 10, 15, 20, 30, 45, 60, 90, 120].map((n) => `<option value="${n}" ${n === 20 ? 'selected' : ''}>${n < 60 ? n + ' minutes' : n === 60 ? '1 hour' : n === 90 ? '1½ hours' : '2 hours'}</option>`).join('');
   const at = (x) => fmtTime(new Date(x).toTimeString().slice(0, 5));
   const m = modal('On my way', `<form id="omwf"><p style="margin-top:0">Let <strong>${esc(c.name || 'the client')}</strong> know you’re heading to ${esc(j.title || 'the job')}.</p>
 <label>Arriving in about<select name="eta">${opts}</select></label>
-<p class="muted">${sms ? 'Sends a text to ' + esc(fmtUsPhone(c.phone)) : c.email ? 'Sends an email to ' + esc(c.email) + (planHas('sms') && c.phone && !c.smsConsent ? ' (they haven’t agreed to texts)' : '') : 'This client has no email address, and no phone number that takes texts.'}</p>
+<p class="muted">${sms ? (phoneTexts() ? 'Opens a text to ' + esc(fmtUsPhone(c.phone)) + ' in your messaging app' : 'Sends a text to ' + esc(fmtUsPhone(c.phone))) : c.email ? 'Sends an email to ' + esc(c.email) + (planHas('sms') && c.phone && !c.smsConsent ? ' (they haven’t agreed to texts)' : '') : 'This client has no email address, and no phone number that takes texts.'}</p>
 ${j.onMyWay ? `<p class="notice">${esc(j.onMyWay.name)} already sent this ${ymd(new Date(j.onMyWay.at)) === ymd(new Date()) ? 'today' : 'on ' + esc(fmtDate(ymd(new Date(j.onMyWay.at))))} at ${esc(at(j.onMyWay.at))}.</p>` : ''}
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${sms || c.email ? '' : 'disabled'}>Send</button></div></form>`);
   const f = $('#omwf', m);
@@ -5484,7 +5491,7 @@ ${j.onMyWay ? `<p class="notice">${esc(j.onMyWay.name)} already sent this ${ymd(
     try {
       const r = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta: Number(f.eta.value), ...(await getSpot()) }); const x = r.result;
       if (x.status === 'failed') { b.disabled = false; return toast(x.detail || 'Couldn’t send it', true); }
-      Object.assign(j, r.job); closeModal(); toast(x.status === 'simulated' ? 'Logged (no message provider connected)' : `${x.channel === 'sms' ? 'Text' : 'Email'} sent: the client knows you’re on the way`); refresh();
+      Object.assign(j, r.job); closeModal(); openText(x); toast(x.status === 'device' ? 'Text ready in your messaging app: tap send there' : x.status === 'simulated' ? 'Logged (no message provider connected)' : `${x.channel === 'sms' ? 'Text' : 'Email'} sent: the client knows you’re on the way`); refresh();
     } catch (err) { b.disabled = false; toast(err.message, true); }
   });
 };

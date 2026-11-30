@@ -78,7 +78,7 @@ td.r,th.r{text-align:right}
 td.actions{display:table-cell;text-align:right;white-space:nowrap} /* a button cell stays a table cell, so it's as tall as its row and the row's line runs under it */
 .badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:var(--neutral-bg);color:var(--neutral-fg);white-space:nowrap}
 .badge.paid,.badge.approved,.badge.completed,.badge.sent-ok{background:var(--ok-bg);color:var(--ok-fg)}
-.badge.sent,.badge.scheduled,.badge.simulated{background:var(--info-bg);color:var(--info-fg)}
+.badge.sent,.badge.scheduled,.badge.simulated,.badge.device{background:var(--info-bg);color:var(--info-fg)}
 .badge.overdue,.badge.declined,.badge.failed{background:var(--bad-bg);color:var(--bad-fg)}
 .badge.zelle{background:var(--violet-bg);color:var(--violet-fg)}
 .badge.draft{background:var(--surface-2);color:var(--neutral-fg)}
