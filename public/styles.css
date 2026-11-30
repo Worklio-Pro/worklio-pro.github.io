@@ -3143,3 +3143,4 @@ body.p404-only #billingBar{display:none!important}
 .md-place{display:flex;align-items:center;gap:12px;padding:18px 14px;border-bottom:8px solid var(--surface-2)}
 .md-place-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.md-place-txt strong{font-size:17px}.md-place-txt span{color:var(--muted);font-size:15px;line-height:1.35}
 .md-place-map{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--brand);color:#fff}
+.foot a.btn{text-decoration:none}

@@ -250,7 +250,15 @@ const planHas = (f) => !(company.account && company.account.features) || company
 const phoneTexts = () => !!(company.account && company.account.phoneTexts);
 const canText = (c) => planHas('sms') && !!(c && c.phone) && (phoneTexts() || !!c.smsConsent);
 const smsHref = (to, body) => `sms:${String(to || '').replace(/[^\d+]/g, '')}${body ? `?&body=${encodeURIComponent(body)}` : ''}`; // ?&body= works on iPhones, Android and Macs
-const openText = (x) => { if (x && x.status === 'device') location.href = smsHref(x.to, x.body); };
+// phones only open another app from a tap, and the send has waited for the server by now: so a box with the text and an Open in Messages button to tap
+const openText = (x) => { if (!(x && x.status === 'device')) return false; textReady(x); return true; };
+const SMS_IC = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
+function textReady(x) {
+  modal('Your text is ready', `<p style="margin-top:0">Tap <strong>Open in Messages</strong>, then send it from there. It goes from your own phone to ${esc(fmtUsPhone(x.to))}.</p>
+<div class="tx-bubble" style="white-space:pre-wrap">${esc(x.body)}</div>
+<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Close</button><a class="btn" href="${esc(smsHref(x.to, x.body))}">${QI(SMS_IC)}Open in Messages</a></div>`);
+}
+
 const planLocked = (path) => !!(company.account && (company.account.lockedPages || []).includes(path));
 // owners and admins see the pages their plan leaves out in the menus, with a lock; opening one shows what it does and how to get it
 const showLocked = () => isAdminMe();
@@ -1434,12 +1442,13 @@ function sendSubmit(kind, doc, mb, pick, extra = () => ({}), path = 'send') { //
     const zero = zeroOkAsk(kind, doc); if (!zero) return;
     try { if (btn) btn.disabled = true; r = await api('POST', `/api/${kind}s/${doc.id}/${path}`, { channels, ...zero, ...extra() }); } // extra() can refuse too (no message yet)
     catch (x) { if (btn) btn.disabled = false; return toast(x.message, true); }
-    const dev = r.results.find((x) => x.status === 'device'); openText(dev);
+    const dev = r.results.find((x) => x.status === 'device');
+    if (dev && r.results.length === 1) { refresh(); return openText(dev); }
     const rows = r.results.map((x) => `<tr><td>${x.channel === 'email' ? 'Email' : 'Text'}</td><td>${esc(x.to || '—')}</td><td>${badge(x.status)}</td></tr>`).join('');
     const sim = r.results.some((x) => x.status === 'simulated');
     mb.innerHTML = `<div class="tablewrap"><table><tr><th>Channel</th><th>To</th><th>Status</th></tr>${rows}</table></div>
-${dev ? `<div class="notice" style="margin-top:12px">The text is ready in your messaging app: tap send there. Didn’t open? <a href="${esc(smsHref(dev.to, dev.body))}">Open it again</a></div>` : ''}${sim ? '<div class="notice" style="margin-top:12px">Messages were recorded but not delivered because no email/SMS provider is connected yet. Contact support to get them switched on.</div>' : ''}
-<div class="foot"><button class="btn" data-act="closeModal">Done</button></div>`;
+${dev ? `<div class="notice" style="margin-top:12px">The text is ready: tap <strong>Open in Messages</strong> and send it from there.</div>` : ''}${sim ? '<div class="notice" style="margin-top:12px">Messages were recorded but not delivered because no email/SMS provider is connected yet. Contact support to get them switched on.</div>' : ''}
+<div class="foot">${dev ? `<button class="btn alt" data-act="closeModal">Done</button><a class="btn" href="${esc(smsHref(dev.to, dev.body))}">${QI(SMS_IC)}Open in Messages</a>` : '<button class="btn" data-act="closeModal">Done</button>'}</div>`;
     refresh();
   });
 }
@@ -5114,7 +5123,7 @@ function remindDialog(j) {
 A.jobRemind = async (d) => {
   const j = byId(D.jobs, d.id); const c = j && byId(D.clients, j.clientId);
   if (j && !canText(c)) return remindDialog(j); // Email reminder: the preview box
-  const r = await api('POST', `/api/jobs/${d.id}/remind`, {}); const x = r.results[0]; openText(x); toast(x.status === 'device' ? 'Reminder ready in your messaging app: tap send there' : x.status === 'simulated' ? 'Reminder logged (no message provider connected)' : x.status === 'failed' ? x.detail || 'Reminder failed' : `Reminder sent by ${x.channel === 'sms' ? 'text' : 'email'}`, x.status === 'failed'); }; // the server texts clients who agreed to texts, and emails the rest
+  const r = await api('POST', `/api/jobs/${d.id}/remind`, {}); const x = r.results[0]; if (openText(x)) return; toast(x.status === 'simulated' ? 'Reminder logged (no message provider connected)' : x.status === 'failed' ? x.detail || 'Reminder failed' : `Reminder sent by ${x.channel === 'sms' ? 'text' : 'email'}`, x.status === 'failed'); }; // the server texts clients who agreed to texts, and emails the rest
 // Job status as shown on the Jobs page, derived from the stored status (scheduled/completed/cancelled), the date and invoices
 const J_STATUS = { late: 'Late', today: 'Today', upcoming: 'Upcoming', invoice: 'Requires invoicing', archived: 'Archived', cancelled: 'Cancelled' };
 const J_CLASS = { late: 'q-declined', today: 'q-converted', upcoming: 'q-approved', invoice: 'q-sent', archived: 'q-draft', cancelled: 'q-draft' };
@@ -5491,7 +5500,7 @@ ${j.onMyWay ? `<p class="notice">${esc(j.onMyWay.name)} already sent this ${ymd(
     try {
       const r = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta: Number(f.eta.value), ...(await getSpot()) }); const x = r.result;
       if (x.status === 'failed') { b.disabled = false; return toast(x.detail || 'Couldn’t send it', true); }
-      Object.assign(j, r.job); closeModal(); openText(x); toast(x.status === 'device' ? 'Text ready in your messaging app: tap send there' : x.status === 'simulated' ? 'Logged (no message provider connected)' : `${x.channel === 'sms' ? 'Text' : 'Email'} sent: the client knows you’re on the way`); refresh();
+      Object.assign(j, r.job); closeModal(); if (openText(x)) return refresh(); toast(x.status === 'simulated' ? 'Logged (no message provider connected)' : `${x.channel === 'sms' ? 'Text' : 'Email'} sent: the client knows you’re on the way`); refresh();
     } catch (err) { b.disabled = false; toast(err.message, true); }
   });
 };
