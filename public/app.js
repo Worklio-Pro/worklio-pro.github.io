@@ -5226,6 +5226,8 @@ ${svTeamPick(t)}
   fm.addEventListener('submit', (e) => { e.preventDefault(); svSaveVisit(t, { date: fm.date.value, startTime: fm.startTime.value, endTime: fm.endTime.value, staffIds: $$('[name=staff]:checked', fm).map((x) => x.value), description: fm.description.value.trim() }, $('.foot .btn:not(.alt)', fm)); });
 }
 A.svQuoteOpen = (d) => navigate('/quotes/view?id=' + d.id);
+// phones: a site visit with no quote can go straight to a new invoice for its client
+A.svInvoice = (d) => { const t = byId(D.tasks, d.id); navigate('/invoices/new' + (t && t.clientId ? '?client=' + encodeURIComponent(t.clientId) : '')); };
 A.svPage = (d) => navigate('/jobs/site-visit?id=' + d.id);
 // New Site Visit: the calendar's quick pop-up, on its Site visit tab
 A.newSiteVisit = (d, el) => { const r = el.getBoundingClientRect(); scQuick({ date: ymd(new Date()), startTime: '09:00', endTime: '10:00' }, phoneMq.matches ? 8 : r.left - 340, phoneMq.matches ? 60 : r.bottom + 40); const b = $('.qc-tabs [data-k=survey]'); if (b) b.click(); }; // phones: the pop-up near the top, full width
@@ -5362,7 +5364,8 @@ PAGES['/jobs/site-visit'] = {
     jobView = { ...jobView, kind: 'visits' }; // ← Site visits goes back to the list
     const c = svClient(t); const q = svQuote(t); const st = svStatus(t); const team = svWho(t); const none = (x) => `<span class="muted">${x}</span>`;
     const notes = [...(t.visitNotes || [])].reverse();
-    const qCard = !q ? `<p class="muted" style="margin-top:0">No quote yet. ${t.done ? 'Create the final quote from what you saw on site: your visit notes go into its internal notes.' : 'Once the visit is done, create the final quote from here.'}</p><button type="button" class="btn${t.done ? '' : ' alt'}" data-act="svFinalQuote" data-id="${t.id}">Create final quote</button>`
+    const qCard = !q && phoneMq.matches ? `<p class="muted" style="margin-top:0">No quote yet. ${t.done ? 'Create the quote from what you saw on site (your visit notes go into its internal notes), or invoice the client straight away.' : 'Once the visit is done, create the quote or invoice from here.'}</p><div class="sv-new"><button type="button" class="btn${t.done ? '' : ' alt'}" data-act="svFinalQuote" data-id="${t.id}">Create quote</button>${planHas('invoices') && canDo('invoices') ? `<button type="button" class="btn alt" data-act="svInvoice" data-id="${t.id}">Create invoice</button>` : ''}</div>`
+      : !q ? `<p class="muted" style="margin-top:0">No quote yet. ${t.done ? 'Create the final quote from what you saw on site: your visit notes go into its internal notes.' : 'Once the visit is done, create the final quote from here.'}</p><button type="button" class="btn${t.done ? '' : ' alt'}" data-act="svFinalQuote" data-id="${t.id}">Create final quote</button>`
       : `<div class="svq"><a href="/quotes/view?id=${q.id}" data-link class="svq-n">${esc(q.number)}</a>${q.title ? `<span class="svq-t">${esc(q.title)}</span>` : ''}</div>
 <div class="svq-st"><span class="cstatus ${svQuoteUnsent(q) ? 'q-sent' : q.status === 'sent' ? 'q-approved' : 'q-converted'}">${svQuoteUnsent(q) ? 'Not sent yet' : q.status === 'sent' ? 'Sent, awaiting response' : esc(q.status[0].toUpperCase() + q.status.slice(1))}</span>${svQuoteUnsent(q) && qSvyStage(q) ? '<span class="muted">The client approved the estimate</span>' : ''}</div>
 ${svQuoteUnsent(q) ? `<p class="muted svq-tip">${t.done ? 'Update the prices from what you saw on site, then send it.' : 'After the visit, update it and send it.'}</p><button type="button" class="btn${t.done ? '' : ' alt'} svq-btn" data-act="svFinalQuote" data-id="${t.id}">Update final quote</button>` : `<button type="button" class="btn alt svq-btn" data-act="svQuoteOpen" data-id="${q.id}">Open quote</button>`}`;

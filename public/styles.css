@@ -2972,6 +2972,7 @@ body.p404-only #billingBar{display:none!important}
 /* Site visit page on phones */
 .msv #svNote{width:100%;font-size:16px;border-radius:12px;padding:12px}.msv .sv-notes li{padding:12px 14px}.msv .sv-n-h{font-size:14px}
 .msv .svq-n{font-size:18px}.msv .svq-t{font-size:16px}.msv .svq-st{font-size:15px}.msv .svq-tip{font-size:15px}.msv .svq-btn{height:50px;font-size:16px;border-radius:12px}
+.msv .sv-new{display:flex;flex-direction:column;gap:10px}.msv .sv-new .btn{width:100%;height:50px;font-size:16px;border-radius:12px}
 /* a dropdown that picks several people (Calendar → Site visit → Assign team). Scoped to .ms: .ms-list alone is the phone sheets' list */
 .ms{position:relative}.ms>summary{list-style:none}.ms>summary::-webkit-details-marker{display:none}
 .ms-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:14px;color:var(--text);padding:2px 0;user-select:none}
