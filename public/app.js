@@ -1329,6 +1329,18 @@ ${planHas('sms') ? `<label><input type="checkbox" name="ch" value="sms" ${canTex
   let files = []; const total = () => files.reduce((n, x) => n + x.size, 0);
   wireNoteImgs(mb, imgs, { total, add: (x) => { files.push(x); show(); }, drop: (ni) => { files = files.filter((fl) => fl.ni !== ni); show(); } });
   $$('[name=ch]', mb).forEach((x) => x.addEventListener('change', show)); show();
+  // Text message ticked: any email goes now, then the text page opens so the wording can be changed before the text goes
+  $('form', mb).addEventListener('submit', async (e) => {
+    if (!$('[name=ch][value=sms]:checked', mb)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (emailOn()) {
+      const zero = zeroOkAsk(kind, doc); if (!zero) return;
+      const pdf = $('[name=pdf]', mb).checked; const btn = $('.foot .btn:not(.alt)', mb); btn.disabled = true;
+      try { const r = await api('POST', `/api/${kind}s/${doc.id}/send`, { channels: ['email'], ...zero, ...(pdf || files.length ? { email: { pdf, files: files.map(({ name, type, data }) => ({ name, type, data })) } } : {}) }); const x = (r.results || [])[0] || {}; toast(x.status === 'failed' ? `The email wasn’t sent: ${x.detail}` : 'Email sent', x.status === 'failed'); }
+      catch (x) { btn.disabled = false; return toast(x.message, true); }
+    }
+    closeModal(); textDialog(kind, byId(D[kind + 's'], doc.id) || doc, c);
+  }, true);
   return sendSubmit(kind, doc, mb, () => $$('[name=ch]:checked', mb).map((x) => x.value), () => {
     const pdf = $('[name=pdf]', mb).checked;
     return emailOn() && (pdf || files.length) ? { email: { pdf, files: files.map(({ name, type, data }) => ({ name, type, data })) } } : {};
@@ -1460,6 +1472,34 @@ ${why ? `<div class="notice">${why}</div>` : ''}${mField('Message', `<textarea n
     mClose(true); refresh(); const x = r.results[0] || {};
     if (openText(x)) return;
     toast(x.status === 'failed' ? `The text wasn’t sent: ${x.detail}` : x.status === 'simulated' ? 'Text recorded, not delivered (no text provider connected)' : 'Text sent', x.status === 'failed');
+  });
+}
+// every text sent by hand shows first, so the wording can be changed: a reminder, On my way, a site visit's details.
+// start: the server's wording (preview); send(text) posts it and returns the notify() result. Phones get the full page, computers a box
+function textPage({ title, c, start, again = false, send, done }) {
+  const to = c && c.phone ? esc(fmtUsPhone(c.phone)) : '';
+  const btnLabel = again ? 'Resend Text' : 'Send Text';
+  let f; let close;
+  if (isPhone()) {
+    f = mSheet(title, `<div class="mtx-to"><span>To:</span>${to ? `<b class="mtx-chip">${to}</b>` : '<span class="muted">No mobile number on file</span>'}</div>${mField('Message', `<textarea name="message" rows="2" maxlength="480">${esc(start)}</textarea>`)}`,
+      { full: true, guard: true, foot: `<button class="btn ms-save">${btnLabel}</button>` });
+    close = () => mClose(true);
+  } else {
+    const mb = modal(title, `<form class="tx-form"><label class="fl tx-to"><span>To</span><input value="${to}" readonly></label>
+<label class="fl"><span>Message</span><textarea name="message" rows="5" maxlength="480">${esc(start)}</textarea></label>
+<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn ms-save">${btnLabel}</button></div></form>`);
+    f = $('form', mb); close = closeModal;
+  }
+  const ta = $('textarea', f); const fit = () => { if (!isPhone()) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+  ta.addEventListener('input', fit); requestAnimationFrame(fit);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); const text = ta.value.trim(); if (!text) return toast('Write a message first', true);
+    const b = $('.ms-save', f); b.disabled = true; let x;
+    try { x = await send(text); } catch (err) { b.disabled = false; return toast(err.message, true); }
+    if (x && x.status === 'failed') { b.disabled = false; return toast(x.detail || 'The text wasn’t sent', true); }
+    close(); if (done) done(x); refresh();
+    if (openText(x)) return;
+    toast(x && x.status === 'simulated' ? 'Text recorded, not delivered (no text provider connected)' : 'Text sent');
   });
 }
 // "Leave this form?" over a phone page that would lose what's typed: Cancel stays, Leave closes it
@@ -5254,7 +5294,10 @@ function remindDialog(j) {
 A.jobRemind = async (d) => {
   const j = byId(D.jobs, d.id); const c = j && byId(D.clients, j.clientId);
   if (j && !canText(c)) return remindDialog(j); // Email reminder: the preview box
-  const r = await api('POST', `/api/jobs/${d.id}/remind`, {}); const x = r.results[0]; if (openText(x)) return; toast(x.status === 'simulated' ? 'Reminder logged (no message provider connected)' : x.status === 'failed' ? x.detail || 'Reminder failed' : `Reminder sent by ${x.channel === 'sms' ? 'text' : 'email'}`, x.status === 'failed'); }; // the server texts clients who agreed to texts, and emails the rest
+  // Text reminder: the text page with the reminder's wording, to change before it goes
+  const p = await api('POST', `/api/jobs/${d.id}/remind`, { preview: true }).catch((x) => { toast(x.message, true); return null; }); if (!p) return;
+  textPage({ title: 'Text reminder', c, start: p.text, send: async (text) => (await api('POST', `/api/jobs/${d.id}/remind`, { channels: ['sms'], text })).results[0] });
+};
 // Job status as shown on the Jobs page, derived from the stored status (scheduled/completed/cancelled), the date and invoices
 const J_STATUS = { late: 'Late', today: 'Today', upcoming: 'Upcoming', invoice: 'Requires invoicing', archived: 'Archived', cancelled: 'Cancelled' };
 const J_CLASS = { late: 'q-declined', today: 'q-converted', upcoming: 'q-approved', invoice: 'q-sent', archived: 'q-draft', cancelled: 'q-draft' };
@@ -5632,6 +5675,11 @@ ${j.onMyWay ? `<p class="notice">${esc(j.onMyWay.name)} already sent this ${ymd(
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = $('button.btn:not(.alt)', f); b.disabled = true;
     try {
+      const eta = Number(f.eta.value); const p = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta, preview: true });
+      if (p.channel === 'sms') { // a text: show it first, to change the wording before it goes
+        closeModal();
+        return textPage({ title: 'On my way', c, start: p.text, send: async (text) => { const r = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta, text, ...(await getSpot()) }); Object.assign(j, r.job); return r.result; } });
+      }
       const r = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta: Number(f.eta.value), ...(await getSpot()) }); const x = r.result;
       if (x.status === 'failed') { b.disabled = false; return toast(x.detail || 'Couldn’t send it', true); }
       Object.assign(j, r.job); closeModal(); if (openText(x)) return refresh(); toast(x.status === 'simulated' ? 'Logged (no message provider connected)' : `${x.channel === 'sms' ? 'Text' : 'Email'} sent: the client knows you’re on the way`); refresh();

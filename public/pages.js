@@ -670,6 +670,7 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
           if (quoteId === 'new') quoteId = (await api('POST', '/api/quotes', { clientId: v.clientId, address: c.address || '', items: [], disclaimer: company.quoteDisclaimer ?? DEFAULT_DISCLAIMER, estimate: false })).id;
           const sv = await api('POST', '/api/surveys', { clientId: v.clientId, staffIds: $$('[name=svyStaff]:checked', f).map((y) => y.value), date: v.date, startTime: v.startTime, endTime: v.endTime, quoteId, notes: v.notes, email: f.svyEmail.checked, text: !!(f.svyText && f.svyText.checked) });
           box.remove(); const tr = sv.textResult; refresh();
+          if (sv.textDraft) { toast('Site visit added'); return textPage({ title: 'Text site visit', c, start: sv.textDraft, send: async (text) => (await api('POST', `/api/site-visits/${sv.id}/text`, { text })).result }); } // the text page first, to change the wording
           if (tr && tr.status === 'failed') return toast(`Site visit added. The text wasn’t sent: ${tr.detail}`, true);
           if (!openText(tr)) toast(tr ? 'Site visit added and texted to the client' : 'Site visit added'); return;
         }
