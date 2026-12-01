@@ -1418,10 +1418,23 @@ body.ms-open{overflow:hidden}
 .ml-st{flex:none;display:flex;align-items:flex-start;gap:8px;max-width:38%;text-align:right;font-size:14px;color:var(--muted)}
 .ml-st i.cstatus{flex:none;width:14px;height:14px;padding:0;border-radius:3px;background:currentColor;margin-top:2px}.ml-st i.cstatus::before{display:none}
 .ml-empty{margin:18px 14px}
-/* Search (phone tab bar): each kind keeps its own icon color, in the rows and on the chips */
-.srch .ml-ic.sr-clients,.srch .ml-chip .sr-clients{color:var(--text)}.srch .sr-quotes{color:#d0708a}.srch .sr-jobs{color:#3f9d5a}.srch .sr-invoices{color:#3b82f6}
-.srch .ml-chip>span:first-child{display:inline-flex}.srch .ml-chip.on>span:first-child{color:#fff}
+/* Search (phone tab bar): text tabs, then sections of rows on cards. Each row says why it matters on its right (amber waiting, red late, green paid) */
 .srch .ml-search{margin-top:4px}
+.sr-tabs{display:flex;gap:22px;margin:12px 14px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}.sr-tabs::-webkit-scrollbar{display:none}
+.sr-tab{flex:none;border:0;background:none;font:inherit;font-size:16px;font-weight:600;color:var(--muted);padding:10px 0 11px;margin-bottom:-1px;border-bottom:2.5px solid transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sr-tab.on{color:var(--text);border-bottom-color:var(--brand)}
+.sr-sec{margin:20px 14px 0}.sr-sec:last-child{margin-bottom:20px}
+.sr-h{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:0 0 8px}.sr-h.sr-warn{color:var(--warn-fg)}.sr-h.sr-ok{color:var(--ok-fg)}
+.sr-card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.sr-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;width:100%;padding:13px 14px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sr-row:last-child{border-bottom:0}.sr-row:active{background:var(--surface-2)}
+.sr-l,.sr-r{display:flex;flex-direction:column;gap:3px;min-width:0}.sr-r{flex:none;align-items:flex-end;text-align:right;max-width:45%}
+.sr-l strong{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sr-r strong{font-size:16px}
+.sr-l span{font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-n{font-size:13px;font-weight:600;color:var(--muted)}.sr-n.sr-warn{color:var(--warn-fg)}.sr-n.sr-bad{color:var(--bad-fg)}.sr-n.sr-ok{color:var(--ok-fg)}
+.sr-pills{display:flex;flex-wrap:wrap;gap:8px}
+.sr-pill{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:22px;padding:0 14px;height:40px;font:inherit;font-size:15px;font-weight:500;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-empty{margin:0;font-size:15px}
 /* phones: an invoice and its receipts, full screen */
 .mprev{position:fixed;inset:0;z-index:60;overflow-y:auto;background:var(--card);color:var(--text);font-size:16px}
 .mp-top{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 16px 14px;background:var(--side);color:#fff}
