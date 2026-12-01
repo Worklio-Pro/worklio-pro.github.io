@@ -4686,7 +4686,7 @@ PAGES['/settings/emails'] = {
     main.innerHTML = `<div class="head"><div><h1>Message Templates</h1><p class="sub">Edit the emails and text messages sent to clients. Emails show your logo, business name and brand color (Company Profile and App Settings).</p></div></div>
 ${langs.length > 1 ? `<div class="as-tabs tpl-langs" role="tablist" aria-label="Language">${langs.map((l) => `<button type="button" role="tab" class="${l.code === TPL.lang ? 'on' : ''}" aria-selected="${l.code === TPL.lang}" data-act="tplLang" data-lang="${l.code}">${esc(l.native)}</button>`).join('')}</div>
 <p class="muted" style="margin:-4px 0 12px">${TPL.lang === 'en' ? 'Clients get messages in their own language (set on each client, or in App Settings → General → Languages).' : `The ${esc(L.name)} messages go to clients whose language is ${esc(L.native)}. Edit them like the English ones; placeholders such as {{client_name}} stay in English.`}</p>` : ''}
-${TPL_GROUPS.map((g) => { const l = TPL.list.filter((t) => (t.group || 'General') === g); return l.length ? `<h2 class="tpl-group">${g}</h2><div class="card ctable"><div class="tablewrap"><table class="tpl-list"><tr><th>Message</th><th>When it’s sent</th><th>Sent as</th><th></th></tr>${l.map(row).join('')}</table></div></div>` : ''; }).join('')}`;
+${TPL_GROUPS.map((g) => { const l = TPL.list.filter((t) => (t.group || 'General') === g); return l.length ? `<h2 class="tpl-group">${g}</h2><div class="card ctable"><div class="tablewrap"><table class="tpl-list"><colgroup><col class="tc-name"><col><col class="tc-as"><col class="tc-ed"></colgroup><tr><th>Message</th><th>When it’s sent</th><th>Sent as</th><th></th></tr>${l.map(row).join('')}</table></div></div>` : ''; }).join('')}`;
   },
 };
 const TPL = { list: [], lang: 'en' };

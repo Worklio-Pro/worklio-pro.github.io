@@ -2861,13 +2861,13 @@ const EMAIL_TEMPLATES = {
     vars: { client_name: 'Client name', company_name: 'Your business name', company_email: 'Your business email', invoice_number: 'Invoice number', sent_date: 'Date the invoice is sent', total: 'Invoice total', due_date: 'Due date', link: 'Link to view and pay' },
   },
   reminder: {
-    label: 'Appointment reminder', description: 'Sent when you send a job reminder by email.',
+    label: 'Appointment reminder', description: 'Sent when you send a job reminder.',
     subject: 'Appointment reminder from {{company_name}}',
     body: '# Appointment reminder\n\nHello {{client_name}},\n\nThis is a reminder of your appointment with us:\n\n> **{{job_title}}**\n> {{date}} at {{time}}\n> {{address}}\n\nNeed to change it? Just reply to this email.\n\n{{company_name}}',
     vars: { client_name: 'Client name', company_name: 'Your business name', company_email: 'Your business email', job_number: 'Job number', job_title: 'Job title', date: 'Appointment date', time: 'Start time', address: 'Job address' },
   },
   onMyWay: {
-    label: 'On my way', description: 'Sent when a team member taps On my way on a job, to clients who don’t get texts.',
+    label: 'On my way', description: 'Sent when a team member taps On my way on a job.',
     subject: '{{staff_name}} is on the way',
     body: '# We\x27re on the way\n\nHello {{client_name}},\n\n{{staff_name}} from {{company_name}} is heading to you now and should arrive in about **{{eta}}** (around {{arrival_time}}).\n\n> **{{job_title}}**\n> {{address}}\n\nSee you soon,\n{{company_name}}',
     vars: { client_name: 'Client name', company_name: 'Your business name', company_email: 'Your business email', staff_name: 'Team member on the way', eta: 'Minutes until they arrive', arrival_time: 'About when they arrive', job_number: 'Job number', job_title: 'Job title', address: 'Job address' },

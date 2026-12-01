@@ -3184,3 +3184,6 @@ body.p404-only #billingBar{display:none!important}
 .tpl-tabs{margin:0 0 14px}
 .tpl-sms-pv{max-width:340px;margin-top:6px;font-size:15px}
 .tpl-count{text-align:right;font-size:13px;margin:-6px 0 10px}.tpl-smsnote{font-size:13px;margin:12px 0 0}
+.tpl-list{table-layout:fixed;width:100%}.tpl-list .tc-name{width:210px}.tpl-list .tc-as{width:120px}.tpl-list .tc-ed{width:80px} /* the same columns in every group */
+.tpl-list td{overflow-wrap:anywhere}
+@media (max-width:700px){.tpl-list{table-layout:auto}}
