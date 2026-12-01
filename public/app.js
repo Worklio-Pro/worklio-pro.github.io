@@ -1476,8 +1476,8 @@ ${why ? `<div class="notice">${why}</div>` : ''}
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>${!receipt && doc.textedAt ? "Resend" : "Send"}</button></div></form>`, true);
   const ta = $('textarea', mb); let link = '…'; const phones = wirePhones($('form', mb));
   const show = () => {
-    const m = `${(company.account && company.account.productName) || 'Worklio Pro'}${co && co !== ((company.account && company.account.productName) || 'Worklio Pro') ? ' for ' + co : ''}:\n${ta.value.trim()}`; // what notify() sends
-    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label}\n${link}` : `${m}\n\n${label}\n${link}\n\nReplies to this number aren't monitored. Reply STOP to opt out.`; // from their own phone: no sender name or STOP line
+    const m = ta.value.trim(); const sig = `Message sent by ${(company.account && company.account.productName) || 'Worklio Pro'}`; // what notify() sends (smsBranded)
+    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label}\n${link}` : `${m}\n\n${label}\n${link}\n\nReplies to this number aren't monitored. Reply STOP to opt out.\n\n${sig}`; // from their own phone: no sender name or STOP line
     $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
   };
   ta.addEventListener('input', show); show();
