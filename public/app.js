@@ -3728,18 +3728,63 @@ function srItems() {
   const words = (...a) => a.filter((x) => x != null && x !== '').join(' ').toLowerCase();
   const sub = (kind, num, title) => [`${kind} ${num || ''}`.trim(), title].filter(Boolean).join(' · ');
   const out = [];
-  if (can('/clients')) D.clients.filter((c) => !c.archived).forEach((c) => out.push({ type: 'clients', at: srAt(c), name: c.name || c.company, sub: c.address ? splitAddr(c.address).street : c.phone ? fmtUsPhone(c.phone) : '', href: '/clients/view?id=' + c.id, words: words(c.name, c.company, c.email, c.phone, c.address) }));
+  if (can('/clients')) D.clients.filter((c) => !c.archived).forEach((c) => out.push({ type: 'clients', col: 'clients', id: c.id, at: srAt(c), name: c.name || c.company, sub: c.address ? splitAddr(c.address).street : c.phone ? fmtUsPhone(c.phone) : '', href: '/clients/view?id=' + c.id, words: words(c.name, c.company, c.email, c.phone, c.address) }));
   // estimates live with quotes (a quote sent as an estimate first): labelled Estimate until the client approves it
-  if (can('/quotes')) D.quotes.forEach((q) => { const st = quoteStatus(q); const [note, tone] = srQuoteNote(q, st); const kind = q.estimate && !q.estimateApprovedAt ? 'Estimate' : 'Quote'; out.push({ type: 'quotes', st, at: srAt(q), waitSince: qSentOn(q), name: cn(q.clientId) || `${kind} #${q.number}`, sub: sub(kind, q.number, q.title), amt: srAmt(q.total), note, tone, href: '/quotes/view?id=' + q.id, words: words(cn(q.clientId), '#' + q.number, q.number, q.title, q.address, money(q.total), kind) }); });
-  if (can('/jobs')) D.jobs.forEach((j) => { const st = jobStatus(j); const amt = canDo('jobs.prices') ? jobTotal(j) : null; out.push({ type: 'jobs', st, at: srAt(j, j.date <= ymd(new Date()) ? [j.date] : []), name: cn(j.clientId) || `Job #${j.number}`, sub: sub('Job', j.number, j.title), amt: amt == null ? '' : srAmt(amt), note: [J_STATUS[st], j.date ? srOn(j.date) : ''].filter(Boolean).join(' · '), tone: st === 'late' ? 'bad' : st === 'invoice' ? 'warn' : st === 'today' ? 'ok' : '', href: '/jobs/edit?id=' + j.id, words: words(cn(j.clientId), '#' + j.number, j.number, j.title, j.address) }); });
+  if (can('/quotes')) D.quotes.forEach((q) => { const st = quoteStatus(q); const [note, tone] = srQuoteNote(q, st); const kind = q.estimate && !q.estimateApprovedAt ? 'Estimate' : 'Quote'; out.push({ type: 'quotes', col: 'quotes', id: q.id, archived: !!q.archived, st, at: srAt(q), waitSince: qSentOn(q), name: cn(q.clientId) || `${kind} #${q.number}`, sub: sub(kind, q.number, q.title), amt: srAmt(q.total), note: q.archived ? 'Archived' : note, tone: q.archived ? '' : tone, href: '/quotes/view?id=' + q.id, words: words(cn(q.clientId), '#' + q.number, q.number, q.title, q.address, money(q.total), kind) }); });
+  if (can('/jobs')) D.jobs.forEach((j) => { const st = jobStatus(j); const amt = canDo('jobs.prices') ? jobTotal(j) : null; out.push({ type: 'jobs', col: 'jobs', id: j.id, archived: !!j.archived, st, at: srAt(j, j.date <= ymd(new Date()) ? [j.date] : []), name: cn(j.clientId) || `Job #${j.number}`, sub: sub('Job', j.number, j.title), amt: amt == null ? '' : srAmt(amt), note: [J_STATUS[st], j.date ? srOn(j.date) : ''].filter(Boolean).join(' · '), tone: st === 'late' ? 'bad' : st === 'invoice' ? 'warn' : st === 'today' ? 'ok' : '', href: '/jobs/edit?id=' + j.id, words: words(cn(j.clientId), '#' + j.number, j.number, j.title, j.address) }); });
   // site visits live with jobs (the Jobs page's Site visits switch)
   if (can('/jobs')) svList().forEach((t) => { const st = svStatus(t); const q = svQuote(t); const today = ymd(new Date()); out.push({ type: 'jobs', st, at: srAt(t, t.date <= today ? [t.date] : []), name: svName(t), sub: ['Site visit', q ? `for Quote ${q.number}` : ''].filter(Boolean).join(' '), note: [SV_STATUS[st], t.date ? srOn(t.date) : ''].filter(Boolean).join(' · '), tone: st === 'late' || st === 'assign' ? 'bad' : st === 'quote' ? 'warn' : st === 'today' ? 'ok' : '', href: '/jobs/site-visit?id=' + t.id, words: words(svName(t), svClient(t).company, t.address, svClient(t).address, q && q.number, q && q.title, 'site visit') }); });
-  if (can('/invoices')) D.invoices.forEach((i) => { const st = i.displayStatus; const [note, tone] = srInvNote(i); out.push({ type: 'invoices', st, at: srAt(i, [i.issueDate]), paidAt: i.paidAt || '', waitSince: String(i.sentAt || i.issueDate || '').slice(0, 10), name: cn(i.clientId) || `Invoice #${i.number}`, sub: sub('Invoice', i.number, invSubject(i)), amt: srAmt(st === 'paid' || st === 'draft' ? i.total : invBalance(i)), note, tone, href: '/invoices/view?id=' + i.id, words: words(cn(i.clientId), '#' + i.number, i.number, invSubject(i), i.address, money(i.total)) }); });
+  if (can('/invoices')) D.invoices.forEach((i) => { const st = i.displayStatus; const [note, tone] = srInvNote(i); out.push({ type: 'invoices', col: 'invoices', id: i.id, st, at: srAt(i, [i.issueDate]), paidAt: i.paidAt || '', waitSince: String(i.sentAt || i.issueDate || '').slice(0, 10), name: cn(i.clientId) || `Invoice #${i.number}`, sub: sub('Invoice', i.number, invSubject(i)), amt: srAmt(st === 'paid' || st === 'draft' ? i.total : invBalance(i)), note, tone, href: '/invoices/view?id=' + i.id, words: words(cn(i.clientId), '#' + i.number, i.number, invSubject(i), i.address, money(i.total)) }); });
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 const SR_TYPES = [['clients', 'Clients', '/clients'], ['quotes', 'Quotes', '/quotes'], ['jobs', 'Jobs', '/jobs'], ['invoices', 'Invoices', '/invoices']];
-const srRow = (x) => `<button type="button" class="sr-row" data-act="mlOpen" data-href="${esc(x.href)}"><span class="sr-l"><strong>${esc(x.name || '—')}</strong>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</span>
+// swipe a row left for Archive and Delete, as this login may (site visits have Cancel Visit on their page instead; invoices have no archive)
+const SR_CAN = { clients: ['clients.edit', 'admin'], quotes: ['quotes', 'quotes'], jobs: ['jobs.edit', 'jobs.edit'], invoices: ['', 'invoices'] };
+const srSwipeActs = (x) => {
+  const c = SR_CAN[x.col]; if (!c || !x.id) return '';
+  const ok = (k) => k && (k === 'admin' ? isAdminMe() : canDo(k));
+  return (ok(c[0]) ? `<button type="button" class="sr-arch" data-act="srArch" data-col="${x.col}" data-id="${esc(x.id)}" data-on="${x.archived ? '0' : '1'}">${x.archived ? 'Unarchive' : 'Archive'}</button>` : '')
+    + (ok(c[1]) ? `<button type="button" class="sr-del" data-act="srDel" data-col="${x.col}" data-id="${esc(x.id)}">Delete</button>` : '');
+};
+const srRow = (x) => { const acts = srSwipeActs(x); const row = `<button type="button" class="sr-row" data-act="mlOpen" data-href="${esc(x.href)}"><span class="sr-l"><strong>${esc(x.name || '—')}</strong>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</span>
 ${x.amt || x.note ? `<span class="sr-r">${x.amt ? `<strong>${esc(x.amt)}</strong>` : ''}${x.note ? `<span class="sr-n${x.tone ? ' sr-' + x.tone : ''}">${esc(x.note)}</span>` : ''}</span>` : ''}</button>`;
+  return acts ? `<div class="sr-sw"><div class="sr-acts">${acts}</div>${row}</div>` : row; };
+// the swipe: a sideways drag slides the row over its buttons (one open at a time); a tap on an open row closes it instead of opening the record
+function srSwipe(box) {
+  let sw = null; let x0 = 0; let y0 = 0; let base = 0; let dx = 0; let dir = ''; let eat = false;
+  const W = (s) => $('.sr-acts', s).offsetWidth;
+  const set = (s, x, anim) => { s.classList.toggle('drag', !anim); $('.sr-row', s).style.transform = x ? `translateX(${x}px)` : ''; s.classList.toggle('open', x < 0); };
+  const closeAll = (but) => $$('.sr-sw.open', box).forEach((s) => s !== but && set(s, 0, true));
+  box.addEventListener('touchstart', (e) => {
+    sw = null; if (e.target.closest('.sr-acts')) return;
+    const s = e.target.closest('.sr-sw'); closeAll(s); if (!s) return;
+    sw = s; dir = ''; dx = 0; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; base = s.classList.contains('open') ? -W(s) : 0;
+  }, { passive: true });
+  box.addEventListener('touchmove', (e) => {
+    if (!sw) return; const t = e.touches[0]; dx = t.clientX - x0; const dy = t.clientY - y0;
+    if (!dir) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; dir = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; }
+    if (dir !== 'x') return; e.preventDefault();
+    set(sw, Math.max(-W(sw) - 24, Math.min(0, base + dx)), false);
+  }, { passive: false });
+  box.addEventListener('touchend', () => {
+    if (!sw) return; const s = sw; sw = null;
+    if (dir === 'x') { eat = true; setTimeout(() => { eat = false; }, 400); set(s, base + dx < -W(s) / 2 ? -W(s) : 0, true); }
+  });
+  box.addEventListener('click', (e) => { // capture: runs before the page's data-act handler
+    const s = e.target.closest('.sr-sw'); const open = s && e.target.closest('.sr-row') && s.classList.contains('open');
+    if (eat || open) { e.stopPropagation(); e.preventDefault(); if (open && !eat) set(s, 0, true); }
+    eat = false;
+  }, true);
+}
+const srWord = (col) => ({ clients: 'Client', quotes: 'Quote', jobs: 'Job', invoices: 'Invoice' })[col];
+A.srArch = async (d) => {
+  const on = d.on === '1';
+  try { await api('PUT', `/api/${d.col}/${d.id}`, { archived: on }); toast(`${srWord(d.col)} ${on ? 'archived' : 'unarchived'}`); refresh(); } catch (x) { toast(x.message, true); }
+};
+A.srDel = async (d) => {
+  if (!confirm(d.col === 'clients' ? 'Delete this client? Their quotes, jobs and invoices stay in the system.' : `Delete this ${srWord(d.col).toLowerCase()}? This can't be undone.`)) return;
+  try { await api('DELETE', `/api/${d.col}/${d.id}`); toast(`${srWord(d.col)} deleted`); refresh(); } catch (x) { toast(x.message, true); }
+};
 const srSec = (title, tone, rows) => `<section class="sr-sec"><h2 class="sr-h${tone ? ' sr-' + tone : ''}">${title}</h2>${rows}</section>`;
 // nothing typed, All: what's waiting on clients (oldest first: they need a nudge), what's been paid lately, and the clients you worked with last
 function srHome(items) {
@@ -3778,6 +3823,7 @@ PAGES['/search'] = {
 <label class="ml-search">${svgIcon(ICONS.search, 22)}<input type="search" id="srq" placeholder="Name, address, quote #, phone" value="${esc(srState.q)}" aria-label="Search clients, quotes and estimates, jobs and site visits, and invoices" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
 ${types.length > 1 ? `<div class="sr-tabs" role="tablist" aria-label="Show">${tab('', 'All')}${types.map(([k, l]) => tab(k, l)).join('')}</div>` : ''}
 <div id="srOut">${srRows()}</div></div>`;
+    srSwipe($('#srOut'));
     const input = $('#srq');
     input.addEventListener('input', () => { srState.q = input.value; $('#srOut').innerHTML = srRows(); });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); }); // closes the phone keyboard so the results show
