@@ -1426,7 +1426,7 @@ ${why ? `<div class="notice">${why}</div>` : ''}
   const ta = $('textarea', mb); let link = '…';
   const show = () => {
     const m = `${(company.account && company.account.productName) || 'Worklio Pro'}${co && co !== ((company.account && company.account.productName) || 'Worklio Pro') ? ' for ' + co : ''}:\n${ta.value.trim()}`; // what notify() sends
-    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label} ${link}` : `${m}\n\n${label} ${link}\n\nReply STOP to opt out.`; // from their own phone: no sender name or STOP line $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
+    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label}\n${link}` : `${m}\n\n${label}\n${link}\n\nReply STOP to opt out.`; // from their own phone: no sender name or STOP line $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
   };
   ta.addEventListener('input', show); show();
   // the short link the text will carry (…/s/CODE); the server adds the same one when it sends

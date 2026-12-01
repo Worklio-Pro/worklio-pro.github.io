@@ -2777,9 +2777,11 @@ const quoteLink = (q) => `${baseUrl()}/p/quote/${q.token}`;
 const invoiceLink = (inv) => `${baseUrl()}/pay/${inv.token}`;
 // a text written in the Send Text box: the business's message, then the link and how to opt out. notify() puts "Worklio Pro for <business>:" in front.
 // The box previews the same thing.
+// the text when none was written (sends from a list, follow-ups): the same greeting the Send Text box starts with
+const smsHi = (clientId, word) => { const c = findClient(clientId); return `Hi ${(c && c.name) || "there"}, here's your ${word} from ${db.company.name}.`; };
 function smsWithLink(message, label, link) {
   const m = String(message || '').trim().slice(0, 320);
-  return `${m}\n\n${label} ${shortLink(link)}\n\nReply STOP to opt out.`;
+  return `${m}\n\n${label}\n${shortLink(link)}\n\nReply STOP to opt out.`;
 }
 
 // ---------- email templates (edited on Settings → Email Templates, stored in db.emailTemplates) ----------
@@ -2950,7 +2952,7 @@ app.post('/api/quotes/:id/send', async (req, res) => {
   for (const ch of channels) {
     if (ch === 'email' && req.body.email) continue;
     results.push(await notify({ clientId: q.clientId, channel: ch, kind: 'quote', refId: q.id, refNumber: q.number, device: true,
-      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : req.body.message ? smsWithLink(req.body.message, est ? 'View your estimate here' : 'View your quote here', link) : `${est ? 'Estimate' : 'Quote'} ${q.number} (${quotePrice(q)}) is ready.\n\nView it here: ${shortLink(link)}\n\nReply STOP to opt out.` }));
+      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : smsWithLink(req.body.message || smsHi(q.clientId, est ? "estimate" : "quote"), est ? "View your estimate here" : "View your quote here", link) }));
   }
   if (q.status === 'draft') q.status = 'sent'; if (!q.sentAt) q.sentAt = iso(new Date());
   q.lastSentAt = new Date().toISOString(); // sending again after the client asked for changes answers the request (the app's "Changes requested" clears)
@@ -3279,7 +3281,7 @@ app.post('/api/invoices/:id/send', async (req, res) => {
   for (const ch of channels) {
     if (ch === 'email' && req.body.email) continue;
     results.push(await notify({ clientId: inv.clientId, channel: ch, kind: 'invoice', refId: inv.id, refNumber: inv.number, device: true,
-      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : req.body.message ? smsWithLink(req.body.message, 'View and pay your invoice here', link) : `Invoice ${inv.number} (${money(inv.total)}) due ${inv.dueDate}.\n\nPay online: ${shortLink(link)}\n\nReply STOP to opt out.` }));
+      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : smsWithLink(req.body.message || smsHi(inv.clientId, "invoice"), "View and pay your invoice here", link) }));
   }
   if (inv.status === 'draft') inv.status = 'sent';
   save(); res.json({ invoice: withStatus(inv), results });
