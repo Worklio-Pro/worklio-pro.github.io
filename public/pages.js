@@ -620,7 +620,7 @@ document.addEventListener('click', (e) => { $$('details.ms[open]').forEach((d) =
 function qcSurveyFields(p, team) {
   const picked = p.svyStaff || (p.staffIds || []).filter((id) => team.some((s) => s.id === id));
   const open = p.clientId ? D.quotes.filter((q) => q.clientId === p.clientId && !quoteJob(q) && ['draft', 'sent'].includes(q.status) && !q.quoteSentAt) : [];
-  const qv = p.svyQuote === '' || open.some((q) => q.id === p.svyQuote) ? p.svyQuote : 'new'; // another client's quote falls back to a new one
+  const qv = p.svyQuote === 'new' || open.some((q) => q.id === p.svyQuote) ? p.svyQuote : ''; // No quote to start; another client's quote falls back to it
   return `<div class="fl ms-fl"><span>Assign team</span>${msPick('svyStaff', team, picked)}</div>
 <label class="fl"><span>For quote</span><select name="svyQuote"><option value="new" ${qv === 'new' ? 'selected' : ''}>New quote (draft)</option>${open.map((q) => `<option value="${esc(q.id)}" ${qv === q.id ? 'selected' : ''}>${esc(q.number)}${q.title ? ' · ' + esc(q.title) : ''}${q.surveyTaskId ? ' (moves its visit)' : ''}</option>`).join('')}<option value="" ${qv === '' ? 'selected' : ''}>No quote</option></select></label>`;
 }
@@ -642,7 +642,7 @@ ${kind !== 'event' && kind !== 'survey' ? (opened.assign || (p.staffIds || []).l
 <div class="qc-when"><label class="fl"><span>Start date</span><input type="date" name="date" required value="${esc(p.date || ymd(new Date()))}"></label>
 <div class="qc-times" ${p.anytime ? 'hidden' : ''}><label class="fl"><span>Start</span><input type="time" name="startTime" value="${esc(p.startTime || '09:00')}"></label><label class="fl"><span>End</span><input type="time" name="endTime" value="${esc(p.endTime || '10:00')}"></label></div></div>
 <label class="qc-any"${kind === 'survey' ? ' hidden' : ''}><input type="checkbox" name="anytime" ${p.anytime && kind !== 'survey' ? 'checked' : ''}> Anytime</label>
-${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEmail" ${p.svyEmail === false ? '' : 'checked'}> Email the client the details</label>` : ''}
+${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEmail" ${p.svyEmail === false ? '' : 'checked'}> Email the client the details</label>${planHas('sms') ? `<label class="qc-any"><input type="checkbox" name="svyText" ${p.svyText ? 'checked' : ''}> Text the client the details${phoneTexts() ? ' <span class="muted">(from your phone)</span>' : ''}</label>` : ''}` : ''}
 <div class="qc-foot${!edit && kind !== 'job' ? ' one' : ''}">${edit ? '<button type="button" class="btn danger" data-qc="delete">Delete</button>' : kind === 'job' ? `<button type="button" class="btn alt" data-qc="more">More Options</button>` : ''}<button class="btn">Save</button></div></form>`;
     const f = $('.qc-f', box);
     if (edit && !canCal()) { $$('input, textarea, select', f).forEach((x) => { x.disabled = true; }); $$('.qc-add, .qc-foot', f).forEach((x) => { x.hidden = true; }); } // read-only: who can't change the calendar only looks
@@ -653,6 +653,7 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
     if (f.svyQuote) f.svyQuote.addEventListener('change', () => { p.svyQuote = f.svyQuote.value; });
     $$('[name=svyStaff]', f).forEach((x) => x.addEventListener('change', () => { p.svyStaff = $$('[name=svyStaff]:checked', f).map((y) => y.value); }));
     if (f.svyEmail) f.svyEmail.addEventListener('change', () => { p.svyEmail = f.svyEmail.checked; });
+    if (f.svyText) f.svyText.addEventListener('change', () => { p.svyText = f.svyText.checked; });
     $$('.qc-add', box).forEach((b) => b.addEventListener('click', () => { keep(); box._open = { ...(box._open || {}), [b.dataset.open]: true }; draw(); const t = $(`[name=${b.dataset.open === 'notes' ? 'notes' : b.dataset.open === 'item' ? 'itemDesc' : 'staff'}]`, box); if (t) t.focus(); }));
     $('.qc-x', box).addEventListener('click', () => box.remove());
     f.anytime.addEventListener('change', () => { $('.qc-times', box).hidden = f.anytime.checked; });
@@ -667,8 +668,10 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
         if (kind === 'survey') { // a new draft quote first, when that's picked, so the survey belongs to it
           let quoteId = f.svyQuote.value; const c = byId(D.clients, v.clientId) || {};
           if (quoteId === 'new') quoteId = (await api('POST', '/api/quotes', { clientId: v.clientId, address: c.address || '', items: [], disclaimer: company.quoteDisclaimer ?? DEFAULT_DISCLAIMER, estimate: false })).id;
-          await api('POST', '/api/surveys', { clientId: v.clientId, staffIds: $$('[name=svyStaff]:checked', f).map((y) => y.value), date: v.date, startTime: v.startTime, endTime: v.endTime, quoteId, notes: v.notes, email: f.svyEmail.checked });
-          box.remove(); toast('Site visit added'); return refresh();
+          const sv = await api('POST', '/api/surveys', { clientId: v.clientId, staffIds: $$('[name=svyStaff]:checked', f).map((y) => y.value), date: v.date, startTime: v.startTime, endTime: v.endTime, quoteId, notes: v.notes, email: f.svyEmail.checked, text: !!(f.svyText && f.svyText.checked) });
+          box.remove(); const tr = sv.textResult; refresh();
+          if (tr && tr.status === 'failed') return toast(`Site visit added. The text wasn’t sent: ${tr.detail}`, true);
+          if (!openText(tr)) toast(tr ? 'Site visit added and texted to the client' : 'Site visit added'); return;
         }
         if (kind === 'job') await api('POST', '/api/jobs', { title: v.title, clientId: v.clientId, address: (byId(D.clients, v.clientId) || {}).address || '', date: v.date, startTime: v.startTime || '09:00', endTime: v.endTime || '10:00', anytime: v.anytime, staffIds: v.staffIds, description: v.notes, ...(v.items ? { items: v.items } : {}) });
         else { const doc = { title: v.title, date: v.date, startTime: v.anytime ? '' : v.startTime, endTime: v.anytime ? '' : v.endTime, anytime: v.anytime, ...(kind === 'task' ? { clientId: v.clientId, address: v.clientId ? '' : v.address, description: v.notes, staffIds: v.staffIds } : { details: v.notes }) };

@@ -4795,7 +4795,7 @@ app.delete('/api/site-visits/:id/notes/:nid', (req, res) => {
 });
 // Calendar → Site visit: the business books one with a client (owners, admins and managers only). With a quote it's that quote's survey
 // (a new draft quote is made in the app first); without one it's a survey on its own. The client can be emailed the details.
-app.post('/api/surveys', (req, res) => {
+app.post('/api/surveys', async (req, res) => {
   const u = currentUser(req); if (!u || !SVY_ROLES.includes(u.role)) return res.status(403).json({ error: 'Only owners, admins and managers can book site visits' });
   const b = req.body || {}; const c = findClient(b.clientId); if (!c) return res.status(400).json({ error: 'Choose a client from the list' });
   const ids = [...new Set(Array.isArray(b.staffIds) ? b.staffIds : b.staffId ? [b.staffId] : [])].filter((id) => (db.staff || []).some((x) => x.id === id && x.status !== 'deactivated')); // Assign team: one or more, or nobody yet
@@ -4808,8 +4808,17 @@ app.post('/api/surveys', (req, res) => {
   if (notes) t.description = `${notes}\n\n${t.description}`;
   t.token = t.token || token(); save();
   if (b.email) surveyEmail(t, 'booked');
-  res.status(201).json(t);
+  // Text the client the details: sent by hand, so from the sender's own phone while that's how texts go (the app shows Open in Messages)
+  const text = b.text ? await surveyText(t, q, c) : null; if (text) save();
+  res.status(201).json({ ...t, ...(text ? { textResult: text } : {}) });
 });
+function surveyText(t, q, c) {
+  if (!tenancy.has('sms')) return { status: 'failed', detail: 'Text messages aren’t included in your plan' };
+  if (!c.phone) return { status: 'failed', detail: 'The client has no phone number' };
+  const s = svyStaff(t); const link = q && svyStage(q) ? quoteLink(q) : `${baseUrl()}/p/survey/${t.token}`;
+  const body = inClientLang(c.id, () => `${tx('Hi {name}, your site visit with {company} is booked for {date} at {time}.', { name: String(c.name || '').split(/\s+/)[0] || '', company: db.company.name, date: svyDay(t.date), time: pushTime(t.startTime) })}${s ? ' ' + tx('{staff} will come out.', { staff: s.name }) : ''} ${tx('Details, or cancel:')} ${shortLink(link)}`) + ' Reply STOP to opt out.'; // the STOP line stays English: notify() drops it from texts sent from the phone
+  return notify({ clientId: c.id, channel: 'sms', kind: 'survey', device: true, refId: q ? q.id : t.id, refNumber: q ? q.number : '', body });
+}
 // a survey's own page for the client (from its emails): when, with whom and where; they can cancel, or contact the business to change it
 app.get('/p/survey/:token', (req, res) => {
   const t = (db.tasks || []).find((x) => x.token === req.params.token && x.survey);
