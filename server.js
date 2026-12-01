@@ -547,18 +547,18 @@ const smsBranded = (body) => { const p = `${smsSender()}:`; let b = String(body)
 // filled in (status 'device', the body in the result). Person to person, so no opt-in needed and no sender name or STOP line. Automatic texts stay logged only
 // Alpha → Settings → Integrations → Text messages (Twilio) → Texts from the sender’s phone (on unless turned off): hand-sent texts use the phone even with Twilio connected
 const phoneTexts = () => tenancy.platform().phoneTexts !== false || !smsReady();
-async function notify({ clientId, channel, kind, refId, refNumber, subject, body, html = '', to = '', attachments = [], tag = '', device = false }) { // to: an email address other than the client's (texts always go to the client's number)
-  const c = findClient(clientId);
+async function notify({ clientId, channel, kind, refId, refNumber, subject, body, html = "", to = "", attachments = [], tag = "", device = false, phone = "" }) { // to: an email address other than the client's; phone: a number the sender added or kept in the text page (else the client's)
+  const c = findClient(clientId); const ph = (channel === "sms" && phone) || (c && c.phone) || "";
   if (channel === 'sms' && !tenancy.has('sms')) return { id: uid(), at: new Date().toISOString(), clientId, channel, kind, status: 'failed', detail: 'Text messages aren’t included in your plan' };
   const own = channel === 'sms' && device && phoneTexts();
-  if (own && !(c && c.phone)) return { id: uid(), at: new Date().toISOString(), clientId, channel, kind, status: 'failed', detail: 'Client has no phone number' };
+  if (own && !ph) return { id: uid(), at: new Date().toISOString(), clientId, channel, kind, status: 'failed', detail: 'Client has no phone number' };
   // texts only go to clients who agreed to them (A2P 10DLC): ticked on their client profile, or on the booking / referral form
   if (channel === 'sms' && !own && !(c && c.smsConsent)) return { id: uid(), at: new Date().toISOString(), clientId, channel, kind, status: 'failed', detail: 'This client hasn’t agreed to receive text messages' };
   const email = channel === 'email' ? to || (c && c.email) : '';
   if (own) body = String(body).replace(/\s*Reply STOP to opt out\.?/g, '').trim();
   else if (channel === 'sms') body = smsBranded(body);
-  const res = own ? { status: 'device', detail: 'Sent from the sender’s own messaging app' } : channel === 'email' ? await sendEmail(email, subject, body, { html, attachments }) : await sendSms(c && c.phone, body);
-  const entry = { id: uid(), at: new Date().toISOString(), clientId, clientName: c ? c.name : 'Unknown', channel, kind, refId, refNumber, to: channel === 'email' ? email : (c && c.phone), subject: subject || '', body, status: res.status, detail: res.detail, ...(tag ? { tag } : {}) }; // tag: what kind of message within the kind (omw: On my way)
+  const res = own ? { status: 'device', detail: 'Sent from the sender’s own messaging app' } : channel === 'email' ? await sendEmail(email, subject, body, { html, attachments }) : await sendSms(ph, body);
+  const entry = { id: uid(), at: new Date().toISOString(), clientId, clientName: c ? c.name : 'Unknown', channel, kind, refId, refNumber, to: channel === "email" ? email : ph, subject: subject || '', body, status: res.status, detail: res.detail, ...(tag ? { tag } : {}) }; // tag: what kind of message within the kind (omw: On my way)
   db.notifications.unshift(entry);
   return entry;
 }
@@ -2778,6 +2778,8 @@ const quoteLink = (q) => `${baseUrl()}/p/quote/${q.token}`;
 const invoiceLink = (inv) => `${baseUrl()}/pay/${inv.token}`;
 // the text page (textPage in app.js) shows every hand-sent text before it goes: preview returns the wording without the opt-out line,
 // and the sender's own wording comes back as text (notify() adds the sender name and handles the opt-out line)
+// the numbers the text page sends to (To: chips the sender can remove or add to), else the client's own; at most 5
+const textPhones = (req, c) => { const l = Array.isArray((req.body || {}).phones) ? [...new Set(req.body.phones.map((p) => String(p || "").replace(/[^\d+]/g, "")).filter((p) => p.replace(/\D/g, "").length >= 10))].slice(0, 5) : []; return l.length ? l : [(c && c.phone) || ""]; };
 const draftText = (body) => String(body).replace(/\s*Reply STOP to opt out\.?\s*$/, "").trim();
 const ownText = (req) => { const t = draftText(String((req.body || {}).text || "")).slice(0, 480); return t ? `${t} Reply STOP to opt out.` : ""; };
 // a text written in the Send Text box: the business's message, then the link and how to opt out. notify() puts "Worklio Pro for <business>:" in front.
@@ -2956,7 +2958,7 @@ app.post('/api/quotes/:id/send', async (req, res) => {
   if (channels.includes('email') && req.body.email) { const r = await emailDoc(req, 'quote', q); if (r.error) { if (svyWas) q.quoteSentAt = null; return res.status(400).json(r); } results.push(...r.results); }
   for (const ch of channels) {
     if (ch === 'email' && req.body.email) continue;
-    results.push(await notify({ clientId: q.clientId, channel: ch, kind: 'quote', refId: q.id, refNumber: q.number, device: true,
+    for (const phone of ch === "sms" ? textPhones(req, findClient(q.clientId)) : [""]) results.push(await notify({ phone, clientId: q.clientId, channel: ch, kind: "quote", refId: q.id, refNumber: q.number, device: true,
       subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : smsWithLink(req.body.message || smsHi(q.clientId, est ? "estimate" : "quote"), est ? "View your estimate here" : "View your quote here", link) }));
   }
   if (results.some((r) => r && r.channel === "sms" && r.status !== "failed")) q.textedAt = new Date().toISOString(); // the app's Send Text becomes Resend Text
@@ -3286,7 +3288,7 @@ app.post('/api/invoices/:id/send', async (req, res) => {
   if (channels.includes('email') && req.body.email) { const r = await emailDoc(req, 'invoice', inv); if (r.error) return res.status(400).json(r); results.push(...r.results); }
   for (const ch of channels) {
     if (ch === 'email' && req.body.email) continue;
-    results.push(await notify({ clientId: inv.clientId, channel: ch, kind: 'invoice', refId: inv.id, refNumber: inv.number, device: true,
+    for (const phone of ch === "sms" ? textPhones(req, findClient(inv.clientId)) : [""]) results.push(await notify({ phone, clientId: inv.clientId, channel: ch, kind: "invoice", refId: inv.id, refNumber: inv.number, device: true,
       subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : smsWithLink(req.body.message || smsHi(inv.clientId, "invoice"), "View and pay your invoice here", link) }));
   }
   if (results.some((r) => r && r.channel === "sms" && r.status !== "failed")) inv.textedAt = new Date().toISOString(); // the app's Send Text becomes Resend Text
@@ -3519,8 +3521,8 @@ app.post('/api/jobs/:id/remind', async (req, res) => {
   }
   const email = e ? remindMail(j, e) : inClientLang(j.clientId, () => renderEmail('reminder', remindVars(j)));
   const results = [];
-  for (const ch of channels) for (const addr of ch === 'email' ? to : [null]) {
-    results.push(await notify({ clientId: j.clientId, channel: ch, kind: 'job', refId: j.id, refNumber: j.number, device: true, ...(addr ? { to: addr } : {}),
+  for (const ch of channels) for (const addr of ch === "email" ? to : textPhones(req, findClient(j.clientId))) {
+    results.push(await notify({ clientId: j.clientId, channel: ch, kind: 'job', refId: j.id, refNumber: j.number, device: true, ...(addr ? (ch === "sms" ? { phone: addr } : { to: addr }) : {}),
       subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === "email" ? email.body : ownText(req) || smsDefault }));
   }
   res.json({ results }); save();
@@ -3542,10 +3544,11 @@ app.post('/api/jobs/:id/on-my-way', async (req, res) => {
   const email = inClientLang(c.id, () => renderEmail('onMyWay', { client_name: c.name || '', company_name: db.company.name, staff_name: who, eta: tx('{n} minutes', { n: eta }), arrival_time: arrive, job_number: j.number, job_title: j.title || '', address: j.address || c.address || '' }));
   const omwText = `${first} is on the way and should arrive in about ${eta} minutes (around ${arrive}). Reply STOP to opt out.`;
   if (req.body.preview) return res.json({ channel: ch, text: ch === "sms" ? draftText(omwText) : "" }); // the text page's starting wording
-  const r = await notify({ clientId: c.id, channel: ch, kind: 'job', tag: 'omw', device: true, refId: j.id, refNumber: j.number, subject: email.subject, html: ch === 'email' ? email.html : '',
-    body: ch === "email" ? email.body : ownText(req) || omwText });
+  const rs = []; for (const phone of ch === "sms" ? textPhones(req, c) : [""]) rs.push(await notify({ phone, clientId: c.id, channel: ch, kind: "job", tag: "omw", device: true, refId: j.id, refNumber: j.number, subject: email.subject, html: ch === 'email' ? email.html : '',
+    body: ch === "email" ? email.body : ownText(req) || omwText }));
+  const r = rs.find((x) => x.status !== "failed") || rs[0];
   if (r.status !== 'failed') { j.onMyWay = { at: new Date().toISOString(), staffId: u.staffId || null, name: who, eta, channel: ch }; keepSpot(u.staffId, readSpot(req.body), 'omw', j.id); }
-  save(); res.json({ result: r, job: j });
+  save(); res.json({ result: r, results: rs, job: j });
 });
 
 // ---------- public payment + quote pages ----------
@@ -3943,7 +3946,7 @@ app.post('/api/invoices/:id/receipt', async (req, res) => {
   const results = [];
   if ((req.body.channels || []).includes('sms')) {
     const message = String(req.body.message || '').trim(); if (!message) return res.status(400).json({ error: 'Write a message first' });
-    results.push(await notify({ clientId: inv.clientId, channel: 'sms', kind: 'receipt', refId: inv.id, refNumber: inv.number, subject: '', device: true, body: smsWithLink(message, 'View your receipt here', invoiceLink(inv)) }));
+    for (const phone of textPhones(req, findClient(inv.clientId))) results.push(await notify({ phone, clientId: inv.clientId, channel: "sms", kind: "receipt", refId: inv.id, refNumber: inv.number, subject: '', device: true, body: smsWithLink(message, 'View your receipt here', invoiceLink(inv)) }));
   } else {
     if (!req.body.email) return res.status(400).json({ error: 'Nothing to send' });
     const r = await emailDoc(req, 'invoice', inv, true); if (r.error) return res.status(400).json(r); results.push(...r.results);
@@ -4824,24 +4827,24 @@ app.post('/api/surveys', async (req, res) => {
   if (b.email) surveyEmail(t, 'booked');
   // Text the client the details: sent by hand, so from the sender's own phone while that's how texts go (the app shows Open in Messages)
   // Text the client the details: the app opens the text page with this wording, and sends it from there (POST /api/site-visits/:id/text)
-  const draft = b.text && tenancy.has("sms") && c.phone ? draftText(surveyBody(t, q, c)) : "";
+  const draft = b.text && tenancy.has("sms") ? draftText(surveyBody(t, q, c)) : "";
   res.status(201).json({ ...t, ...(draft ? { textDraft: draft } : b.text ? { textResult: surveyText(t, q, c) } : {}) });
 });
 app.post("/api/site-visits/:id/text", async (req, res) => {
   const u = currentUser(req); if (!u || !SVY_ROLES.includes(u.role)) return res.status(403).json({ error: "Only owners, admins and managers can text site visits" });
   const t = svyFind(req, res); if (!t) return; const c = findClient(t.clientId); if (!c) return res.status(400).json({ error: "This site visit has no client" });
   const q = (db.quotes || []).find((x) => svyTask(x) === t) || null;
-  const r = await surveyText(t, q, c, ownText(req)); save(); res.json({ result: r });
+  const results = []; for (const phone of textPhones(req, c)) results.push(await surveyText(t, q, c, ownText(req), phone)); save(); res.json({ result: results.find((x) => x.status !== "failed") || results[0], results });
 });
 function surveyBody(t, q, c) {
   const s = svyStaff(t); const link = q && svyStage(q) ? quoteLink(q) : `${baseUrl()}/p/survey/${t.token}`;
   return inClientLang(c.id, () => `${tx('Hi {name}, your site visit with {company} is booked for {date} at {time}.', { name: String(c.name || "").split(/\s+/)[0] || "", company: db.company.name, date: svyDay(t.date), time: pushTime(t.startTime) })}${s ? " " + tx('{staff} will come out.', { staff: s.name }) : ""} ${tx('Details, or cancel:')} ${shortLink(link)}`) + " Reply STOP to opt out."; // the STOP line stays English: notify() drops it from texts sent from the phone
 }
-function surveyText(t, q, c, own = "") {
+function surveyText(t, q, c, own = "", phone = "") {
   if (!tenancy.has('sms')) return { status: 'failed', detail: 'Text messages aren’t included in your plan' };
-  if (!c.phone) return { status: 'failed', detail: 'The client has no phone number' };
+  if (!(phone || c.phone)) return { status: 'failed', detail: 'The client has no phone number' };
   const body = own || surveyBody(t, q, c);
-  return notify({ clientId: c.id, channel: 'sms', kind: 'survey', device: true, refId: q ? q.id : t.id, refNumber: q ? q.number : '', body });
+  return notify({ phone, clientId: c.id, channel: "sms", kind: "survey", device: true, refId: q ? q.id : t.id, refNumber: q ? q.number : '', body });
 }
 // a survey's own page for the client (from its emails): when, with whom and where; they can cancel, or contact the business to change it
 app.get('/p/survey/:token', (req, res) => {

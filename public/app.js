@@ -261,12 +261,13 @@ const phoneTexts = () => !!(company.account && company.account.phoneTexts);
 const canText = (c) => planHas('sms') && !!(c && c.phone) && (phoneTexts() || !!c.smsConsent);
 const smsHref = (to, body) => `sms:${String(to || '').replace(/[^\d+]/g, '')}${body ? `?&body=${encodeURIComponent(body)}` : ''}`; // ?&body= works on iPhones, Android and Macs
 // phones only open another app from a tap, and the send has waited for the server by now: so a box with the text and an Open in Messages button to tap
-const openText = (x) => { if (!(x && x.status === 'device')) return false; textReady(x); return true; };
+const openText = (x) => { const l = [].concat(x || []).filter((y) => y && y.status === 'device'); if (!l.length) return false; textReady(l); return true; };
 const SMS_IC = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
-function textReady(x) {
-  modal('Your text is ready', `<p style="margin-top:0">Tap <strong>Open in Messages</strong>, then send it from there. It goes from your own phone to ${esc(fmtUsPhone(x.to))}.</p>
+function textReady(l) {
+  l = [].concat(l); const x = l[0]; const many = l.length > 1;
+  modal('Your text is ready', `<p style="margin-top:0">Tap <strong>Open in Messages</strong>${many ? ' for each number' : ''}, then send it from there. It goes from your own phone to ${l.map((y) => esc(fmtUsPhone(y.to))).join(', ')}.</p>
 <div class="tx-bubble" style="white-space:pre-wrap">${esc(x.body)}</div>
-<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Close</button><a class="btn" href="${esc(smsHref(x.to, x.body))}">${QI(SMS_IC)}Open in Messages</a></div>`);
+<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Close</button>${l.map((y) => `<a class="btn" href="${esc(smsHref(y.to, y.body))}">${QI(SMS_IC)}${many ? esc(fmtUsPhone(y.to)) : 'Open in Messages'}</a>`).join('')}</div>`);
 }
 
 const planLocked = (path) => !!(company.account && (company.account.lockedPages || []).includes(path));
@@ -1425,19 +1426,55 @@ ${noteImgsHtml(noteImgs)}</div></div>
 // Send Text (the button beside More): the client's mobile number, a message to edit and a preview of the text as it arrives,
 // with the link and opt-out the server adds (smsWithLink in server.js). Texts only go to a client who agreed to them.
 const TEXT_MAX = 160;
+// To: on every text page. The client's number as a chip; ✕ removes a number, + adds another (5 at most). The returned function reads them
+const PH_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const phoneChip = (p) => `<span class="mtx-chip" data-ph="${esc(p)}">${esc(fmtUsPhone(p))}<button type="button" class="mtx-x" aria-label="Remove ${esc(fmtUsPhone(p))}">${PH_X}</button></span>`;
+const phoneChips = (c) => `<div class="mtx-to"><span>To:</span><div class="mtx-chips">${c && c.phone ? phoneChip(String(c.phone).replace(/[^\d+]/g, '')) : ''}</div><button type="button" class="mtx-add" aria-label="Add a phone number" title="Add a phone number">+</button></div>`;
+function wirePhones(root) {
+  const box = $('.mtx-chips', root); const list = () => $$('.mtx-chip', root).map((s) => s.dataset.ph);
+  const digits = (v) => String(v || '').replace(/[^\d+]/g, ''); const okNum = (d) => d.replace(/\D/g, '').length >= 10;
+  const add = (inp) => {
+    const d = digits(inp.value);
+    if (!inp.value.trim()) return inp.remove();
+    if (!okNum(d)) return toast('Enter a 10-digit phone number', true);
+    if (list().length >= 5) { inp.remove(); return toast('Text 5 numbers at most', true); }
+    if (!list().includes(d)) inp.insertAdjacentHTML('beforebegin', phoneChip(d));
+    inp.remove();
+  };
+  root.addEventListener('click', (e) => {
+    const x = e.target.closest('.mtx-x'); if (x) { x.closest('.mtx-chip').remove(); return; }
+    if (!e.target.closest('.mtx-add')) return;
+    let inp = $('.mtx-new', root);
+    if (!inp) {
+      inp = document.createElement('input'); inp.type = 'tel'; inp.className = 'mtx-new'; inp.placeholder = 'Phone number'; inp.autocomplete = 'tel'; inp.inputMode = 'tel';
+      box.appendChild(inp);
+      inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); add(inp); } });
+      inp.addEventListener('blur', () => { if (inp.isConnected && (!inp.value.trim() || okNum(digits(inp.value)))) add(inp); });
+    }
+    inp.focus();
+  });
+  return () => { const inp = $('.mtx-new', root); const d = inp ? digits(inp.value) : ''; return [...new Set([...list(), ...(okNum(d) ? [d] : [])])]; };
+}
+const notAgreed = 'This client hasn’t agreed to get texts. Ask them first, then tick “Agreed to receive text messages” on their client page.';
+// how a send went, for the text pages: Messages to open (texts from the phone), else a note
+function textSent(rs) {
+  rs = [].concat(rs || []).filter(Boolean); if (openText(rs)) return;
+  const bad = rs.filter((x) => x.status === 'failed');
+  toast(bad.length ? `Not sent to ${bad.map((x) => fmtUsPhone(x.to || '') || 'a number').join(', ')}: ${bad[0].detail || 'it failed'}` : rs.some((x) => x.status === 'simulated') ? 'Text recorded, not delivered (no text provider connected)' : rs.length > 1 ? `Text sent to ${rs.length} numbers` : 'Text sent', !!bad.length);
+}
 function textDialog(kind, doc, c, receipt = false) { // receipt: a paid invoice's receipt
   const word = kind === 'invoice' ? 'invoice' : 'quote'; const co = company.name || '';
   const label = receipt ? 'View your receipt here' : kind === 'invoice' ? 'View and pay your invoice here' : 'View your quote here';
-  const why = !c.phone ? 'There’s no mobile number on file for this client. Add one on their client page first.' : !canText(c) ? 'This client hasn’t agreed to get texts. Ask them first, then tick “Agreed to receive text messages” on their client page.' : '';
+  const why = phoneTexts() || c.smsConsent ? '' : notAgreed;
   const start = receipt ? `Hi ${c.name || 'there'}, thank you for your payment to ${co}. Here's your receipt.` : `Hi ${c.name || 'there'}, here's your ${word} from ${co}.`;
   if (isPhone()) return mTextPage(kind, doc, c, { receipt, why, start });
   const mb = modal(`Send ${receipt ? 'receipt for ' : ''}${word} #${doc.number} to ${c.name || 'the client'} as a text message`, `<form class="tx-form">
-<label class="fl tx-to"><span>To</span><input value="${c.phone ? esc(fmtUsPhone(c.phone)) : ''}" placeholder="No mobile number on file" readonly title="Texts go to the client’s mobile number on file"></label>
+${phoneChips(c)}
 ${why ? `<div class="notice">${why}</div>` : ''}
 <div class="tx-grid"><div><label class="fl"><span>Message</span><textarea name="message" rows="5" maxlength="${TEXT_MAX}">${esc(start)}</textarea></label><span class="tx-left"></span></div>
 <div><div class="tx-bubble"></div><p class="muted tx-note">The link opens the ${receipt ? 'receipt' : word} so they can ${receipt ? 'view it online' : kind === 'invoice' ? 'view and pay it online' : 'view and approve it'}. ${phoneTexts() ? 'Send opens the messaging app on this phone or computer with the text ready: tap send there. It’s recorded in the Notifications Log.' : 'Every text is recorded in the Notifications Log.'}</p></div></div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>${!receipt && doc.textedAt ? "Resend" : "Send"}</button></div></form>`, true);
-  const ta = $('textarea', mb); let link = '…';
+  const ta = $('textarea', mb); let link = '…'; const phones = wirePhones($('form', mb));
   const show = () => {
     const m = `${(company.account && company.account.productName) || 'Worklio Pro'}${co && co !== ((company.account && company.account.productName) || 'Worklio Pro') ? ' for ' + co : ''}:\n${ta.value.trim()}`; // what notify() sends
     $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label}\n${link}` : `${m}\n\n${label}\n${link}\n\nReplies to this number aren't monitored. Reply STOP to opt out.`; // from their own phone: no sender name or STOP line
@@ -1447,8 +1484,9 @@ ${why ? `<div class="notice">${why}</div>` : ''}
   // the short link the text will carry (…/s/CODE); the server adds the same one when it sends
   api('GET', `/api/${kind}s/${doc.id}/short-link`).then((r) => { link = r.url; show(); }).catch((x) => toast(x.message, true));
   return sendSubmit(kind, doc, mb, () => ['sms'], () => {
+    if (!phones().length) throw new Error('Add a phone number to text');
     if (!ta.value.trim()) throw new Error('Write a message first');
-    return { message: ta.value.trim() };
+    return { message: ta.value.trim(), phones: phones() };
   }, receipt ? 'receipt' : 'send');
 }
 // phones: Send / Resend on a quote or invoice opens a sheet from the bottom (Email, Text message)
@@ -1459,47 +1497,46 @@ function mSendPick(kind, d) {
 // phones: the text is a full page that slides up from the bottom (To, Message, Send Text / Resend Text). Closing it asks "Leave this form?"
 function mTextPage(kind, doc, c, { receipt, why, start }) {
   const again = !receipt && doc.textedAt;
-  const f = mSheet(receipt ? 'Text receipt' : `Text ${kind}`, `<div class="mtx-to"><span>To:</span>${c.phone ? `<b class="mtx-chip">${esc(fmtUsPhone(c.phone))}</b>` : '<span class="muted">No mobile number on file</span>'}</div>
+  const f = mSheet(receipt ? 'Text receipt' : `Text ${kind}`, `${phoneChips(c)}
 ${why ? `<div class="notice">${why}</div>` : ''}${mField('Message', `<textarea name="message" rows="2" maxlength="${TEXT_MAX}">${esc(start)}</textarea>`)}`,
   { full: true, guard: true, foot: `<button class="btn ms-save" ${why ? 'disabled' : ''}>${again ? 'Resend Text' : 'Send Text'}</button>` });
+  const phones = wirePhones(f);
   const ta = $('textarea', f); const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
   ta.addEventListener('input', fit); requestAnimationFrame(fit);
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const msg = ta.value.trim(); if (!msg) return toast('Write a message first', true);
+    const to = phones(); if (!to.length) return toast('Add a phone number to text', true);
     const zero = zeroOkAsk(kind, doc); if (!zero) return;
     const b = $('.ms-save', f); b.disabled = true; let r;
-    try { r = await api('POST', `/api/${kind}s/${doc.id}/${receipt ? 'receipt' : 'send'}`, { channels: ['sms'], ...zero, message: msg }); } catch (x) { b.disabled = false; return toast(x.message, true); }
-    mClose(true); refresh(); const x = r.results[0] || {};
-    if (openText(x)) return;
-    toast(x.status === 'failed' ? `The text wasn’t sent: ${x.detail}` : x.status === 'simulated' ? 'Text recorded, not delivered (no text provider connected)' : 'Text sent', x.status === 'failed');
+    try { r = await api('POST', `/api/${kind}s/${doc.id}/${receipt ? 'receipt' : 'send'}`, { channels: ['sms'], ...zero, message: msg, phones: to }); } catch (x) { b.disabled = false; return toast(x.message, true); }
+    mClose(true); refresh(); textSent(r.results);
   });
 }
 // every text sent by hand shows first, so the wording can be changed: a reminder, On my way, a site visit's details.
-// start: the server's wording (preview); send(text) posts it and returns the notify() result. Phones get the full page, computers a box
+// start: the server's wording (preview); send(text, phones) posts it and returns the notify() results. Phones get the full page, computers a box
 function textPage({ title, c, start, again = false, send, done }) {
-  const to = c && c.phone ? esc(fmtUsPhone(c.phone)) : '';
   const btnLabel = again ? 'Resend Text' : 'Send Text';
   let f; let close;
   if (isPhone()) {
-    f = mSheet(title, `<div class="mtx-to"><span>To:</span>${to ? `<b class="mtx-chip">${to}</b>` : '<span class="muted">No mobile number on file</span>'}</div>${mField('Message', `<textarea name="message" rows="2" maxlength="480">${esc(start)}</textarea>`)}`,
+    f = mSheet(title, `${phoneChips(c)}${mField('Message', `<textarea name="message" rows="2" maxlength="480">${esc(start)}</textarea>`)}`,
       { full: true, guard: true, foot: `<button class="btn ms-save">${btnLabel}</button>` });
     close = () => mClose(true);
   } else {
-    const mb = modal(title, `<form class="tx-form"><label class="fl tx-to"><span>To</span><input value="${to}" readonly></label>
+    const mb = modal(title, `<form class="tx-form">${phoneChips(c)}
 <label class="fl"><span>Message</span><textarea name="message" rows="5" maxlength="480">${esc(start)}</textarea></label>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn ms-save">${btnLabel}</button></div></form>`);
     f = $('form', mb); close = closeModal;
   }
+  const phones = wirePhones(f);
   const ta = $('textarea', f); const fit = () => { if (!isPhone()) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
   ta.addEventListener('input', fit); requestAnimationFrame(fit);
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const text = ta.value.trim(); if (!text) return toast('Write a message first', true);
-    const b = $('.ms-save', f); b.disabled = true; let x;
-    try { x = await send(text); } catch (err) { b.disabled = false; return toast(err.message, true); }
-    if (x && x.status === 'failed') { b.disabled = false; return toast(x.detail || 'The text wasn’t sent', true); }
-    close(); if (done) done(x); refresh();
-    if (openText(x)) return;
-    toast(x && x.status === 'simulated' ? 'Text recorded, not delivered (no text provider connected)' : 'Text sent');
+    const to = phones(); if (!to.length) return toast('Add a phone number to text', true);
+    const b = $('.ms-save', f); b.disabled = true; let rs;
+    try { rs = [].concat(await send(text, to) || []); } catch (err) { b.disabled = false; return toast(err.message, true); }
+    if (rs.length && rs.every((x) => x.status === 'failed')) { b.disabled = false; return toast(rs[0].detail || 'The text wasn’t sent', true); }
+    close(); if (done) done(rs); refresh(); textSent(rs);
   });
 }
 // "Leave this form?" over a phone page that would lose what's typed: Cancel stays, Leave closes it
@@ -1527,7 +1564,7 @@ function sendSubmit(kind, doc, mb, pick, extra = () => ({}), path = 'send') { //
     try { if (btn) btn.disabled = true; r = await api('POST', `/api/${kind}s/${doc.id}/${path}`, { channels, ...zero, ...extra() }); } // extra() can refuse too (no message yet)
     catch (x) { if (btn) btn.disabled = false; return toast(x.message, true); }
     const dev = r.results.find((x) => x.status === 'device');
-    if (dev && r.results.length === 1) { refresh(); return openText(dev); }
+    if (dev && r.results.every((x) => x.status === 'device')) { refresh(); return openText(r.results); }
     const rows = r.results.map((x) => `<tr><td>${x.channel === 'email' ? 'Email' : 'Text'}</td><td>${esc(x.to || '—')}</td><td>${badge(x.status)}</td></tr>`).join('');
     const sim = r.results.some((x) => x.status === 'simulated');
     mb.innerHTML = `<div class="tablewrap"><table><tr><th>Channel</th><th>To</th><th>Status</th></tr>${rows}</table></div>
@@ -5296,7 +5333,7 @@ A.jobRemind = async (d) => {
   if (j && !canText(c)) return remindDialog(j); // Email reminder: the preview box
   // Text reminder: the text page with the reminder's wording, to change before it goes
   const p = await api('POST', `/api/jobs/${d.id}/remind`, { preview: true }).catch((x) => { toast(x.message, true); return null; }); if (!p) return;
-  textPage({ title: 'Text reminder', c, start: p.text, send: async (text) => (await api('POST', `/api/jobs/${d.id}/remind`, { channels: ['sms'], text })).results[0] });
+  textPage({ title: 'Text reminder', c, start: p.text, send: async (text, phones) => (await api('POST', `/api/jobs/${d.id}/remind`, { channels: ['sms'], text, phones })).results });
 };
 // Job status as shown on the Jobs page, derived from the stored status (scheduled/completed/cancelled), the date and invoices
 const J_STATUS = { late: 'Late', today: 'Today', upcoming: 'Upcoming', invoice: 'Requires invoicing', archived: 'Archived', cancelled: 'Cancelled' };
@@ -5678,7 +5715,7 @@ ${j.onMyWay ? `<p class="notice">${esc(j.onMyWay.name)} already sent this ${ymd(
       const eta = Number(f.eta.value); const p = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta, preview: true });
       if (p.channel === 'sms') { // a text: show it first, to change the wording before it goes
         closeModal();
-        return textPage({ title: 'On my way', c, start: p.text, send: async (text) => { const r = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta, text, ...(await getSpot()) }); Object.assign(j, r.job); return r.result; } });
+        return textPage({ title: 'On my way', c, start: p.text, send: async (text, phones) => { const r = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta, text, phones, ...(await getSpot()) }); Object.assign(j, r.job); return r.results || r.result; } });
       }
       const r = await api('POST', '/api/jobs/' + j.id + '/on-my-way', { eta: Number(f.eta.value), ...(await getSpot()) }); const x = r.result;
       if (x.status === 'failed') { b.disabled = false; return toast(x.detail || 'Couldn’t send it', true); }
