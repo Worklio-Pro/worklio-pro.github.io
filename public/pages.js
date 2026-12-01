@@ -4681,12 +4681,17 @@ PAGES['/settings/emails'] = {
     const langs = (company.clientLang || 'en') === 'en' ? [] : (company.account && company.account.languages) || []; const q = new URLSearchParams(location.search).get('lang'); // only once App Settings → Languages isn't English
     TPL.lang = langs.some((l) => l.code === q) ? q : 'en'; const L = langs.find((l) => l.code === TPL.lang);
     TPL.list = await api('GET', '/api/email-templates?lang=' + TPL.lang);
-    const row = (t) => `<tr class="crow" data-act="editTpl" data-key="${t.key}"><td><strong>${esc(t.label)}</strong>${t.custom || t.smsCustom ? ' <span class="badge sent">customized</span>' : ''}</td><td class="muted">${esc(t.description)}</td>
-<td class="tpl-kinds">Email${t.sms != null ? ' · Text' : ''}</td><td class="r"><button type="button" class="btn alt sm row-edit" data-act="editTpl" data-key="${t.key}">Edit</button></td></tr>`;
+    // a card per message: its name, what the client reads first (the text, else the email's subject) with sample details, and how it goes
+    const sv = tplSample(); const fill = (s) => String(s || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => (k in sv ? sv[k] : k === 'link' ? '' : m)).replace(/\s+/g, ' ').trim();
+    const card = (t) => `<button type="button" class="tj-card${t.custom || t.smsCustom ? ' mine' : ''}" data-act="editTpl" data-key="${t.key}" title="${esc(t.description)}">
+<b>${esc(t.label)}</b><q>${esc(fill(t.sms != null ? t.sms : t.subject))}</q><small>${esc(t.description)}</small>
+<span class="tj-tags"><i>Email</i>${t.sms != null ? '<i class="tx">Text</i>' : ''}${t.custom || t.smsCustom ? '<em>Your wording</em>' : ''}</span></button>`;
+    const steps = [['Request', ['Requests']], ['Quote', ['Quotes']], ['Job', ['Jobs']], ['Invoice', ['Invoices']], ['After the work', ['Reviews', 'General']]];
     main.innerHTML = `<div class="head"><div><h1>Message Templates</h1><p class="sub">Edit the emails and text messages sent to clients. Emails show your logo, business name and brand color (Company Profile and App Settings).</p></div></div>
 ${langs.length > 1 ? `<div class="as-tabs tpl-langs" role="tablist" aria-label="Language">${langs.map((l) => `<button type="button" role="tab" class="${l.code === TPL.lang ? 'on' : ''}" aria-selected="${l.code === TPL.lang}" data-act="tplLang" data-lang="${l.code}">${esc(l.native)}</button>`).join('')}</div>
 <p class="muted" style="margin:-4px 0 12px">${TPL.lang === 'en' ? 'Clients get messages in their own language (set on each client, or in App Settings → General → Languages).' : `The ${esc(L.name)} messages go to clients whose language is ${esc(L.native)}. Edit them like the English ones; placeholders such as {{client_name}} stay in English.`}</p>` : ''}
-${TPL_GROUPS.map((g) => { const l = TPL.list.filter((t) => (t.group || 'General') === g); return l.length ? `<h2 class="tpl-group">${g}</h2><div class="card ctable"><div class="tablewrap"><table class="tpl-list"><colgroup><col class="tc-name"><col><col class="tc-as"><col class="tc-ed"></colgroup><tr><th>Message</th><th>When it’s sent</th><th>Sent as</th><th></th></tr>${l.map(row).join('')}</table></div></div>` : ''; }).join('')}`;
+<p class="tj-lead">In the order your client gets them, from the first request to after the work is done. Click one to change its wording.</p>
+<div class="tj">${steps.map(([name, gs], i) => { const l = TPL.list.filter((t) => gs.includes(t.group || 'General')); return `<section class="tj-col"><h2><span>${i + 1}</span>${name}</h2>${l.map(card).join('')}</section>`; }).join('')}</div>`;
   },
 };
 const TPL = { list: [], lang: 'en' };
