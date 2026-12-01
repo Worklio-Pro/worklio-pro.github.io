@@ -2786,7 +2786,7 @@ const ownText = (req) => { const t = draftText(String((req.body || {}).text || "
 // a text written in the Send Text box: the business's message, then the link and how to opt out. notify() puts "Worklio Pro for <business>:" in front.
 // The box previews the same thing.
 // the text when none was written (sends from a list, follow-ups): the same greeting the Send Text box starts with
-const smsHi = (clientId, word) => { const c = findClient(clientId); return `Hi ${(c && c.name) || "there"}, here's your ${word} from ${db.company.name}.`; };
+const smsHi = (clientId, key) => smsText(key, clientId); // Message Templates → Text Message: quote, estimate, invoice, receipt
 function smsWithLink(message, label, link) {
   const m = String(message || '').trim().slice(0, 320);
   return `${m}\n\n${label}\n${shortLink(link)}\n\nReply STOP to opt out.`;
@@ -2897,6 +2897,29 @@ const EMAIL_TEMPLATES = {
     vars: { client_name: 'Client name', company_name: 'Your business name', company_email: 'Your business email', link: 'Link to their client portal' },
   },
 };
+// Settings → Message Templates groups them like this (anything not listed goes under General)
+const TEMPLATE_GROUPS = { surveyBooked: 'Requests', surveyReminder: 'Requests', surveyCancelled: 'Requests', quote: 'Quotes', estimate: 'Quotes',
+  reminder: 'Jobs', onMyWay: 'Jobs', workOrder: 'Jobs', workOrderSigned: 'Jobs', changeOrder: 'Jobs', changeOrderSigned: 'Jobs', jobSignedOff: 'Jobs',
+  invoice: 'Invoices', receipt: 'Invoices', lateFee: 'Invoices', reviewRequest: 'Reviews', reviewReply: 'Reviews', portal: 'General' };
+// the text message version of a template (the Text Message tab), for the ones that also go out as a text. Saved in db.smsTemplates under the
+// same keys as the emails. Quote, estimate, invoice and receipt texts get "View your … here" and the link added under the message
+const SMS_TEMPLATES = {
+  quote: { en: 'Hi {{client_name}}, here\'s your quote from {{company_name}}.', es: 'Hola {{client_name}}, aquí está su cotización de {{company_name}}.' },
+  estimate: { en: 'Hi {{client_name}}, here\'s your estimate from {{company_name}}.', es: 'Hola {{client_name}}, aquí está su presupuesto de {{company_name}}.' },
+  invoice: { en: 'Hi {{client_name}}, here\'s your invoice from {{company_name}}.', es: 'Hola {{client_name}}, aquí está su factura de {{company_name}}.' },
+  receipt: { en: 'Hi {{client_name}}, thank you for your payment to {{company_name}}. Here\'s your receipt.', es: 'Hola {{client_name}}, gracias por su pago a {{company_name}}. Aquí está su recibo.' },
+  reminder: { en: 'Hi {{client_name}}, a reminder of your appointment with {{company_name}}: {{job_title}} on {{date}} at {{time}}.', es: 'Hola {{client_name}}, le recordamos su cita con {{company_name}}: {{job_title}} el {{date}} a las {{time}}.' },
+  onMyWay: { en: '{{staff_name}} from {{company_name}} is on the way and should arrive in about {{eta}} (around {{arrival_time}}).', es: '{{staff_name}} de {{company_name}} va en camino y debería llegar en unos {{eta}} (alrededor de las {{arrival_time}}).' },
+  surveyBooked: { en: 'Hi {{client_name}}, your site visit with {{company_name}} is booked for {{date}} at {{time}}. {{staff_name}} will come out. Details, or cancel: {{link}}', es: 'Hola {{client_name}}, su visita con {{company_name}} está reservada para el {{date}} a las {{time}}. {{staff_name}} irá a verle. Detalles o cancelar: {{link}}' },
+};
+const SMS_LINK_ADDED = ['quote', 'estimate', 'invoice', 'receipt'];
+const smsDefault = (key, lang) => (SMS_TEMPLATES[key] && (SMS_TEMPLATES[key][lang] || SMS_TEMPLATES[key].en)) || '';
+const smsTemplate = (key, lang = i18n.current()) => ((db.smsTemplates || {})[lang === 'en' ? key : `${key}:${lang}`]) || smsDefault(key, lang);
+// a text's wording from its template, in the client's language: {{placeholders}} filled in, without the opt-out line (notify() handles that)
+const smsText = (key, clientId, vars = {}) => inClientLang(clientId, () => smsTemplate(key).replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => {
+  const v = { company_name: db.company.name || '', company_email: db.company.email || '', client_name: (findClient(clientId) || {}).name || '', ...(typeof vars === 'function' ? vars() : vars) };
+  return k in v ? String(v[k] ?? '') : m;
+}).replace(/[ \t]{2,}/g, ' ').trim());
 // Each template has an English version and one per other language (Spanish defaults in lib/i18n/es.js). A business's own edits are saved
 // under the key for English and "key:lang" for the others. Without a lang, the language in use (i18n.run around the email) picks.
 const tplKey = (key, lang) => (lang === 'en' ? key : `${key}:${lang}`);
@@ -2927,7 +2950,8 @@ function renderEmail(key, vars, t = emailTemplate(key), origin) { const m = emai
 const tplLang = (req) => i18n.pick(req.query.lang);
 app.get('/api/email-templates', (req, res) => { const lang = tplLang(req); res.json(Object.entries(EMAIL_TEMPLATES).map(([key, d]) => {
   const t = emailTemplate(key, lang); const def = defaultTemplate(key, lang);
-  return { key, label: d.label, description: d.description, vars: d.vars, subject: t.subject, body: t.body, defaultSubject: def.subject, defaultBody: def.body, custom: !!(db.emailTemplates || {})[tplKey(key, lang)] };
+  const sms = SMS_TEMPLATES[key] ? { sms: smsTemplate(key, lang), smsDefault: smsDefault(key, lang), smsCustom: !!(db.smsTemplates || {})[tplKey(key, lang)], smsLink: SMS_LINK_ADDED.includes(key) } : {};
+  return { key, group: TEMPLATE_GROUPS[key] || 'General', label: d.label, description: d.description, vars: d.vars, subject: t.subject, body: t.body, defaultSubject: def.subject, defaultBody: def.body, custom: !!(db.emailTemplates || {})[tplKey(key, lang)], ...sms };
 })); });
 // the editor's preview: what's in the form (saved or not) with the sample details it sends, logo loaded from this page's own address
 app.post('/api/email-templates/:key/preview', (req, res) => {
@@ -2940,10 +2964,20 @@ app.put('/api/email-templates/:key', (req, res) => {
   const key = req.params.key; if (!EMAIL_TEMPLATES[key]) return res.status(404).json({ error: 'Unknown template' });
   const subject = String((req.body && req.body.subject) || '').trim(); const body = String((req.body && req.body.body) || '').trim();
   if (!subject || !body) return res.status(400).json({ error: 'Subject and message are required' });
-  db.emailTemplates = { ...(db.emailTemplates || {}), [tplKey(key, tplLang(req))]: { subject, body } }; save(); res.json({ ok: true });
+  const k = tplKey(key, tplLang(req)); const changed = (x, d) => x.replace(/\s+/g, ' ').trim() !== d.replace(/\s+/g, ' ').trim(); // unchanged from the default: not saved as an edit
+  const def = defaultTemplate(key, tplLang(req)); db.emailTemplates = { ...(db.emailTemplates || {}) };
+  if (changed(subject, def.subject) || changed(body, def.body) || db.emailTemplates[k]) db.emailTemplates[k] = { subject, body };
+  if (SMS_TEMPLATES[key] && typeof (req.body || {}).sms === 'string') { // the Text Message tab
+    const sms = req.body.sms.trim().slice(0, 480); if (!sms) return res.status(400).json({ error: 'The text message can’t be empty' });
+    db.smsTemplates = { ...(db.smsTemplates || {}) }; if (changed(sms, smsDefault(key, tplLang(req)))) db.smsTemplates[k] = sms; else delete db.smsTemplates[k];
+  }
+  save(); res.json({ ok: true });
 });
 app.delete('/api/email-templates/:key', (req, res) => {
-  if (db.emailTemplates) delete db.emailTemplates[tplKey(req.params.key, tplLang(req))]; save(); res.json({ ok: true });
+  const k = tplKey(req.params.key, tplLang(req)); // ?part=sms or email resets just that tab; neither resets both
+  if (req.query.part !== 'sms' && db.emailTemplates) delete db.emailTemplates[k];
+  if (req.query.part !== 'email' && db.smsTemplates) delete db.smsTemplates[k];
+  save(); res.json({ ok: true });
 });
 
 app.post('/api/quotes/:id/send', async (req, res) => {
@@ -3303,7 +3337,9 @@ app.post('/api/invoices/:id/send', async (req, res) => {
   if (!doc) return res.status(404).json({ error: 'Not found' });
   // an invoice's QR code (Show Pay QR Code) checks back with ?status=1 to see when the client has paid
   const owed = col === 'invoices' ? (({ status, balanceDue }) => ({ status, balanceDue }))(withStatus(doc)) : {};
-  res.json(req.query.status ? owed : { url: shortLink(linkFor(doc)), ...owed });
+  // text: the Send Text box's starting message, from Message Templates (receipt=1: the receipt's)
+  const key = req.query.receipt ? 'receipt' : col === 'invoices' ? 'invoice' : estStage(doc) ? 'estimate' : 'quote';
+  res.json(req.query.status ? owed : { url: shortLink(linkFor(doc)), text: smsText(key, doc.clientId), ...owed });
 }));
 // the Email box starts from the email template; Print or Save PDF (and the box's PDF attachment) is the quote or invoice as a PDF
 [['quotes', 'quote'], ['invoices', 'invoice']].forEach(([col, kind]) => {
@@ -3508,8 +3544,8 @@ const remindMail = (j, e) => inClientLang(j.clientId, () => renderEmail('reminde
 app.post('/api/jobs/:id/remind-preview', (req, res) => { const j = remindJob(req, res); if (!j) return; const m = remindMail(j, req.body || {}); res.json({ subject: m.subject, html: m.html }); });
 app.post('/api/jobs/:id/remind', async (req, res) => {
   const j = remindJob(req, res); if (!j) return;
-  const smsDefault = `Reminder for "${j.title}" on ${j.date} at ${j.startTime}. Reply STOP to opt out.`;
-  if (req.body.preview) return res.json({ text: draftText(smsDefault) }); // the text page's starting wording
+  const remindText = `${smsText('reminder', j.clientId, () => ({ ...remindVars(j), time: pushTime(j.startTime) }))} Reply STOP to opt out.`; // Message Templates → Appointment reminder → Text Message
+  if (req.body.preview) return res.json({ text: draftText(remindText) }); // the text page's starting wording
   const e = req.body.email; // from the Email reminder box: its addresses, subject and message
   const channels = e ? ['email'] : (req.body.channels && req.body.channels.length) ? req.body.channels : [tenancy.has('sms') && (phoneTexts() ? findClient(j.clientId)?.phone : findClient(j.clientId)?.smsConsent) ? 'sms' : 'email'];
   let to = [null];
@@ -3525,7 +3561,7 @@ app.post('/api/jobs/:id/remind', async (req, res) => {
   const results = [];
   for (const ch of channels) for (const addr of ch === "email" ? to : textPhones(req, findClient(j.clientId))) {
     results.push(await notify({ clientId: j.clientId, channel: ch, kind: 'job', refId: j.id, refNumber: j.number, device: true, ...(addr ? (ch === "sms" ? { phone: addr } : { to: addr }) : {}),
-      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === "email" ? email.body : ownText(req) || smsDefault }));
+      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === "email" ? email.body : ownText(req) || remindText }));
   }
   res.json({ results }); save();
 });
@@ -3544,7 +3580,7 @@ app.post('/api/jobs/:id/on-my-way', async (req, res) => {
   const arrive = new Date(Date.now() + eta * 60e3).toLocaleTimeString(i18n.locale(langOf(c)), { hour: 'numeric', minute: '2-digit', hour12: db.company.timeFormat !== '24' });
   const ch = tenancy.has('sms') && (c.smsConsent || phoneTexts()) && c.phone ? 'sms' : 'email';
   const email = inClientLang(c.id, () => renderEmail('onMyWay', { client_name: c.name || '', company_name: db.company.name, staff_name: who, eta: tx('{n} minutes', { n: eta }), arrival_time: arrive, job_number: j.number, job_title: j.title || '', address: j.address || c.address || '' }));
-  const omwText = `${first} is on the way and should arrive in about ${eta} minutes (around ${arrive}). Reply STOP to opt out.`;
+  const omwText = `${smsText('onMyWay', c.id, () => ({ staff_name: who, eta: tx('{n} minutes', { n: eta }), arrival_time: arrive, job_number: j.number, job_title: j.title || '', address: j.address || c.address || '' }))} Reply STOP to opt out.`; // Message Templates → On my way → Text Message
   if (req.body.preview) return res.json({ channel: ch, text: ch === "sms" ? draftText(omwText) : "" }); // the text page's starting wording
   const rs = []; for (const phone of ch === "sms" ? textPhones(req, c) : [""]) rs.push(await notify({ phone, clientId: c.id, channel: ch, kind: "job", tag: "omw", device: true, refId: j.id, refNumber: j.number, subject: email.subject, html: ch === 'email' ? email.html : '',
     body: ch === "email" ? email.body : ownText(req) || omwText }));
@@ -4838,9 +4874,9 @@ app.post("/api/site-visits/:id/text", async (req, res) => {
   const q = (db.quotes || []).find((x) => svyTask(x) === t) || null;
   const results = []; for (const phone of textPhones(req, c)) results.push(await surveyText(t, q, c, ownText(req), phone)); save(); res.json({ result: results.find((x) => x.status !== "failed") || results[0], results });
 });
-function surveyBody(t, q, c) {
+function surveyBody(t, q, c) { // Message Templates → Site visit booked → Text Message
   const s = svyStaff(t); const link = q && svyStage(q) ? quoteLink(q) : `${baseUrl()}/p/survey/${t.token}`;
-  return inClientLang(c.id, () => `${tx('Hi {name}, your site visit with {company} is booked for {date} at {time}.', { name: String(c.name || "").split(/\s+/)[0] || "", company: db.company.name, date: svyDay(t.date), time: pushTime(t.startTime) })}${s ? " " + tx('{staff} will come out.', { staff: s.name }) : ""} ${tx('Details, or cancel:')} ${shortLink(link)}`) + " Reply STOP to opt out."; // the STOP line stays English: notify() drops it from texts sent from the phone
+  return `${smsText('surveyBooked', c.id, () => ({ date: svyDay(t.date), time: pushTime(t.startTime), staff_name: s ? s.name : tx('Our team'), address: t.address || c.address || '', link: shortLink(link) }))} Reply STOP to opt out.`; // the STOP line stays English: notify() drops it from texts sent from the phone
 }
 function surveyText(t, q, c, own = "", phone = "") {
   if (!tenancy.has('sms')) return { status: 'failed', detail: 'Text messages aren’t included in your plan' };

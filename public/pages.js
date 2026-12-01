@@ -3456,7 +3456,7 @@ function lateFeeCard(c) {
 <div class="lf-fields"${lf.on ? '' : ' hidden'}><div class="row"><label>Fee<div class="lf-amt"><input name="amount" type="number" min="0" step="any" inputmode="decimal" value="${lf.amount || ''}" placeholder="e.g. 25"><select name="type" aria-label="Fee type">${opt('flat', '$ flat fee', lf.type || 'flat')}${opt('percent', '% of the balance', lf.type)}</select></div></label>
 <label>Added<select name="days">${[0, 3, 5, 7, 10, 14, 30].map((n) => opt(n, n ? `${n} days after the due date` : 'The day after the due date', lf.days || 0)).join('')}</select></label></div>
 <label>How often<select name="times">${[1, 2, 3, 6, 12].map((n) => opt(n, n === 1 ? 'Once' : `Again every 30 days while unpaid, up to ${n} times`, lf.times || 1)).join('')}</select></label>
-${switchRow('email', 'Email the client when a fee is added', lf.email !== false, 'Uses the “Late fee added” template in Email Templates')}</div></form></div>`;
+${switchRow('email', 'Email the client when a fee is added', lf.email !== false, 'Uses the “Late fee added” template in Message Templates')}</div></form></div>`;
 }
 function wireLateFees() {
   const f = $('#lff'); if (!f) return;
@@ -4672,65 +4672,88 @@ ${F.allowed ? '<div class="qcard pref-card" id="calendar"></div>' : ''}`;
   },
 };
 
-/* ===== /settings/emails ===== */
+/* ===== /settings/emails: Message Templates ===== */
+// the emails and texts clients get, grouped like the work they're about; each opens an editor with an Email tab, and a Text Message tab for the ones also sent as a text
+const TPL_GROUPS = ['Requests', 'Quotes', 'Jobs', 'Invoices', 'Reviews', 'General'];
 PAGES['/settings/emails'] = {
-  title: 'Email Templates',
-  // a list of the emails; clicking one opens it in an editor with a live preview
+  title: 'Message Templates',
   async render(main) {
     const langs = (company.clientLang || 'en') === 'en' ? [] : (company.account && company.account.languages) || []; const q = new URLSearchParams(location.search).get('lang'); // only once App Settings → Languages isn't English
     TPL.lang = langs.some((l) => l.code === q) ? q : 'en'; const L = langs.find((l) => l.code === TPL.lang);
     TPL.list = await api('GET', '/api/email-templates?lang=' + TPL.lang);
-    main.innerHTML = `<div class="head"><div><h1>Email Templates</h1><p class="sub">Edit the emails sent to clients. Each one shows your logo, business name and brand color (Company Profile and App Settings).</p></div></div>
+    const row = (t) => `<tr class="crow" data-act="editTpl" data-key="${t.key}"><td><strong>${esc(t.label)}</strong>${t.custom || t.smsCustom ? ' <span class="badge sent">customized</span>' : ''}</td><td class="muted">${esc(t.description)}</td>
+<td class="tpl-kinds">Email${t.sms != null ? ' · Text' : ''}</td><td class="r"><button type="button" class="btn alt sm row-edit" data-act="editTpl" data-key="${t.key}">Edit</button></td></tr>`;
+    main.innerHTML = `<div class="head"><div><h1>Message Templates</h1><p class="sub">Edit the emails and text messages sent to clients. Emails show your logo, business name and brand color (Company Profile and App Settings).</p></div></div>
 ${langs.length > 1 ? `<div class="as-tabs tpl-langs" role="tablist" aria-label="Language">${langs.map((l) => `<button type="button" role="tab" class="${l.code === TPL.lang ? 'on' : ''}" aria-selected="${l.code === TPL.lang}" data-act="tplLang" data-lang="${l.code}">${esc(l.native)}</button>`).join('')}</div>
-<p class="muted" style="margin:-4px 0 12px">${TPL.lang === 'en' ? 'Clients get the email in their own language (set on each client, or in App Settings → General → Languages).' : `The ${esc(L.name)} emails go to clients whose language is ${esc(L.native)}. Edit them like the English ones; placeholders such as {{client_name}} stay in English.`}</p>` : ''}
-<div class="card ctable"><div class="tablewrap"><table class="tpl-list"><tr><th>Email</th><th>When it’s sent</th><th>Subject</th><th></th></tr>
-${TPL.list.map((t) => `<tr class="crow" data-act="editTpl" data-key="${t.key}"><td><strong>${esc(t.label)}</strong>${t.custom ? ' <span class="badge sent">customized</span>' : ''}</td><td class="muted">${esc(t.description)}</td><td class="tpl-subj">${esc(t.subject)}</td>
-<td class="r"><button type="button" class="btn alt sm row-edit" data-act="editTpl" data-key="${t.key}">Edit</button></td></tr>`).join('')}</table></div></div>`;
+<p class="muted" style="margin:-4px 0 12px">${TPL.lang === 'en' ? 'Clients get messages in their own language (set on each client, or in App Settings → General → Languages).' : `The ${esc(L.name)} messages go to clients whose language is ${esc(L.native)}. Edit them like the English ones; placeholders such as {{client_name}} stay in English.`}</p>` : ''}
+${TPL_GROUPS.map((g) => { const l = TPL.list.filter((t) => (t.group || 'General') === g); return l.length ? `<h2 class="tpl-group">${g}</h2><div class="card ctable"><div class="tablewrap"><table class="tpl-list"><tr><th>Message</th><th>When it’s sent</th><th>Sent as</th><th></th></tr>${l.map(row).join('')}</table></div></div>` : ''; }).join('')}`;
   },
 };
 const TPL = { list: [], lang: 'en' };
 A.tplLang = (d) => { history.replaceState(history.state, '', '/settings/emails' + (d.lang === 'en' ? '' : '?lang=' + d.lang)); refresh(); };
 const tplSample = () => ({ work: 'Gutter cleaning', reply: 'Thank you! It was a pleasure working with you.', client_name: 'Jane Smith', company_name: company.name || 'Your Business', company_email: company.email || 'hello@yourbusiness.com', sent_date: fmtDate(ymd(new Date())), quote_number: docPrefix('quotePrefix') + '1005', quote_title: 'Backyard cleanup', invoice_number: docPrefix('invoicePrefix') + '3010', total: '$1,250.00', fee: '$25.00', balance: '$1,275.00', due_date: fmtDate(ymd(addDays(new Date(), 14))), job_number: docPrefix('jobPrefix') + '2010', job_title: 'Gutter cleaning', date: fmtDate(ymd(addDays(new Date(), 2))), time: '09:00', address: '100 Main St, Houston, TX 77002', amount: '$1,250.00', paid_for: 'Invoice ' + docPrefix('invoicePrefix') + '3010', reference: 'pi_3Q8x2L4eZvKYlo2C', staff_name: 'Alex Rivera', eta: '20 minutes', arrival_time: '2:35 PM' });
 const tplLinks = () => ({ quote: location.origin + '/p/quote/abc123', invoice: location.origin + '/pay/abc123', reviewRequest: location.origin + '/p/review/abc123', reviewReply: location.origin + '/p/review/abc123' });
+// how a text arrives: the message, the link line where one is added, the opt-out and the brand at the bottom (smsBranded in server.js)
+const TPL_SMS_LINK = { quote: 'View your quote here', estimate: 'View your estimate here', invoice: 'View and pay your invoice here', receipt: 'View your receipt here' };
 A.editTpl = (d) => {
-  const t = TPL.list.find((x) => x.key === d.key); if (!t) return; const vars = { ...tplSample(), ...(TPL.lang === 'es' ? { eta: '20 minutos', paid_for: 'la factura ' + docPrefix('invoicePrefix') + '3010', work: 'Limpieza de canaletas', reply: '¡Gracias! Fue un placer trabajar con usted.' } : {}), link: tplLinks()[t.key] || '' };
+  const t = TPL.list.find((x) => x.key === d.key); if (!t) return; const vars = { ...tplSample(), ...(TPL.lang === 'es' ? { eta: '20 minutos', paid_for: 'la factura ' + docPrefix('invoicePrefix') + '3010', work: 'Limpieza de canaletas', reply: '¡Gracias! Fue un placer trabajar con usted.' } : {}), link: tplLinks()[t.key] || location.origin + '/s/abc123' };
   const lname = TPL.lang === 'en' ? '' : ` (${((company.account.languages || []).find((l) => l.code === TPL.lang) || {}).native || TPL.lang})`;
-  const body = modal(`${t.label} email${lname}`, `<form class="tpl" data-sticky><p class="muted" style="margin:-4px 0 12px">${esc(t.description)}</p>
-<div class="tpl-grid"><div><label>Subject<input name="subject" value="${esc(t.subject)}" required></label><label>Message<textarea name="body" rows="14" required>${esc(t.body)}</textarea></label>
-<div class="muted" style="margin-bottom:6px">Insert a placeholder at the cursor:</div><div class="chips">${Object.entries(t.vars).map(([k, l]) => `<button type="button" class="btn alt sm" data-act="insVar" data-v="${k}" title="${esc(l)}">${esc(l)}</button>`).join('')}</div>
+  const hasSms = t.sms != null; const chips = `<div class="chips">${Object.entries(t.vars).map(([k, l]) => `<button type="button" class="btn alt sm" data-act="insVar" data-v="${k}" title="${esc(l)}">${esc(l)}</button>`).join('')}</div>`;
+  const body = modal(`Edit ${t.label} Template${lname}`, `<form class="tpl" data-sticky><p class="muted" style="margin:-4px 0 12px">${esc(t.description)}</p>
+${hasSms ? '<div class="as-tabs tpl-tabs" role="tablist"><button type="button" role="tab" class="on" aria-selected="true" data-tab="email">Email</button><button type="button" role="tab" aria-selected="false" data-tab="sms">Text Message</button></div>' : ''}
+<div class="tpl-grid" data-pane="email"><div><label>Subject<input name="subject" value="${esc(t.subject)}" required></label><label>Message<textarea name="body" rows="14" required>${esc(t.body)}</textarea></label>
+<div class="muted" style="margin-bottom:6px">Insert a placeholder at the cursor:</div>${chips}
 <details class="tpl-fmt"><summary>Formatting</summary><ul><li><code># Heading</code> on the first line is the big title</li><li>Leave a blank line between paragraphs</li><li><code>**bold**</code> for bold</li><li><code>[Button text]({{link}})</code> on its own line is a button</li><li>Lines starting with <code>&gt;</code> go in a shaded box</li></ul></details>
 <div class="pv-warn notice" hidden></div></div>
 <div><div class="muted" style="font-size:13px">Preview with sample details</div><div class="tpl-preview"><div class="pv-subj"></div><iframe class="pv-frame" title="Email preview" sandbox=""></iframe></div></div></div>
-<div class="foot">${t.custom ? `<button type="button" class="btn alt" data-act="resetTpl" data-key="${t.key}" style="margin-right:auto">Reset to default</button>` : ''}<button type="button" class="btn alt" data-act="tplCancel">Cancel</button><button class="btn">Save</button></div></form>`, true);
+${hasSms ? `<div class="tpl-grid" data-pane="sms" hidden><div><label>Message<textarea name="sms" rows="8" maxlength="480">${esc(t.sms)}</textarea></label><div class="tpl-count muted"></div>
+<div class="muted" style="margin-bottom:6px">Insert a placeholder at the cursor:</div>${chips}
+<p class="muted tpl-smsnote">${t.smsLink ? 'The link to the ' + esc(t.key === 'receipt' ? 'receipt' : t.key) + ' is added under your message. ' : ''}You can still change the wording each time you send one.</p><div class="pv-warn-sms notice" hidden></div></div>
+<div><div class="muted" style="font-size:13px">Preview with sample details</div><div class="tx-bubble tpl-sms-pv"></div></div></div>` : ''}
+<div class="foot"><button type="button" class="btn alt tpl-reset" data-act="resetTpl" data-key="${t.key}" style="margin-right:auto" ${t.custom ? '' : 'hidden'}>Reset to default</button><button type="button" class="btn alt" data-act="tplCancel">Cancel</button><button class="btn">Save</button></div></form>`, true);
   body.parentElement.classList.add('tpl-modal');
-  const form = $('form', body); let timer; let seq = 0;
+  const form = $('form', body); let timer; let seq = 0; form._tab = 'email';
+  const fill = (s) => s.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => (k in vars ? vars[k] : m));
   const draw = async () => { // the styled email, drawn by the server so it matches what clients get
     const n = ++seq; const r = await api('POST', `/api/email-templates/${t.key}/preview?lang=${TPL.lang}`, { subject: form.subject.value, body: form.body.value, vars }).catch(() => null);
     if (!r || n !== seq || !document.body.contains(form)) return; $('.pv-subj', form).textContent = r.subject; $('.pv-frame', form).srcdoc = r.html;
   };
-  const preview = () => {
-    clearTimeout(timer); timer = setTimeout(draw, 300);
-    const unknown = [...new Set([...(form.subject.value + form.body.value).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((x) => x[1]).filter((k) => !(k in t.vars)))];
-    const w = $('.pv-warn', form); w.hidden = !unknown.length; w.textContent = unknown.length ? `Not a placeholder for this email, so it will be sent as typed: ${unknown.map((k) => '{{' + k + '}}').join(', ')}` : '';
+  const unknownIn = (s) => [...new Set([...s.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((x) => x[1]).filter((k) => !(k in t.vars)))];
+  const warn = (el, l, what) => { el.hidden = !l.length; el.textContent = l.length ? `Not a placeholder for this ${what}, so it will be sent as typed: ${l.map((k) => '{{' + k + '}}').join(', ')}` : ''; };
+  const smsDraw = () => {
+    if (!hasSms) return; const m = fill(form.sms.value.trim()); const brand = (company.account && company.account.productName) || 'Worklio Pro';
+    $('.tpl-sms-pv', form).textContent = `${m}${t.smsLink ? `\n\n${TPL_SMS_LINK[t.key]}\n${location.origin}/s/abc123` : ''}\n\nReplies to this number aren't monitored. Reply STOP to opt out.\n\nMessage sent by ${brand}`;
+    $('.tpl-count', form).textContent = `${form.sms.value.length} characters`; warn($('.pv-warn-sms', form), unknownIn(form.sms.value), 'text');
+  };
+  const preview = (e) => {
+    if (e && e.target.name === 'sms') return smsDraw();
+    clearTimeout(timer); timer = setTimeout(draw, 300); warn($('.pv-warn', form), unknownIn(form.subject.value + form.body.value), 'email');
   };
   form.addEventListener('input', preview);
   form.addEventListener('focusin', (e) => { if (e.target.name === 'subject' || e.target.name === 'body') form._field = e.target; });
-  form._dirty = () => form.subject.value !== t.subject || form.body.value !== t.body;
+  form.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; form._tab = b.dataset.tab;
+    $$('[data-tab]', form).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
+    $$('[data-pane]', form).forEach((p) => { p.hidden = p.dataset.pane !== form._tab; });
+    $('.tpl-reset', form).hidden = !(form._tab === 'sms' ? t.smsCustom : t.custom); });
+  form._dirty = () => form.subject.value !== t.subject || form.body.value !== t.body || (hasSms && form.sms.value !== t.sms);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    await api('PUT', `/api/email-templates/${t.key}?lang=${TPL.lang}`, { subject: form.subject.value, body: form.body.value });
-    closeModal(); toast(t.label + ' email saved'); refresh();
+    try { await api('PUT', `/api/email-templates/${t.key}?lang=${TPL.lang}`, { subject: form.subject.value, body: form.body.value, ...(hasSms ? { sms: form.sms.value } : {}) }); } catch (x) { return toast(x.message, true); }
+    closeModal(); toast(t.label + ' template saved'); refresh();
   });
-  draw(); form.body.focus();
+  draw(); smsDraw(); form.body.focus();
 };
-A.tplCancel = (d, el) => { const f = el.closest('form'); if (f._dirty() && !confirm('Discard your changes to this email?')) return; closeModal(); };
+A.tplCancel = (d, el) => { const f = el.closest('form'); if (f._dirty() && !confirm('Discard your changes to this template?')) return; closeModal(); };
 A.insVar = (d, el) => {
-  const form = el.closest('form'); const f = form._field || $('[name=body]', form); const tag = `{{${d.v}}}`;
+  const form = el.closest('form'); const f = form._tab === 'sms' ? $('[name=sms]', form) : form._field || $('[name=body]', form); const tag = `{{${d.v}}}`;
   const a = f.selectionStart ?? f.value.length; const b = f.selectionEnd ?? a;
   f.value = f.value.slice(0, a) + tag + f.value.slice(b); f.focus(); f.setSelectionRange(a + tag.length, a + tag.length);
   f.dispatchEvent(new Event('input', { bubbles: true }));
 };
-A.resetTpl = async (d) => { if (!confirm('Replace your wording with the original default email?')) return; await api('DELETE', `/api/email-templates/${d.key}?lang=${TPL.lang}`); closeModal(); toast('Template reset'); refresh(); };
+A.resetTpl = async (d, el) => { // the tab you're on: the email or the text
+  const sms = el.closest('form')._tab === 'sms'; if (!confirm(`Replace your wording with the original default ${sms ? 'text message' : 'email'}?`)) return;
+  await api('DELETE', `/api/email-templates/${d.key}?lang=${TPL.lang}&part=${sms ? 'sms' : 'email'}`); closeModal(); toast('Template reset'); refresh();
+};
 
 
 render();

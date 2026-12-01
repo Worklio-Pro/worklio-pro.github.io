@@ -223,7 +223,7 @@ const NAV = [
   ['Records', [['/project-gallery', 'Project Gallery'], ['/notifications', 'Notifications Log']]],
 ];
 // the Settings pages open in their own sidebar column (Settings at the bottom of the sidebar), in these groups
-const SETTINGS_NAV = [['/settings/company', 'Company Profile'], ['/settings/business-page', 'Business Page'], ['/team', 'Manage Team'], ['/requests', 'Team Requests'], ['/settings/roles', 'Roles & Permissions'], ['/settings/workflow', 'How You Work'], ['/settings/emails', 'Email Templates'], ['/settings/job-forms', 'Checklists & Forms'], ['/settings', 'App Settings'], ['/settings/preferences', 'Preferences'], ['/settings/import-export', 'Import & Export'], ['/settings/connections', 'Account Connections'], ['/settings/booking', 'Online Booking'], ['/settings/accounting', 'QuickBooks & Xero'], ['/marketplace', 'App Marketplace'], ['/settings/billing', 'Account and Billing'], ['/rewards', 'Refer & Earn'], ['/settings/support-access', 'Support']];
+const SETTINGS_NAV = [['/settings/company', 'Company Profile'], ['/settings/business-page', 'Business Page'], ['/team', 'Manage Team'], ['/requests', 'Team Requests'], ['/settings/roles', 'Roles & Permissions'], ['/settings/workflow', 'How You Work'], ['/settings/emails', 'Message Templates'], ['/settings/job-forms', 'Checklists & Forms'], ['/settings', 'App Settings'], ['/settings/preferences', 'Preferences'], ['/settings/import-export', 'Import & Export'], ['/settings/connections', 'Account Connections'], ['/settings/booking', 'Online Booking'], ['/settings/accounting', 'QuickBooks & Xero'], ['/marketplace', 'App Marketplace'], ['/settings/billing', 'Account and Billing'], ['/rewards', 'Refer & Earn'], ['/settings/support-access', 'Support']];
 const SETTINGS_GROUPS = [['My Business', ['/settings/company', '/settings/business-page', '/profile', '/team', '/requests', '/settings/roles', '/settings/billing']], ['Business Services', ['/settings/workflow', '/settings/emails', '/settings/job-forms', '/settings/connections', '/settings/booking', '/settings/accounting', '/marketplace']], ['Other Settings', ['/settings', '/settings/preferences', '/settings/import-export', '/rewards', '/settings/support-access']]];
 const navPaths = [...NAV.flatMap(([, items]) => items.map(([p]) => p)), ...SETTINGS_NAV.map(([p]) => p)];
 const curPath = () => location.pathname.replace(/\/+$/, '') || '/';
@@ -634,7 +634,7 @@ const HELP_TOPICS = [
   { id: 'clients', hc: 'clients', title: 'Clients', blurb: 'Manage your clients and the messages you send them, including email templates and text messages.', steps: [
     ['Add clients one at a time or see everyone in one list.', '/clients', 'Clients'],
     ['Bring in an existing client list from a CSV file.', '/settings/import-export', 'Import & Export'],
-    ['Edit the emails and texts clients receive.', '/settings/emails', 'Email Templates'],
+    ['Edit the emails and texts clients receive.', '/settings/emails', 'Message Templates'],
     ['See every email and text that was sent.', '/notifications', 'Notifications Log']] },
 ];
 const helpOpen = () => $('#helpPanel').classList.contains('open');
@@ -1482,7 +1482,7 @@ ${why ? `<div class="notice">${why}</div>` : ''}
   };
   ta.addEventListener('input', show); show();
   // the short link the text will carry (…/s/CODE); the server adds the same one when it sends
-  api('GET', `/api/${kind}s/${doc.id}/short-link`).then((r) => { link = r.url; show(); }).catch((x) => toast(x.message, true));
+  api('GET', `/api/${kind}s/${doc.id}/short-link${receipt ? '?receipt=1' : ''}`).then((r) => { link = r.url; if (r.text && ta.value === start) ta.value = r.text; show(); }).catch((x) => toast(x.message, true));
   return sendSubmit(kind, doc, mb, () => ['sms'], () => {
     if (!phones().length) throw new Error('Add a phone number to text');
     if (!ta.value.trim()) throw new Error('Write a message first');
@@ -1502,6 +1502,7 @@ ${why ? `<div class="notice">${why}</div>` : ''}${mField('Message', `<textarea n
   const phones = wirePhones(f);
   const ta = $('textarea', f); const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
   ta.addEventListener('input', fit); requestAnimationFrame(fit);
+  api('GET', `/api/${kind}s/${doc.id}/short-link${receipt ? '?receipt=1' : ''}`).then((r) => { if (r.text && ta.value === start) { ta.value = r.text; fit(); } }).catch(() => {}); // the wording from Message Templates
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const msg = ta.value.trim(); if (!msg) return toast('Write a message first', true);
     const to = phones(); if (!to.length) return toast('Add a phone number to text', true);
@@ -5302,7 +5303,7 @@ function remindDialog(j) {
 <label class="fl"><span>To</span><input name="to" value="${esc(c.email || '')}" placeholder="Email address (separate several with commas)" autocomplete="off"></label>
 <label class="fl"><span>Subject</span><input name="subject" maxlength="200" placeholder="Loading…"></label>
 <label class="fl"><span>Message</span><textarea name="message" rows="12" placeholder="Loading…"></textarea></label>
-<p class="muted em-note rm-note">Starts from your Appointment reminder email template (Settings → Email templates). Changes here are for this email only.</p></div>
+<p class="muted em-note rm-note">Starts from your Appointment reminder template (Settings → Message Templates). Changes here are for this email only.</p></div>
 <div class="rm-side"><h3>Preview</h3><div class="rm-subj muted"></div><iframe class="rm-frame" title="Email preview" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe></div></div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Send Email</button></div></form>`, true);
   const f = $('form', mb); const frame = $('.rm-frame', mb);
