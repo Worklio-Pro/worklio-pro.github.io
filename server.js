@@ -540,7 +540,7 @@ async function optInText(c) {
 const smsBrand = () => tenancy.platform().settings.productName || 'Worklio Pro';
 const smsSender = () => (db.company.name && db.company.name !== smsBrand() ? `${smsBrand()} for ${db.company.name}` : smsBrand());
 // sent through Twilio: the sender name on its own line, then the message, with "Reply STOP" as its own paragraph at the end
-const smsBranded = (body) => { const p = `${smsSender()}:`; let b = String(body).trim(); if (b.startsWith(p)) b = b.slice(p.length).trim(); return `${p}\n${b.replace(/\s*(Reply STOP to opt out\.?)$/, "\n\n$1")}`; };
+const smsBranded = (body) => { const p = `${smsSender()}:`; let b = String(body).trim(); if (b.startsWith(p)) b = b.slice(p.length).trim(); return `${p}\n${b.replace(/\s*(Reply STOP to opt out\.?)$/, "\n\nReplies to this number aren't monitored. $1")}`; };
 // device: a text someone sends by hand (Send, receipt, reminder, On my way). While the platform can't send texts (no Twilio, or its Alpha
 // card on Coming soon) it goes from the sender's own phone instead: the app opens their messaging app with the number and the message
 // filled in (status 'device', the body in the result). Person to person, so no opt-in needed and no sender name or STOP line. Automatic texts stay logged only
