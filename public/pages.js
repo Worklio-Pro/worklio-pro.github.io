@@ -1872,7 +1872,7 @@ PAGES['/reviews'] = {
   title: 'Reviews',
   async render(main) {
     const google = revState.source === 'google';
-    main.innerHTML = `<div class="head"><div><h1>Reviews</h1><p class="sub">${google ? 'Your Google reviews. Replies show publicly on Google under the review.' : 'What clients say after a job is completed or an invoice is paid. Only your team and the client who wrote each one see them, and only that client can change them. You can reply.'}</p></div></div>
+    main.innerHTML = `<div class="head"><div><h1>Reviews</h1><p class="sub">${google ? 'Your Google reviews. Replies show publicly on Google under the review.' : 'What clients say after a job is completed or an invoice is paid. Only your team and the client who wrote each one see them, unless the client allows a review on your website and you choose to show it. Only that client can change a review. You can reply.'}</p></div></div>
 <div class="tabs rv-src" role="tablist">${[['clients', 'From your clients'], ['google', 'Google']].map(([k, l]) => `<button type="button" role="tab" class="${revState.source === k ? 'on' : ''}" data-act="revSource" data-s="${k}">${l}</button>`).join('')}</div><div id="rvBody"></div>`;
     await (google ? renderGoogleReviews : renderClientReviews)($('#rvBody', main));
   },
@@ -1880,7 +1880,12 @@ PAGES['/reviews'] = {
 A.revSource = (d) => { revState.source = d.s; refresh(); };
 const crvRef = (r) => { const what = `${r.kind === 'job' ? 'Job' : 'Invoice'} ${esc(r.refNumber || '')}`; const can = r.kind === 'job' ? canDo('jobs.view') : canDo('invoices'); return (can ? `<a href="/${r.kind === 'job' ? 'jobs/edit' : 'invoices/view'}?id=${r.refId}" data-link>${what}</a>` : what) + (r.title ? ` · ${esc(r.title)}` : ''); };
 const clientReviewCard = (r) => `<article class="card rv crv" data-id="${esc(r.id)}"><header><span class="rv-ini">${esc((r.clientName[0] || '?').toUpperCase())}</span><div><strong>${r.clientId && canDo('clients.view') ? `<a href="/clients/view?id=${r.clientId}" data-link>${esc(r.clientName)}</a>` : esc(r.clientName)}</strong><div>${starRow(r.stars)} <span class="muted">${fmtDate(r.submittedAt.slice(0, 10))}${r.editedAt ? ` · Edited by the client ${fmtDate(r.editedAt.slice(0, 10))}` : ''}</span></div></div></header>
-${(r.answers || []).map((a) => `<div class="rv-ans"><strong>${esc(a.question)}</strong><div>${a.type === 'stars' ? starRow(a.answer) : esc(a.answer)}</div></div>`).join('')}${r.comment ? `<p class="rv-text">${esc(r.comment)}</p>` : (r.answers || []).length ? '' : '<p class="muted rv-text">A rating with no comment.</p>'}${(r.media || []).length ? rvMediaHtml(r.media) : ''}<p class="muted rv-for">${crvRef(r)}</p>${r.reply ? `<div class="rv-reply"><div class="rv-reply-h"><strong>Your reply</strong><span class="muted">${fmtDate(r.reply.updatedAt.slice(0, 10))}</span></div><p>${esc(r.reply.comment)}</p><div class="rv-acts"><button type="button" class="link-btn" data-act="crvEdit">Edit</button><button type="button" class="link-btn danger" data-act="crvDelete">Delete</button></div></div>` : '<div class="rv-acts"><button type="button" class="btn alt" data-act="crvEdit">Reply</button></div>'}</article>`;
+${(r.answers || []).map((a) => `<div class="rv-ans"><strong>${esc(a.question)}</strong><div>${a.type === 'stars' ? starRow(a.answer) : esc(a.answer)}</div></div>`).join('')}${r.comment ? `<p class="rv-text">${esc(r.comment)}</p>` : (r.answers || []).length ? '' : '<p class="muted rv-text">A rating with no comment.</p>'}${(r.media || []).length ? rvMediaHtml(r.media) : ''}<p class="muted rv-for">${crvRef(r)}</p>${crvSite(r)}${r.reply ? `<div class="rv-reply"><div class="rv-reply-h"><strong>Your reply</strong><span class="muted">${fmtDate(r.reply.updatedAt.slice(0, 10))}</span></div><p>${esc(r.reply.comment)}</p><div class="rv-acts"><button type="button" class="link-btn" data-act="crvEdit">Edit</button><button type="button" class="link-btn danger" data-act="crvDelete">Delete</button></div></div>` : '<div class="rv-acts"><button type="button" class="btn alt" data-act="crvEdit">Reply</button></div>'}</article>`;
+// On your website: only a review whose client allowed it can be shown there
+const crvSite = (r) => (r.share ? `<label class="rv-site"><input type="checkbox" data-crvsite ${r.onSite ? 'checked' : ''}> Show on your website${revState.site && !revState.siteOn ? ' <span class="muted">(turn on On your website first)</span>' : ''}</label>` : '<p class="muted rv-site">Private: the client didn’t allow it on your website</p>');
+const crvSiteSet = async (el) => { const { r } = crvOf(el); const on = el.checked;
+  try { const x = await api('PUT', `/api/reviews/client/${encodeURIComponent(r.id)}/website`, { on }); r.onSite = x.onSite; if (revState.site) revState.site.shown = x.shown; const n = $('#rvSiteN'); if (n) n.textContent = rvSiteCount(); toast(on ? 'Shown on your website' : 'Taken off your website'); } catch (x) { el.checked = !on; toast(x.message, true); } };
+const rvSiteCount = () => { const n = (revState.site || {}).shown || 0; return n ? `${n} review${n === 1 ? '' : 's'} shown` : 'No reviews picked yet: tick Show on your website on a review below'; };
 const crvOf = (el) => { const card = el.closest('.crv'); return { card, r: revState.clients.find((x) => x.id === card.dataset.id) }; };
 const crvRedraw = (card, r) => { card.outerHTML = clientReviewCard(r); };
 A.crvEdit = (d, el) => {
@@ -1900,19 +1905,27 @@ A.crvDelete = async (d, el) => {
   try { await api('DELETE', `/api/reviews/client/${encodeURIComponent(r.id)}/reply`); r.reply = null; toast('Reply deleted'); crvRedraw(card, r); } catch (e) { toast(e.message, true); }
 };
 async function renderClientReviews(box) {
-  const R = await api('GET', '/api/reviews/client'); const S = R.settings; revState.questions = R.questions; revState.clients = R.reviews;
+  const R = await api('GET', '/api/reviews/client'); const S = R.settings; revState.questions = R.questions; revState.clients = R.reviews; revState.site = R.site; revState.siteOn = !!S.website;
   const sw = (k, label, note) => `<label class="sw-row"><span>${label}<small class="muted">${note}</small></span><input type="checkbox" class="sw" data-rvset="${k}" ${S[k] ? 'checked' : ''}><i></i></label>`;
+  const code = `<script src="${R.site.script}" data-max="6"></script>`;
+  const siteCard = `<div class="card rv-web"><h3>On your website</h3><p class="muted">Show the reviews you pick on your own website. Clients choose whether their review can be shown (only their first name and last initial), and the page says they’re selected reviews. The rating is the average of all your reviews.</p>
+${sw('website', 'Show reviews on your website', 'Turns on your reviews page and the code below')}<div class="rv-web-on"${S.website ? '' : ' hidden'}><p class="muted" id="rvSiteN">${rvSiteCount()}</p>
+<label class="sm">Link to your reviews page</label><div class="copy-row"><input readonly value="${esc(R.site.url)}" onclick="this.select()" aria-label="Reviews page link"><button type="button" class="btn alt sm" data-act="copyInput">Copy</button><a class="btn alt sm" href="${esc(R.site.url)}" target="_blank" rel="noopener">Open</a></div>
+<label class="sm">Or paste this code into your website where the reviews should go</label><div class="copy-row"><input readonly value="${esc(code)}" onclick="this.select()" aria-label="Website code"><button type="button" class="btn alt sm" data-act="copyInput">Copy</button></div>
+<p class="muted" style="font-size:12px">data-max is how many reviews show (1 to 50). Works on WordPress, Wix, Squarespace and most site builders: add an HTML or code block and paste it in.</p></div></div>`;
   box.innerHTML = `<div class="rv-top"><div class="rv-left"><div class="card rv-sum"><div class="rv-avg"><strong>${R.average.toFixed(1)}</strong>${starRow(R.average, 20)}<span class="muted">${R.total} review${R.total === 1 ? '' : 's'}${R.waiting ? `, ${R.waiting} waiting` : ''}</span></div>
 <div class="rv-ask"><h3>Ask clients automatically</h3><p class="muted">Clients with an email address get a private review link. A job and its invoice count as one request, and a client is asked at most once every ${R.gapDays} days.</p>
-${sw('afterJob', 'When a job is completed', 'The email goes out as soon as the job is marked complete')}${sw('afterInvoice', 'When an invoice is paid', 'Also adds a Leave a review button to the paid invoice page')}${sw('notifyEmail', 'Email me new reviews', `Sent to ${esc(company.email || 'your company email')}`)}</div></div>
+${sw('afterJob', 'When a job is completed', 'The email goes out as soon as the job is marked complete')}${sw('afterInvoice', 'When an invoice is paid', 'Also adds a Leave a review button to the paid invoice page')}${sw('notifyEmail', 'Email me new reviews', `Sent to ${esc(company.email || 'your company email')}`)}</div></div>${siteCard}
 <div class="card"><h2>Your questions</h2><p class="muted">Clients see these on the review form, after the star rating. Choose which modules ask each one.</p><div id="rvQs"></div><div class="rv-acts"><button type="button" class="btn alt" data-act="rvqAdd">Add question</button><button type="button" class="btn" data-act="rvqSave">Save questions</button></div></div></div>
 <div class="card rv-prev"><div class="rv-prev-h"><h2>What clients see</h2><div class="seg" role="tablist" aria-label="Review form for">${[['job', 'After a job'], ['invoice', 'After an invoice']].map(([k, l]) => `<button type="button" role="tab" class="${(revState.prevKind || 'job') === k ? 'on' : ''}" data-act="rvPrevKind" data-k="${k}">${l}</button>`).join('')}</div></div><p class="muted">An example of the review form with your questions. It changes as you edit them.</p><div id="rvPrev" class="rv-prev-form" aria-hidden="true"></div></div></div>
 ${R.reviews.length ? R.reviews.map(clientReviewCard).join('') : '<div class="card"><p class="muted" style="margin:0">No client reviews yet. They’ll show here as clients answer.</p></div>'}`;
   drawReviewQuestions();
   const qs = $('#rvQs', box); ['input', 'change'].forEach((ev) => qs.addEventListener(ev, drawReviewPreview));
   box.addEventListener('change', async (e) => {
+    if (e.target.matches('[data-crvsite]')) return crvSiteSet(e.target);
     const c = e.target.closest('[data-rvset]'); if (!c) return;
-    try { await api('PUT', '/api/reviews/settings', { [c.dataset.rvset]: c.checked }); toast('Saved'); } catch (x) { c.checked = !c.checked; toast(x.message, true); }
+    try { await api('PUT', '/api/reviews/settings', { [c.dataset.rvset]: c.checked }); toast('Saved');
+      if (c.dataset.rvset === 'website') { revState.siteOn = c.checked; $('.rv-web-on', box).hidden = !c.checked; $$('.crv', box).forEach((el) => crvRedraw(el, revState.clients.find((x) => x.id === el.dataset.id))); } } catch (x) { c.checked = !c.checked; toast(x.message, true); }
   });
 }
 function drawReviewQuestions() {
@@ -1929,9 +1942,9 @@ function drawReviewPreview() {
   const stars = () => '<div class="rvp-stars">' + '<i>★</i>'.repeat(5) + '</div>';
   const field = (q) => `<div class="rvp-q"><div class="rvp-l">${esc(q.text)}${q.required ? '' : ' <span class="muted">(optional)</span>'}</div>${q.type === 'stars' ? stars() : q.type === 'yesno' ? '<div class="rvp-yn"><span><i></i>Yes</span><span><i></i>No</span></div>' : '<div class="rvp-box sm"></div>'}</div>`;
   const biz = esc(company.name || 'us');
-  box.innerHTML = `<h3>How did we do?</h3><p class="muted">Jane, tell ${biz} about ${kind === 'job' ? 'your recent job' : 'invoice INV-1024'}. Your review goes to the business and isn’t posted publicly.</p>
+  box.innerHTML = `<h3>How did we do?</h3><p class="muted">Jane, tell ${biz} about ${kind === 'job' ? 'your recent job' : 'invoice INV-1024'}. Your review goes to the business. It’s only shown on your website if they allow it below.</p>
 <div class="rvp-q"><div class="rvp-l">Your overall rating</div>${stars()}</div>${Q.map(field).join('')}
-<div class="rvp-box"><span class="muted">Share details of your own experience with ${biz}</span></div><div class="rvp-add">Add photos &amp; videos</div><div class="rvp-btn">Send review</div>`;
+<div class="rvp-box"><span class="muted">Share details of your own experience with ${biz}</span></div><div class="rvp-add">Add photos &amp; videos</div><div class="rvp-share"><i></i>${biz} can show my review on their website</div><div class="rvp-btn">Send review</div>`;
 }
 A.rvPrevKind = (d) => { revState.prevKind = d.k; $$('.rv-prev .seg button').forEach((b) => b.classList.toggle('on', b.dataset.k === d.k)); drawReviewPreview(); };
 const readReviewQuestions = () => $$('#rvQs .rvq').map((el) => ({ id: el.dataset.id, text: $('[name=text]', el).value, type: $('[name=type]', el).value, modules: ['job', 'invoice'].filter((m) => $(`[name=${m}]`, el).checked), required: $('[name=required]', el).checked }));
@@ -3201,10 +3214,11 @@ function renderPortal(main, tok, p) {
     closeModal();
     const ov = document.createElement('div'); ov.className = 'overlay'; ov.id = 'overlay';
     ov.innerHTML = `<form class="modal cp-rv-modal" role="dialog" aria-modal="true" aria-label="${edit ? pt('Edit your review') : pt('Write a review')}"><h2>${esc(co.name)}</h2>
-<p class="cp-sub">${esc(item.title || (item.kind === 'job' ? pt('Your job') : pt('Your invoice')))}${item.number ? ` (#${esc(item.number)})` : ''}. ${pt('Your review goes to the business and isn’t posted publicly.')}</p>
+<p class="cp-sub">${esc(item.title || (item.kind === 'job' ? pt('Your job') : pt('Your invoice')))}${item.number ? ` (#${esc(item.number)})` : ''}. ${pt('Your review goes to the business. It’s only shown on their website if you allow it below.')}</p>
 <div class="cp-rv-top">${rvStars('stars', pt('Your overall rating'), true, edit && edit.stars)}</div>${(p.reviewQuestions[item.kind] || []).map(rvField).join('')}
 <textarea name="comment" rows="4" maxlength="2000" aria-label="${pt('Your review')}" placeholder="${pt('Share details of your own experience with {name}', { name: esc(co.name) })}">${esc((edit && edit.comment) || '')}</textarea>
 <div class="cp-rv-tiles"></div><label class="cp-rv-add">${cpIcon('camera', 18)} ${pt('Add photos & videos').replace('&', '&amp;')}<input type="file" multiple accept="${RV_ACCEPT}" hidden></label>
+<label class="cp-rv-share"><input type="checkbox" name="share" value="on" ${edit && edit.share ? 'checked' : ''}><span>${esc(pt('{name} can show my review on their website', { name: co.name || pt('The business') }))}<small>${pt('Only your first name and last initial are shown.')}</small></span></label>
 <div class="cp-actions"><button type="button" class="cp-btn ghost" data-rv-cancel>${pt('Cancel')}</button><button class="cp-btn primary">${edit ? pt('Save changes') : pt('Send review')}</button></div></form>`;
     $('.cp', main).append(ov); const f = $('form', ov); const tiles = $('.cp-rv-tiles', f); const pick = $('input[type=file]', f);
     const tile = (src, video, rm) => { const d = document.createElement('div'); d.className = 'cp-rv-tile'; d.innerHTML = (video ? `<span>${pt('Video')}</span>` : `<img src="${esc(src)}" alt="">`) + `<button type="button" aria-label="${pt('Remove')}">×</button>`; $('button', d).onclick = rm; tiles.append(d); };

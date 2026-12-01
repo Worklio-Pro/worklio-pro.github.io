@@ -4253,7 +4253,7 @@ app.use('/p', express.urlencoded({ extended: false }));
 // One ask per piece of work (a job and its invoices count as one), and at most one in REVIEW_ASK_GAP_DAYS per client, so regular clients aren't asked after every visit.
 // Email only: clients agreed to texts about their quotes, invoices and appointments, not requests like this.
 const REVIEW_ASK_GAP_DAYS = 30;
-const reviewSettings = () => ({ afterJob: true, afterInvoice: true, notifyEmail: true, ...(db.reviewSettings || {}) });
+const reviewSettings = () => ({ afterJob: true, afterInvoice: true, notifyEmail: true, website: false, ...(db.reviewSettings || {}) });
 const clientReviews = () => (db.clientReviews = db.clientReviews || []);
 const reviewRefs = (kind, doc) => { const job = kind === 'job' ? doc : doc.jobId && db.jobs.find((j) => j.id === doc.jobId); return job ? [job.id, ...db.invoices.filter((i) => i.jobId === job.id || (i.jobIds || []).includes(job.id)).map((i) => i.id)] : [doc.id]; };
 function reviewRecord(kind, doc) {
@@ -4330,12 +4330,14 @@ function tile(src,video,rm){var d=document.createElement('div');d.className='rv-
 function draw(){box.textContent='';have.forEach(function(m){tile(m.url,m.type==='video',function(){gone.push(m.id);have=have.filter(function(x){return x!==m});draw()})});added.forEach(function(x){var v=/^video/.test(x.type);tile(v?'':URL.createObjectURL(x),v,function(){added=added.filter(function(y){return y!==x});draw()})})}
 inp.onchange=function(){[].forEach.call(inp.files,function(x){var v=/^video/.test(x.type);if(have.length+added.length>=${REVIEW_MEDIA_COUNT})return alert('Up to ${REVIEW_MEDIA_COUNT} photos and videos on a review');if(x.size>(v?${REVIEW_VIDEO_MAX}:${REVIEW_PHOTO_MAX}))return alert(x.name+' is too large. Photos can be up to 15 MB and videos up to 100 MB.');added.push(x)});inp.value='';draw()};
 f.onsubmit=async function(e){e.preventDefault();btn.disabled=true;btn.textContent='Sending…';try{var r=await fetch(f.action,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(new FormData(f))});if(!r.ok){document.open();document.write(await r.text());document.close();return}var bad=0;for(var i=0;i<gone.length;i++)await fetch(base+'/'+gone[i],{method:'DELETE'});for(var n=0;n<added.length;n++){btn.textContent='Uploading '+(n+1)+' of '+added.length+'…';try{var u=await fetch(base,{method:'POST',headers:{'Content-Type':added[n].type||'application/octet-stream'},body:added[n]});if(!u.ok)bad++}catch(x){bad++}}if(bad)alert('Your review was saved, but '+bad+' file'+(bad===1?'':'s')+' didn’t upload. Choose Edit your review to try again.');location.href='/p/review/'+T}catch(x){btn.disabled=false;btn.textContent='Try again';alert('That didn’t send. Please check your connection and try again.')}};draw()})();</script>`;
+// the client's own choice: unticked to start, so a review is private unless they allow it. Reviews sent before this box existed stay private
+const reviewShareBox = (r) => `<label style="display:flex;gap:10px;align-items:flex-start;margin:4px 0 16px;font-size:15px;cursor:pointer"><input type="checkbox" name="share" value="on" style="width:auto;margin:3px 0 0;flex:none"${r.share ? ' checked' : ''}><span>${esc(tx('{name} can show my review on their website', { name: db.company.name || tx('The business') }))}<br><span class="muted">${esc(tx('Only your first name and last initial are shown.'))}</span></span></label>`;
 function reviewForm(r, error, preset) { // preset: the star tapped on the paid invoice page's review card
   const c = findClient(r.clientId);
   const answerOf = (q) => ((r.answers || []).find((a) => a.questionId === q.id) || {}).answer;
-  return reviewPage(`<h1>${r.submittedAt ? 'Edit your review' : 'How did we do?'}</h1><p class="muted">${c ? `${esc(c.name)}, tell` : 'Tell'} ${esc(db.company.name)} about ${esc(r.title || 'your recent work')}. Your review goes to the business and isn’t posted publicly.</p>
+  return reviewPage(`<h1>${r.submittedAt ? 'Edit your review' : 'How did we do?'}</h1><p class="muted">${c ? `${esc(c.name)}, tell` : 'Tell'} ${esc(db.company.name)} about ${esc(r.title || 'your recent work')}. Your review goes to the business. It’s only shown on their website if you allow it below.</p>
 ${error ? `<p style="color:#b91c1c">${esc(error)}</p>` : ''}<form method="post" action="/p/review/${esc(r.token)}"><div style="font-weight:600;margin-bottom:4px">Your overall rating</div><div class="rv-stars" role="radiogroup" aria-label="Your rating">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" id="st${n}" name="stars" value="${n}" required${(r.stars || preset) === n ? ' checked' : ''}><label for="st${n}" title="${n} out of 5" aria-label="${n} out of 5 stars">★</label>`).join('')}</div>
-${reviewQuestionsFor(r.kind).map((q) => reviewQuestionField(q, answerOf(q))).join('')}<textarea id="comment" name="comment" rows="5" maxlength="2000" aria-label="Your review" placeholder="Share details of your own experience with ${esc(db.company.name)}">${esc(r.comment)}</textarea><div class="rv-tiles" id="rvTiles"></div><label class="rv-add" id="rvAdd" hidden>Add photos &amp; videos<input type="file" id="rvFiles" multiple accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm" style="display:none"></label><button class="btn">${r.submittedAt ? 'Save changes' : 'Send review'}</button></form>${reviewFormScript(r)}`);
+${reviewQuestionsFor(r.kind).map((q) => reviewQuestionField(q, answerOf(q))).join('')}<textarea id="comment" name="comment" rows="5" maxlength="2000" aria-label="Your review" placeholder="Share details of your own experience with ${esc(db.company.name)}">${esc(r.comment)}</textarea><div class="rv-tiles" id="rvTiles"></div><label class="rv-add" id="rvAdd" hidden>Add photos &amp; videos<input type="file" id="rvFiles" multiple accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm" style="display:none"></label>${reviewShareBox(r)}<button class="btn">${r.submittedAt ? 'Save changes' : 'Send review'}</button></form>${reviewFormScript(r)}`);
 }
 // a review is the client's: only they can write or change it, from the emailed link or the client portal. Someone logged in to the business (including "Log in as Client") can only look
 const REVIEW_STAFF_ONLY_VIEW = 'You’re logged in to the business account, so you can view reviews but not write or change them.';
@@ -4386,12 +4388,14 @@ function submitReview(r, body) {
   const read = readReviewAnswers(r.kind, body); if (read.error) return read.error;
   const current = reviewQuestionsFor(r.kind).map((q) => q.id); const answers = [...read.answers, ...(r.answers || []).filter((a) => !current.includes(a.questionId))];
   const comment = String(body.comment || '').trim().slice(0, 2000); const now = new Date().toISOString();
-  if (!r.submittedAt) { Object.assign(r, { stars, answers, comment, submittedAt: now }); save(); tellBusinessReview(r); return ''; }
+  const share = body.share === 'on' || body.share === true; if (!share) delete r.onSite; // not shared (or no longer): off the business's website
+  if (!r.submittedAt) { Object.assign(r, { stars, answers, comment, share, submittedAt: now }); save(); tellBusinessReview(r); return ''; }
   const sameAnswers = (x) => JSON.stringify([...x].map((a) => [a.questionId, a.answer]).sort());
+  if (!!r.share !== share) { r.share = share; save(); } // only who can see it changed: not an edit to the review
   if (r.stars === stars && r.comment === comment && sameAnswers(r.answers || []) === sameAnswers(answers)) return ''; // nothing changed
   Object.assign(r, { stars, answers, comment, editedAt: now }); save(); tellBusinessReview(r, true); return '';
 }
-const reviewForClient = (r) => ({ id: r.id, kind: r.kind, refNumber: r.refNumber, title: r.title, stars: r.stars, comment: r.comment, submittedAt: r.submittedAt, editedAt: r.editedAt || '', reply: r.reply ? { comment: r.reply.comment, updatedAt: r.reply.updatedAt } : null, media: reviewMediaForClient(r), answers: (r.answers || []).map((a) => ({ questionId: a.questionId, question: a.question, type: a.type, answer: a.answer })) });
+const reviewForClient = (r) => ({ id: r.id, kind: r.kind, refNumber: r.refNumber, title: r.title, stars: r.stars, share: !!r.share, comment: r.comment, submittedAt: r.submittedAt, editedAt: r.editedAt || '', reply: r.reply ? { comment: r.reply.comment, updatedAt: r.reply.updatedAt } : null, media: reviewMediaForClient(r), answers: (r.answers || []).map((a) => ({ questionId: a.questionId, question: a.question, type: a.type, answer: a.answer })) });
 // the client portal: this client's completed jobs and paid invoices with no review yet. A job and its invoices are one piece of work, listed once, as the job
 function reviewableFor(c) {
   const seen = new Set(); const out = [];
@@ -4460,8 +4464,14 @@ app.post('/p/review/:token', (req, res) => {
 // the Reviews page: what clients sent (never the private link) and the automatic-ask switches
 app.get('/api/reviews/client', (req, res) => {
   const done = clientReviews().filter((r) => r.submittedAt).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
-  res.json({ questions: db.reviewQuestions || [], settings: reviewSettings(), gapDays: REVIEW_ASK_GAP_DAYS, waiting: clientReviews().filter((r) => r.emailedAt && !r.submittedAt).length, total: done.length, average: done.length ? done.reduce((s, r) => s + r.stars, 0) / done.length : 0,
-    reviews: done.map((r) => { const c = findClient(r.clientId); return { id: r.id, clientId: c ? r.clientId : '', clientName: c ? c.name : 'Former client', kind: r.kind, refId: r.refId, refNumber: r.refNumber, title: r.title, stars: r.stars, answers: r.answers || [], comment: r.comment, submittedAt: r.submittedAt, editedAt: r.editedAt || '', reply: r.reply || null, media: reviewMediaForClient(r) }; }) });
+  res.json({ site: { url: reviewSiteUrl(), script: reviewSiteUrl() + '/widget.js', shown: siteReviews().length }, questions: db.reviewQuestions || [], settings: reviewSettings(), gapDays: REVIEW_ASK_GAP_DAYS, waiting: clientReviews().filter((r) => r.emailedAt && !r.submittedAt).length, total: done.length, average: done.length ? done.reduce((s, r) => s + r.stars, 0) / done.length : 0,
+    reviews: done.map((r) => { const c = findClient(r.clientId); return { id: r.id, clientId: c ? r.clientId : '', clientName: c ? c.name : 'Former client', kind: r.kind, refId: r.refId, refNumber: r.refNumber, title: r.title, stars: r.stars, answers: r.answers || [], comment: r.comment, submittedAt: r.submittedAt, editedAt: r.editedAt || '', reply: r.reply || null, share: !!r.share, onSite: !!(r.share && r.onSite), media: reviewMediaForClient(r) }; }) });
+});
+// Reviews → On your website: show a review on the business's website, only if its client allowed it
+app.put('/api/reviews/client/:id/website', (req, res) => {
+  const r = clientReviewById(req.params.id); if (!r) return res.status(404).json({ error: 'Review not found' });
+  const on = !!(req.body && req.body.on); if (on && !r.share) return res.status(400).json({ error: 'The client didn’t allow this review on your website' });
+  if (on) r.onSite = true; else delete r.onSite; save(); res.json({ onSite: on, shown: siteReviews().length });
 });
 // the business's side of a client review: it can't change the review, only reply. The client sees the reply, and is emailed the first time
 const clientReviewById = (id) => clientReviews().find((x) => x.id === id && x.submittedAt);
@@ -4495,6 +4505,56 @@ app.put('/api/reviews/questions', (req, res) => {
 app.put('/api/reviews/settings', (req, res) => {
   const s = reviewSettings(); for (const k of Object.keys(s)) if (req.body && k in req.body) s[k] = !!req.body[k];
   db.reviewSettings = s; save(); res.json(s);
+});
+// Reviews on the business's website (Reviews → On your website): the reviews it picked, each from a client who allowed it, at /p/reviews
+// (a page to link to) and in a frame from /p/reviews/widget.js: <script src="<account address>/p/reviews/widget.js" data-max="6"></script>.
+// The average and count are of every review the business got, not just the ones shown, and the page says they're selected reviews.
+const reviewSiteUrl = () => `${baseUrl()}/p/reviews`;
+const reviewSiteOn = () => tenancy.has('reviews') && reviewSettings().website;
+const siteReviews = () => clientReviews().filter((r) => r.submittedAt && r.share && r.onSite).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+// a person: first name and last initial; a company client (no first name, named as its company): the company name
+const reviewerName = (c) => { if (c && String(c.firstName || '').trim()) return String(c.firstName).trim() + (String(c.lastName || '').trim() ? ' ' + String(c.lastName).trim()[0].toUpperCase() + '.' : '');
+  if (c && String(c.company || '').trim() && String(c.company).trim() === String(c.name || '').trim()) return String(c.company).trim();
+  const w = String((c && c.name) || '').trim().split(/\s+/).filter(Boolean); return w.length ? w[0] + (w.length > 1 ? ' ' + w[w.length - 1][0].toUpperCase() + '.' : '') : 'A client'; };
+const RS_STYLE = '<style>.rs-sum{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 4px}.rs-avg{font-size:28px;font-weight:700}.rs-st{color:#f59e0b;letter-spacing:1px}.rs-st i{color:#d1d5db;font-style:normal}'
+  + '.rs-r{border-top:1px solid #e5e7eb;padding:16px 0}.rs-h{display:flex;gap:10px;align-items:center}.rs-ini{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;flex:none}'
+  + '.rs-r p{margin:10px 0 0;white-space:pre-wrap;line-height:1.5}.rs-reply{margin-top:12px;padding:10px 14px;background:#f9fafb;border-left:3px solid #d1d5db;font-size:14px}.rs-reply p{margin:4px 0 0}'
+  + '.rv-media{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.rv-media img,.rv-media video{width:110px;height:110px;object-fit:cover;border-radius:8px;display:block}.rs-more{display:inline-block;margin-top:6px;font-weight:600}</style>';
+const rsStars = (n) => `<span class="rs-st" aria-label="${Math.round(n * 10) / 10} out of 5 stars">${'★'.repeat(Math.round(n))}<i>${'★'.repeat(5 - Math.round(n))}</i></span>`;
+function reviewSitePage(req) {
+  const embed = req.query.embed === '1'; const all = clientReviews().filter((r) => r.submittedAt); const list = siteReviews();
+  const max = Math.min(50, Math.max(1, parseInt(req.query.max, 10) || (embed ? 6 : 50))); const color = esc(db.company.brandColor || '#2563eb');
+  const avg = all.length ? all.reduce((n, r) => n + r.stars, 0) / all.length : 0;
+  const card = (r) => { const c = findClient(r.clientId); const who = reviewerName(c);
+    return `<article class="rs-r"><div class="rs-h"><span class="rs-ini" style="background:${color}">${esc(who[0])}</span><div><strong>${esc(who)}</strong><div>${rsStars(r.stars)} <span class="muted">${esc(new Date(r.submittedAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }))}</span></div></div></div>`
+      + `${r.comment ? `<p>${esc(r.comment)}</p>` : ''}${reviewMediaHtml(r)}${r.reply ? `<div class="rs-reply"><strong>Reply from ${esc(db.company.name)}</strong><p>${esc(r.reply.comment)}</p></div>` : ''}</article>`; };
+  const inner = `<h1>What our clients say</h1>${all.length ? `<div class="rs-sum"><span class="rs-avg">${avg.toFixed(1)}</span>${rsStars(avg)}<span class="muted">from ${all.length} review${all.length === 1 ? '' : 's'}</span></div>` : ''}
+<p class="muted" style="margin:0 0 8px">${list.length ? 'Selected reviews from clients who agreed to share them.' : 'No reviews to show yet.'}</p>${list.slice(0, max).map(card).join('')}
+${list.length > max ? `<a class="rs-more" href="/p/reviews" target="_blank" rel="noopener" style="color:${color}">See all ${list.length} reviews</a>` : ''}`;
+  const html = shell(`Reviews of ${db.company.name || 'us'}`, RS_STYLE + inner, 'review');
+  if (!embed) return html;
+  const css = '<style>html,body{background:transparent;color-scheme:light}body{display:flow-root}.card{max-width:none;margin:0;box-shadow:none;border:1px solid #e5e7eb;padding:24px}.sh-head{display:none!important}@media(max-width:480px){.card{padding:18px 16px}}</style>';
+  const js = '<script>(function(){var t=window.parent;if(t===window)return;var h=function(){t.postMessage({wpRev:1,h:document.body.offsetHeight},"*")};addEventListener("load",h);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)})()</script>';
+  return html.replace('</head>', css + '</head>').replace('</body>', js + '</body>').replace(/<a href="/g, '<a target="_blank" rel="noopener" href="');
+}
+app.get('/p/reviews/widget.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'public, max-age=600');
+  if (!reviewSiteOn()) return res.end('/* Reviews on your website are turned off. Turn them on in Worklio Pro: Reviews → On your website. */\n');
+  const title = `Reviews of ${db.company.name || 'us'}`;
+  res.end(`/* ${String(db.company.name || '').replace(/\*\//g, '')} reviews */
+(function () {
+  var s = document.currentScript; if (!s || s.getAttribute('data-wp-done')) return; s.setAttribute('data-wp-done', '1');
+  var base = new URL(s.src).origin; var max = /^[0-9]{1,2}$/.test(s.dataset.max || '') ? s.dataset.max : '';
+  var f = document.createElement('iframe'); f.src = base + '/p/reviews?embed=1' + (max ? '&max=' + max : ''); f.title = ${JSON.stringify(title).replace(/</g, '\\u003c')}; f.setAttribute('scrolling', 'no'); f.loading = 'lazy';
+  f.style.cssText = 'display:block;width:100%;height:600px;border:0;background:transparent;color-scheme:light';
+  window.addEventListener('message', function (e) { if (e.source === f.contentWindow && e.origin === base && e.data && e.data.wpRev && e.data.h) f.style.height = Math.ceil(e.data.h) + 'px'; });
+  var w = document.createElement('div'); w.style.cssText = 'max-width:760px;margin:0 auto'; w.appendChild(f); s.parentNode.insertBefore(w, s.nextSibling);
+})();
+`);
+});
+app.get('/p/reviews', (req, res) => {
+  if (!reviewSiteOn()) return res.status(404).send(shell('Page not found', '<h1>Page not found</h1><p class="muted">This business isn’t showing reviews here.</p>'));
+  res.send(reviewSitePage(req));
 });
 app.get('/p/quote/:token/pdf', (req, res) => {
   const q = db.quotes.find((x) => x.token === req.params.token); if (!q) return res.status(404).send('Not found');
@@ -7251,11 +7311,11 @@ function dispatch(req, res) {
   const edge = cloudflare.fromEdge(req); if (edge) req.headers.host = edge.host;
   req.ip = (edge && edge.ip) || clientIp(req); // who's asking (login limits, spam checks)
   // browser safety on every reply: files are only treated as the type we say (an upload can't pass itself off as a script),
-  // other websites can't show our pages in a hidden frame to trick clicks (except the booking form, which business websites embed),
+  // other websites can't show our pages in a hidden frame to trick clicks (except the booking form and the reviews page, which business websites embed),
   // and links out don't carry full addresses (which can hold client tokens)
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  if (!/^\/book\/?(\?|$)/.test(req.url)) { res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.setHeader('Content-Security-Policy', "frame-ancestors 'self'"); }
+  if (!/^\/(book|p\/reviews)\/?(\?|$)/.test(req.url)) { res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.setHeader('Content-Security-Policy', "frame-ancestors 'self'"); }
   // www. → the bare domain, so search engines see one copy of each page (the canonical links name the bare domain). Page loads only: a form or webhook posted to www. still works
   if (!tenancy.devMode && /^(GET|HEAD)$/.test(req.method) && tenancy.hostOnly(req.headers.host) === 'www.' + tenancy.PLATFORM_DOMAIN) { res.writeHead(301, { Location: tenancy.platformUrl() + req.url }); return res.end(); }
   if (brandLib.serve(req, res) || brandLib.serveTheme(req, res)) return; // the application logo and website colors (lib/brand.js), on every address
