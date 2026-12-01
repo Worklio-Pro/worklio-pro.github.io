@@ -3166,3 +3166,11 @@ body.p404-only #billingBar{display:none!important}
 .md-place-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.md-place-txt strong{font-size:17px}.md-place-txt span{color:var(--muted);font-size:15px;line-height:1.35}
 .md-place-map{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--brand);color:#fff}
 .foot a.btn{text-decoration:none}
+/* phones: Text quote / Text invoice page (mTextPage) and the "Leave this form?" box (leaveAsk) */
+.mtx-to{display:flex;align-items:center;gap:14px;margin:4px -14px 6px;padding:6px 14px 20px;border-bottom:1px solid var(--line);font-size:17px}
+.mtx-chip{font-weight:400;font-size:17px;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:10px 18px}
+.msheet .mf textarea[name=message]{min-height:0}
+.leave-ask{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:rgba(10,20,40,.35)}
+.la-box{width:100%;max-width:340px;background:var(--card);border:1px solid var(--line);border-radius:28px;padding:24px 18px 18px;box-shadow:var(--shadow-lg)}
+.la-box h3{margin:0 0 6px;padding:0 10px;font-size:19px}.la-box p{margin:0 0 20px;padding:0 10px;color:var(--muted)}
+.la-btns{display:flex;gap:10px}.la-btns .btn{flex:1;justify-content:center;border-radius:999px;min-height:50px;font-size:17px}

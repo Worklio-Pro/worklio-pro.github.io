@@ -1417,16 +1417,19 @@ function textDialog(kind, doc, c, receipt = false) { // receipt: a paid invoice'
   const word = kind === 'invoice' ? 'invoice' : 'quote'; const co = company.name || '';
   const label = receipt ? 'View your receipt here' : kind === 'invoice' ? 'View and pay your invoice here' : 'View your quote here';
   const why = !c.phone ? 'There’s no mobile number on file for this client. Add one on their client page first.' : !canText(c) ? 'This client hasn’t agreed to get texts. Ask them first, then tick “Agreed to receive text messages” on their client page.' : '';
+  const start = receipt ? `Hi ${c.name || 'there'}, thank you for your payment to ${co}. Here's your receipt.` : `Hi ${c.name || 'there'}, here's your ${word} from ${co}.`;
+  if (isPhone()) return mTextPage(kind, doc, c, { receipt, why, start });
   const mb = modal(`Send ${receipt ? 'receipt for ' : ''}${word} #${doc.number} to ${c.name || 'the client'} as a text message`, `<form class="tx-form">
 <label class="fl tx-to"><span>To</span><input value="${c.phone ? esc(fmtUsPhone(c.phone)) : ''}" placeholder="No mobile number on file" readonly title="Texts go to the client’s mobile number on file"></label>
 ${why ? `<div class="notice">${why}</div>` : ''}
-<div class="tx-grid"><div><label class="fl"><span>Message</span><textarea name="message" rows="5" maxlength="${TEXT_MAX}">${esc(receipt ? `Hi ${c.name || 'there'}, thank you for your payment to ${co}. Here's your receipt.` : `Hi ${c.name || 'there'}, here's your ${word} from ${co}.`)}</textarea></label><span class="tx-left"></span></div>
+<div class="tx-grid"><div><label class="fl"><span>Message</span><textarea name="message" rows="5" maxlength="${TEXT_MAX}">${esc(start)}</textarea></label><span class="tx-left"></span></div>
 <div><div class="tx-bubble"></div><p class="muted tx-note">The link opens the ${receipt ? 'receipt' : word} so they can ${receipt ? 'view it online' : kind === 'invoice' ? 'view and pay it online' : 'view and approve it'}. ${phoneTexts() ? 'Send opens the messaging app on this phone or computer with the text ready: tap send there. It’s recorded in the Notifications Log.' : 'Every text is recorded in the Notifications Log.'}</p></div></div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>${!receipt && doc.textedAt ? "Resend" : "Send"}</button></div></form>`, true);
   const ta = $('textarea', mb); let link = '…';
   const show = () => {
     const m = `${(company.account && company.account.productName) || 'Worklio Pro'}${co && co !== ((company.account && company.account.productName) || 'Worklio Pro') ? ' for ' + co : ''}:\n${ta.value.trim()}`; // what notify() sends
-    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label}\n${link}` : `${m}\n\n${label}\n${link}\n\nReplies to this number aren't monitored. Reply STOP to opt out.`; // from their own phone: no sender name or STOP line $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
+    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label}\n${link}` : `${m}\n\n${label}\n${link}\n\nReplies to this number aren't monitored. Reply STOP to opt out.`; // from their own phone: no sender name or STOP line
+    $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
   };
   ta.addEventListener('input', show); show();
   // the short link the text will carry (…/s/CODE); the server adds the same one when it sends
@@ -1435,6 +1438,37 @@ ${why ? `<div class="notice">${why}</div>` : ''}
     if (!ta.value.trim()) throw new Error('Write a message first');
     return { message: ta.value.trim() };
   }, receipt ? 'receipt' : 'send');
+}
+// phones: Send / Resend on a quote or invoice opens a sheet from the bottom (Email, Text message)
+function mSendPick(kind, d) {
+  const f = mSheet(`Send ${kind}`, `<div class="ms-list"><button type="button" data-ch="email">${CHEV('M3 6h18v12H3zM3 7l9 6 9-6')}Email</button>${planHas('sms') ? `<button type="button" data-ch="text">${CHEV('M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}Text message</button>` : ''}</div>`);
+  f.addEventListener('click', (e) => { const b = e.target.closest('[data-ch]'); if (!b) return; mClose(true); sendDialog(kind, d, b.dataset.ch); });
+}
+// phones: the text is a full page that slides up from the bottom (To, Message, Send Text / Resend Text). Closing it asks "Leave this form?"
+function mTextPage(kind, doc, c, { receipt, why, start }) {
+  const again = !receipt && doc.textedAt;
+  const f = mSheet(receipt ? 'Text receipt' : `Text ${kind}`, `<div class="mtx-to"><span>To:</span>${c.phone ? `<b class="mtx-chip">${esc(fmtUsPhone(c.phone))}</b>` : '<span class="muted">No mobile number on file</span>'}</div>
+${why ? `<div class="notice">${why}</div>` : ''}${mField('Message', `<textarea name="message" rows="2" maxlength="${TEXT_MAX}">${esc(start)}</textarea>`)}`,
+  { full: true, guard: true, foot: `<button class="btn ms-save" ${why ? 'disabled' : ''}>${again ? 'Resend Text' : 'Send Text'}</button>` });
+  const ta = $('textarea', f); const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+  ta.addEventListener('input', fit); requestAnimationFrame(fit);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); const msg = ta.value.trim(); if (!msg) return toast('Write a message first', true);
+    const zero = zeroOkAsk(kind, doc); if (!zero) return;
+    const b = $('.ms-save', f); b.disabled = true; let r;
+    try { r = await api('POST', `/api/${kind}s/${doc.id}/${receipt ? 'receipt' : 'send'}`, { channels: ['sms'], ...zero, message: msg }); } catch (x) { b.disabled = false; return toast(x.message, true); }
+    mClose(true); refresh(); const x = r.results[0] || {};
+    if (openText(x)) return;
+    toast(x.status === 'failed' ? `The text wasn’t sent: ${x.detail}` : x.status === 'simulated' ? 'Text recorded, not delivered (no text provider connected)' : 'Text sent', x.status === 'failed');
+  });
+}
+// "Leave this form?" over a phone page that would lose what's typed: Cancel stays, Leave closes it
+function leaveAsk(leave) {
+  if ($('#leaveAsk')) return;
+  const o = document.createElement('div'); o.id = 'leaveAsk'; o.className = 'leave-ask';
+  o.innerHTML = '<div class="la-box" role="alertdialog" aria-modal="true" aria-labelledby="laT" aria-describedby="laD"><h3 id="laT">Leave this form?</h3><p id="laD">Your progress will be lost</p><div class="la-btns"><button type="button" class="btn alt" data-k="stay">Cancel</button><button type="button" class="btn alt" data-k="leave">Leave</button></div></div>';
+  o.addEventListener('click', (e) => { const k = e.target.closest('[data-k]'); if (!k && e.target !== o) return; o.remove(); if (k && k.dataset.k === 'leave') leave(); });
+  document.body.appendChild(o); $('[data-k=stay]', o).focus();
 }
 // a quote with Snap to quote items still at $0 (Needs a price): ask whether $0 is right. null = the business said no (go back and price them)
 const zeroOkAsk = (kind, doc) => {
@@ -2960,7 +2994,7 @@ function editSection(kind, id, sec, unsign) {
   const first = $('input:not([type=hidden]), textarea, select', parts[sec][0]); if (first) first.focus({ preventScroll: true });
 }
 A.secCancel = () => refresh();
-A.sendDoc = (x) => { const d = byId(D[x.kind + 's'], x.id); if (!(d.items || []).length) return toast('Add a line item first', true); return sendDialog(x.kind, d, x.ch); };
+A.sendDoc = (x) => { const d = byId(D[x.kind + 's'], x.id); if (!(d.items || []).length) return toast('Add a line item first', true); if (!x.ch && isPhone()) return mSendPick(x.kind, d); return sendDialog(x.kind, d, x.ch); };
 const depositPaid = (q) => (q.depositPaidAt ? round2(Number(q.depositPaidAmount ?? q.depositFee) || 0) : 0);
 const vt = (label, value, cls = '') => `<div class="vt ${cls}"><span>${label}</span><span>${value}</span></div>`;
 const payLink = (rowId, label, date, extra = '') => `<a href="/payments/view?id=${encodeURIComponent(rowId)}" data-link class="pay-link">${label}</a> • ${fmtDate(String(date).slice(0, 10))}${extra}`;
@@ -3176,9 +3210,9 @@ const X_ICO = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" strok
 const CHEV = (d) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const ARROW = '<svg class="md-arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 // a full-screen page (full) or a sheet that slides up from the bottom; returns its form
-function mSheet(title, html, { full = false, foot = '' } = {}) {
+function mSheet(title, html, { full = false, foot = "", guard = false } = {}) { // guard: closing asks "Leave this form?" (leaveAsk)
   mClose(true);
-  const o = document.createElement('div'); o.id = 'msheet'; o.className = `msheet ${full ? 'full' : 'bottom'}`;
+  const o = document.createElement("div"); o.id = "msheet"; o.className = `msheet ${full ? "full" : "bottom"}`; if (guard) o.dataset.guard = "1";
   o.innerHTML = `<div class="ms-panel" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="ms-head"><button type="button" class="ms-x" data-act="mClose" aria-label="Close">${X_ICO}</button><h2>${esc(title)}</h2><span class="ms-sp"></span></div>
 <form class="ms-body" novalidate>${html}${foot ? `<div class="ms-foot">${foot}</div>` : ''}</form></div>`;
   o.addEventListener('mousedown', (e) => { if (e.target === o) mClose(); });
@@ -3187,12 +3221,14 @@ function mSheet(title, html, { full = false, foot = '' } = {}) {
   return $('form', o);
 }
 function mClose(now) {
-  const o = $('#msheet'); if (!o) return; document.body.classList.remove('ms-open');
+  const o = $("#msheet"); if (!o) return;
+  if (now !== true && now !== "leave" && o.dataset.guard) return leaveAsk(() => mClose("leave"));
+  document.body.classList.remove("ms-open");
   if (now === true) return o.remove();
   o.classList.remove('on'); setTimeout(() => o.remove(), 220);
 }
 A.mClose = () => mClose();
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#msheet') && !$('#overlay')) mClose(); });
+document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const la = $("#leaveAsk"); if (la) return la.remove(); if ($("#msheet") && !$("#overlay")) mClose(); });
 const mSaveBtn = (label = 'Save') => `<button class="btn ms-save">${label}</button>`;
 const mField = (label, input) => `<label class="mf"><span>${label}</span>${input}</label>`;
 // a signed quote with a paid deposit: confirmed once (signature dialog) before its first change on this page
