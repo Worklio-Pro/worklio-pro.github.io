@@ -225,9 +225,9 @@ function scColItems(c) {
 const scSAttr = (c) => (c.s === undefined ? '' : ` data-s="${esc(c.s)}"`);
 // in Team, a person's column shows everything in their color
 const scColColor = (x, c) => (c.s && c.s !== 'events' ? (byId(D.staff, c.s) || {}).color || scColor(x) : scColor(x));
-// waiting to be scheduled: approved quotes with no job yet (deposit in, option picked, as Convert to Job needs), oldest first, and any job without a date
+// waiting to be scheduled: approved quotes with no job yet (deposit in, option picked, as Convert to Job needs; archived ones left out), oldest first, and any job without a date
 const scWaiting = () => [
-  ...(D.quotes || []).filter((q) => q.status === 'approved' && !quoteJob(q) && (!(q.depositFee > 0) || q.depositPaidAt) && (!qHasOpts(q) || q.chosenOption))
+  ...(D.quotes || []).filter((q) => !q.archived && q.status === 'approved' && !quoteJob(q) && (!(q.depositFee > 0) || q.depositPaidAt) && (!qHasOpts(q) || q.chosenOption))
     .sort((a, b) => String(a.respondedAt || a.createdAt || '').localeCompare(String(b.respondedAt || b.createdAt || '')))
     .map((q) => ({ kind: 'quote', id: q.id, title: q.title || 'Quote ' + q.number, sub: [clientName(q.clientId), q.number].filter(Boolean).join(' · ') })),
   ...D.jobs.filter((j) => !j.date && j.status !== 'cancelled').map((j) => ({ kind: 'job', id: j.id, title: j.title || 'Job ' + j.number, sub: clientName(j.clientId) })),
