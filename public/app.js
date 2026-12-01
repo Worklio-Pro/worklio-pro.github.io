@@ -1422,7 +1422,7 @@ function textDialog(kind, doc, c, receipt = false) { // receipt: a paid invoice'
 ${why ? `<div class="notice">${why}</div>` : ''}
 <div class="tx-grid"><div><label class="fl"><span>Message</span><textarea name="message" rows="5" maxlength="${TEXT_MAX}">${esc(receipt ? `Hi ${c.name || 'there'}, thank you for your payment to ${co}. Here's your receipt.` : `Hi ${c.name || 'there'}, here's your ${word} from ${co}.`)}</textarea></label><span class="tx-left"></span></div>
 <div><div class="tx-bubble"></div><p class="muted tx-note">The link opens the ${receipt ? 'receipt' : word} so they can ${receipt ? 'view it online' : kind === 'invoice' ? 'view and pay it online' : 'view and approve it'}. ${phoneTexts() ? 'Send opens the messaging app on this phone or computer with the text ready: tap send there. It’s recorded in the Notifications Log.' : 'Every text is recorded in the Notifications Log.'}</p></div></div>
-<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>Send</button></div></form>`, true);
+<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>${!receipt && doc.textedAt ? "Resend" : "Send"}</button></div></form>`, true);
   const ta = $('textarea', mb); let link = '…';
   const show = () => {
     const m = `${(company.account && company.account.productName) || 'Worklio Pro'}${co && co !== ((company.account && company.account.productName) || 'Worklio Pro') ? ' for ' + co : ''}:\n${ta.value.trim()}`; // what notify() sends
@@ -3072,7 +3072,7 @@ ${d.signedAt ? '' : `<a class="mi" href="/p/quote/${d.token}?collect=1" target="
 ${b('delDoc', 'trash', 'Delete')}</div></details>`;
 }
 const sendBtn = (kind, d) => (planHas('sms')
-  ? `<button type="button" class="btn send-text" data-act="sendDoc" data-kind="${kind}" data-id="${d.id}" data-ch="text">${QI('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>')}Send Text</button>`
+  ? `<button type="button" class="btn send-text" data-act="sendDoc" data-kind="${kind}" data-id="${d.id}" data-ch="text">${QI('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>')}${d.textedAt ? "Resend Text" : "Send Text"}</button>`
   : ''); // no texting on the plan: no button (email is under More → Send as…)
 // the invoice page's More menu, laid out like the quote's
 function invoiceMore(d, c) {

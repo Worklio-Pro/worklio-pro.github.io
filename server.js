@@ -120,6 +120,7 @@ const save = () => tenancy.saveStore();
 // run once each time an account's data is loaded: brings data saved by older versions up to date
 function migrate() {
   ensureAuthStore(); ensureOwnerStaff();
+  { const tx = {}; for (const n of db.notifications || []) if (n.channel === "sms" && n.status !== "failed" && (n.kind === "quote" || n.kind === "invoice") && n.refId && !(tx[n.refId] > n.at)) tx[n.refId] = n.at; for (const d of [...(db.quotes || []), ...(db.invoices || [])]) if (!d.textedAt && tx[d.id]) d.textedAt = tx[d.id]; } // textedAt: when the quote or invoice was last texted (the app's Send Text reads Resend Text after that), filled from the Notifications Log for ones texted before it was kept
   db.tasks = db.tasks || []; db.events = db.events || []; // the Schedules page's tasks and events (besides jobs)
   for (const t of db.tasks) if (t.survey) { t.title = String(t.title || '').replace(/^Site survey/, 'Site visit'); t.description = String(t.description || '').replace(/^Site survey/, 'Site visit'); } // booked before Site survey was renamed Site visit (Nov 19, 2026)
   for (const u of db.users) if (u.role === 'member') u.role = 'technician'; // the old "team member" role is now Technician
@@ -2954,6 +2955,7 @@ app.post('/api/quotes/:id/send', async (req, res) => {
     results.push(await notify({ clientId: q.clientId, channel: ch, kind: 'quote', refId: q.id, refNumber: q.number, device: true,
       subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : smsWithLink(req.body.message || smsHi(q.clientId, est ? "estimate" : "quote"), est ? "View your estimate here" : "View your quote here", link) }));
   }
+  if (results.some((r) => r && r.channel === "sms" && r.status !== "failed")) q.textedAt = new Date().toISOString(); // the app's Send Text becomes Resend Text
   if (q.status === 'draft') q.status = 'sent'; if (!q.sentAt) q.sentAt = iso(new Date());
   q.lastSentAt = new Date().toISOString(); // sending again after the client asked for changes answers the request (the app's "Changes requested" clears)
   if (results.some((r) => r && r.status !== 'failed')) addVersion(q, est ? 'estimate' : 'quote', { sentAt: q.lastSentAt }); // what the client was sent
@@ -3283,6 +3285,7 @@ app.post('/api/invoices/:id/send', async (req, res) => {
     results.push(await notify({ clientId: inv.clientId, channel: ch, kind: 'invoice', refId: inv.id, refNumber: inv.number, device: true,
       subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : smsWithLink(req.body.message || smsHi(inv.clientId, "invoice"), "View and pay your invoice here", link) }));
   }
+  if (results.some((r) => r && r.channel === "sms" && r.status !== "failed")) inv.textedAt = new Date().toISOString(); // the app's Send Text becomes Resend Text
   if (inv.status === 'draft') inv.status = 'sent';
   save(); res.json({ invoice: withStatus(inv), results });
 });
