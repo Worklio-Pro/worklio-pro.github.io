@@ -3701,7 +3701,7 @@ A.mlChip = (x) => { mlState.onStatus(x.k); refresh(); };
 A.mlOpen = (x) => navigate(x.href);
 
 /* ===== Search (the phone tab bar's Search): recently active clients, quotes, jobs and invoices, newest first, and a search across them.
-   The chips narrow it to one kind. Each kind shows only when this login can open its page. Typing also lists matching pages and settings. ===== */
+   The tabs narrow it to one kind (Quotes includes estimates, Jobs includes site visits). Each kind shows only when this login can open its page. Typing also lists matching pages and settings. ===== */
 let srState = { q: '', type: '' };
 // the last thing that happened to a record (there's no "last changed" date): created, sent, approved, signed, paid, completed, or a visit that's been
 const srAt = (x, extra = []) => { const now = new Date().toISOString(); return [x.createdAt, x.sentAt, x.approvedAt, x.signedAt, x.declinedAt, x.paidAt, x.completedAt, ...extra].filter((s) => s && String(s) <= now).map(String).sort().pop() || ''; };
@@ -3729,8 +3729,11 @@ function srItems() {
   const sub = (kind, num, title) => [`${kind} ${num || ''}`.trim(), title].filter(Boolean).join(' · ');
   const out = [];
   if (can('/clients')) D.clients.filter((c) => !c.archived).forEach((c) => out.push({ type: 'clients', at: srAt(c), name: c.name || c.company, sub: c.address ? splitAddr(c.address).street : c.phone ? fmtUsPhone(c.phone) : '', href: '/clients/view?id=' + c.id, words: words(c.name, c.company, c.email, c.phone, c.address) }));
-  if (can('/quotes')) D.quotes.forEach((q) => { const st = quoteStatus(q); const [note, tone] = srQuoteNote(q, st); out.push({ type: 'quotes', st, at: srAt(q), waitSince: qSentOn(q), name: cn(q.clientId) || `Quote #${q.number}`, sub: sub('Quote', q.number, q.title), amt: srAmt(q.total), note, tone, href: '/quotes/view?id=' + q.id, words: words(cn(q.clientId), '#' + q.number, q.number, q.title, q.address, money(q.total)) }); });
+  // estimates live with quotes (a quote sent as an estimate first): labelled Estimate until the client approves it
+  if (can('/quotes')) D.quotes.forEach((q) => { const st = quoteStatus(q); const [note, tone] = srQuoteNote(q, st); const kind = q.estimate && !q.estimateApprovedAt ? 'Estimate' : 'Quote'; out.push({ type: 'quotes', st, at: srAt(q), waitSince: qSentOn(q), name: cn(q.clientId) || `${kind} #${q.number}`, sub: sub(kind, q.number, q.title), amt: srAmt(q.total), note, tone, href: '/quotes/view?id=' + q.id, words: words(cn(q.clientId), '#' + q.number, q.number, q.title, q.address, money(q.total), kind) }); });
   if (can('/jobs')) D.jobs.forEach((j) => { const st = jobStatus(j); const amt = canDo('jobs.prices') ? jobTotal(j) : null; out.push({ type: 'jobs', st, at: srAt(j, j.date <= ymd(new Date()) ? [j.date] : []), name: cn(j.clientId) || `Job #${j.number}`, sub: sub('Job', j.number, j.title), amt: amt == null ? '' : srAmt(amt), note: [J_STATUS[st], j.date ? srOn(j.date) : ''].filter(Boolean).join(' · '), tone: st === 'late' ? 'bad' : st === 'invoice' ? 'warn' : st === 'today' ? 'ok' : '', href: '/jobs/edit?id=' + j.id, words: words(cn(j.clientId), '#' + j.number, j.number, j.title, j.address) }); });
+  // site visits live with jobs (the Jobs page's Site visits switch)
+  if (can('/jobs')) svList().forEach((t) => { const st = svStatus(t); const q = svQuote(t); const today = ymd(new Date()); out.push({ type: 'jobs', st, at: srAt(t, t.date <= today ? [t.date] : []), name: svName(t), sub: ['Site visit', q ? `for Quote ${q.number}` : ''].filter(Boolean).join(' '), note: [SV_STATUS[st], t.date ? srOn(t.date) : ''].filter(Boolean).join(' · '), tone: st === 'late' || st === 'assign' ? 'bad' : st === 'quote' ? 'warn' : st === 'today' ? 'ok' : '', href: '/jobs/site-visit?id=' + t.id, words: words(svName(t), svClient(t).company, t.address, svClient(t).address, q && q.number, q && q.title, 'site visit') }); });
   if (can('/invoices')) D.invoices.forEach((i) => { const st = i.displayStatus; const [note, tone] = srInvNote(i); out.push({ type: 'invoices', st, at: srAt(i, [i.issueDate]), paidAt: i.paidAt || '', waitSince: String(i.sentAt || i.issueDate || '').slice(0, 10), name: cn(i.clientId) || `Invoice #${i.number}`, sub: sub('Invoice', i.number, invSubject(i)), amt: srAmt(st === 'paid' || st === 'draft' ? i.total : invBalance(i)), note, tone, href: '/invoices/view?id=' + i.id, words: words(cn(i.clientId), '#' + i.number, i.number, invSubject(i), i.address, money(i.total)) }); });
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
@@ -3748,7 +3751,7 @@ function srHome(items) {
   const next = items.filter((x) => x.type === 'jobs' && (x.st === 'today' || x.st === 'late')).slice(0, 5);
   let html = '';
   if (waiting.length) html += srSec(`Waiting on the client · ${waiting.length}`, 'warn', `<div class="sr-card">${waiting.map(srRow).join('')}</div>`);
-  if (next.length) html += srSec('Today and late jobs', '', `<div class="sr-card">${next.map(srRow).join('')}</div>`);
+  if (next.length) html += srSec('Today and late jobs and visits', '', `<div class="sr-card">${next.map(srRow).join('')}</div>`);
   if (paid.length) html += srSec('Paid lately', 'ok', `<div class="sr-card">${paid.map(srRow).join('')}</div>`);
   if (clients.length) html += srSec('Recent clients', '', `<div class="sr-pills">${clients.map((c) => `<button type="button" class="sr-pill" data-act="mlOpen" data-href="${esc(c.href)}">${esc(c.name || '—')}</button>`).join('')}</div>`);
   if (html && !waiting.length) html = srSec('Waiting on the client', 'warn', '<p class="muted sr-empty">Nothing waiting: every quote and invoice you sent has an answer.</p>') + html;
@@ -3772,7 +3775,7 @@ PAGES['/search'] = {
     if (!types.some(([k]) => k === srState.type)) srState.type = '';
     const tab = (k, l) => `<button type="button" role="tab" class="sr-tab${srState.type === k ? ' on' : ''}" data-act="srType" data-k="${k}" aria-selected="${srState.type === k}">${l}</button>`;
     main.innerHTML = `<div class="mlist srch"><div class="ml-top"><h1 class="ml-h">Find anything</h1></div>
-<label class="ml-search">${svgIcon(ICONS.search, 22)}<input type="search" id="srq" placeholder="Name, address, quote #, phone" value="${esc(srState.q)}" aria-label="Search clients, quotes, jobs and invoices" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+<label class="ml-search">${svgIcon(ICONS.search, 22)}<input type="search" id="srq" placeholder="Name, address, quote #, phone" value="${esc(srState.q)}" aria-label="Search clients, quotes and estimates, jobs and site visits, and invoices" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
 ${types.length > 1 ? `<div class="sr-tabs" role="tablist" aria-label="Show">${tab('', 'All')}${types.map(([k, l]) => tab(k, l)).join('')}</div>` : ''}
 <div id="srOut">${srRows()}</div></div>`;
     const input = $('#srq');
