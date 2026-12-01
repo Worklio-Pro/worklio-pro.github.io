@@ -120,7 +120,8 @@ const save = () => tenancy.saveStore();
 // run once each time an account's data is loaded: brings data saved by older versions up to date
 function migrate() {
   ensureAuthStore(); ensureOwnerStaff();
-  { const tx = {}; for (const n of db.notifications || []) if (n.channel === "sms" && n.status !== "failed" && (n.kind === "quote" || n.kind === "invoice") && n.refId && !(tx[n.refId] > n.at)) tx[n.refId] = n.at; for (const d of [...(db.quotes || []), ...(db.invoices || [])]) if (!d.textedAt && tx[d.id]) d.textedAt = tx[d.id]; } // textedAt: when the quote or invoice was last texted (the app's Send Text reads Resend Text after that), filled from the Notifications Log for ones texted before it was kept
+  { const tx = {}; for (const n of db.notifications || []) if (n.channel === "sms" && n.status !== "failed" && (n.kind === "quote" || n.kind === "invoice") && n.refId && !(tx[n.refId] > n.at)) tx[n.refId] = n.at; for (const d of [...(db.quotes || []), ...(db.invoices || [])]) if (!d.textedAt && tx[d.id]) d.textedAt = tx[d.id]; }
+  { const sent = {}; for (const n of db.notifications || []) if (n.status !== "failed" && (n.kind === "quote" || n.kind === "invoice") && n.refId && !(sent[n.refId] < n.at)) sent[n.refId] = n.at; for (const d of db.invoices || []) if (!d.sentAt && sent[d.id]) d.sentAt = String(sent[d.id]).slice(0, 10); } // invoices sent before sentAt was kept (the app's Resend) // textedAt: when the quote or invoice was last texted (the app's Send Text reads Resend Text after that), filled from the Notifications Log for ones texted before it was kept
   db.tasks = db.tasks || []; db.events = db.events || []; // the Schedules page's tasks and events (besides jobs)
   for (const t of db.tasks) if (t.survey) { t.title = String(t.title || '').replace(/^Site survey/, 'Site visit'); t.description = String(t.description || '').replace(/^Site survey/, 'Site visit'); } // booked before Site survey was renamed Site visit (Nov 19, 2026)
   for (const u of db.users) if (u.role === 'member') u.role = 'technician'; // the old "team member" role is now Technician
@@ -3291,7 +3292,8 @@ app.post('/api/invoices/:id/send', async (req, res) => {
     for (const phone of ch === "sms" ? textPhones(req, findClient(inv.clientId)) : [""]) results.push(await notify({ phone, clientId: inv.clientId, channel: ch, kind: "invoice", refId: inv.id, refNumber: inv.number, device: true,
       subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : smsWithLink(req.body.message || smsHi(inv.clientId, "invoice"), "View and pay your invoice here", link) }));
   }
-  if (results.some((r) => r && r.channel === "sms" && r.status !== "failed")) inv.textedAt = new Date().toISOString(); // the app's Send Text becomes Resend Text
+  if (results.some((r) => r && r.channel === "sms" && r.status !== "failed")) inv.textedAt = new Date().toISOString();
+  if (!inv.sentAt && results.some((r) => r && r.status !== "failed")) inv.sentAt = iso(new Date()); // the app's Send becomes Resend // the app's Send Text becomes Resend Text
   if (inv.status === 'draft') inv.status = 'sent';
   save(); res.json({ invoice: withStatus(inv), results });
 });

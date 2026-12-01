@@ -1473,7 +1473,7 @@ ${phoneChips(c)}
 ${why ? `<div class="notice">${why}</div>` : ''}
 <div class="tx-grid"><div><label class="fl"><span>Message</span><textarea name="message" rows="5" maxlength="${TEXT_MAX}">${esc(start)}</textarea></label><span class="tx-left"></span></div>
 <div><div class="tx-bubble"></div><p class="muted tx-note">The link opens the ${receipt ? 'receipt' : word} so they can ${receipt ? 'view it online' : kind === 'invoice' ? 'view and pay it online' : 'view and approve it'}. ${phoneTexts() ? 'Send opens the messaging app on this phone or computer with the text ready: tap send there. It’s recorded in the Notifications Log.' : 'Every text is recorded in the Notifications Log.'}</p></div></div>
-<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>${!receipt && doc.textedAt ? "Resend" : "Send"}</button></div></form>`, true);
+<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>Send Text</button></div></form>`, true);
   const ta = $('textarea', mb); let link = '…'; const phones = wirePhones($('form', mb));
   const show = () => {
     const m = ta.value.trim(); const sig = `Message sent by ${(company.account && company.account.productName) || 'Worklio Pro'}`; // what notify() sends (smsBranded)
@@ -1496,10 +1496,9 @@ function mSendPick(kind, d) {
 }
 // phones: the text is a full page that slides up from the bottom (To, Message, Send Text / Resend Text). Closing it asks "Leave this form?"
 function mTextPage(kind, doc, c, { receipt, why, start }) {
-  const again = !receipt && doc.textedAt;
   const f = mSheet(receipt ? 'Text receipt' : `Text ${kind}`, `${phoneChips(c)}
 ${why ? `<div class="notice">${why}</div>` : ''}${mField('Message', `<textarea name="message" rows="2" maxlength="${TEXT_MAX}">${esc(start)}</textarea>`)}`,
-  { full: true, guard: true, foot: `<button class="btn ms-save" ${why ? 'disabled' : ''}>${again ? 'Resend Text' : 'Send Text'}</button>` });
+  { full: true, guard: true, foot: `<button class="btn ms-save" ${why ? 'disabled' : ''}>Send Text</button>` });
   const phones = wirePhones(f);
   const ta = $('textarea', f); const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
   ta.addEventListener('input', fit); requestAnimationFrame(fit);
@@ -3182,8 +3181,9 @@ ${d.signedAt ? '' : `<a class="mi" href="/p/quote/${d.token}?collect=1" target="
 <a class="mi" href="/api/quotes/${d.id}/pdf" target="_blank" title="Quote ${esc(d.number)}">${QM.pdf}Print or Save PDF</a>
 ${b('delDoc', 'trash', 'Delete')}</div></details>`;
 }
+const docSent = (d) => !!(d.sentAt || d.textedAt || d.lastSentAt); // emailed or texted to the client at least once
 const sendBtn = (kind, d) => (planHas('sms')
-  ? `<button type="button" class="btn send-text" data-act="sendDoc" data-kind="${kind}" data-id="${d.id}" data-ch="text">${QI('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>')}${d.textedAt ? "Resend Text" : "Send Text"}</button>`
+  ? `<button type="button" class="btn send-text" data-act="sendDoc" data-kind="${kind}" data-id="${d.id}" data-ch="text">${QI('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>')}${docSent(d) ? "Resend" : "Send Text"}</button>`
   : ''); // no texting on the plan: no button (email is under More → Send as…)
 // the invoice page's More menu, laid out like the quote's
 function invoiceMore(d, c) {
@@ -3636,8 +3636,8 @@ function mobileDocPage(kind, d) {
   const canJob = q && d.status === 'approved' && !job && (!(d.depositFee > 0) || d.depositPaidAt);
   const second = q ? (job && job.createdAt ? ['Converted', job.createdAt] : d.status === 'approved' && d.respondedAt ? ['Approved', d.respondedAt] : d.sentAt ? ['Sent', d.sentAt] : null) : ['Due', d.dueDate];
   const btn = (act, label, cls = '') => `<button type="button" class="btn ${cls}" data-act="${act}" data-kind="${kind}" data-id="${d.id}">${label}</button>`;
-  const acts = q ? [canJob ? btn('quoteToJob', 'Create Job') : '', btn('sendDoc', d.sentAt ? 'Resend' : 'Send')]
-    : [d.status !== 'paid' ? btn('collectPayment', 'Collect Payment') : '', d.status !== 'paid' ? btn('sendDoc', d.sentAt ? 'Resend' : 'Send') : `<a class="btn" href="/invoices/view?id=${d.id}&preview=1" data-link>View Receipt</a>`, d.status === 'paid' ? btn('sendReceipt', 'Send Receipt') : ''];
+  const acts = q ? [canJob ? btn('quoteToJob', 'Create Job') : '', btn('sendDoc', docSent(d) ? 'Resend' : 'Send')]
+    : [d.status !== 'paid' ? btn('collectPayment', 'Collect Payment') : '', d.status !== 'paid' ? btn('sendDoc', docSent(d) ? 'Resend' : 'Send') : `<a class="btn" href="/invoices/view?id=${d.id}&preview=1" data-link>View Receipt</a>`, d.status === 'paid' ? btn('sendReceipt', 'Send Receipt') : ''];
   const itemTap = (it, i) => (it.mx ? mxLineHtml(d.items, it, i) : mTap(kind, d, 'item', mItemInner(d.items, it, i), `md-item${it.sub ? ' sub' : ''}`, `data-i="${i}"`));
   const opts = q && qHasOpts(d); // Good / Better / Best: the items in every option, then each option's own with its total and its own +
   const items = !opts ? (d.items || []).map(itemTap).join('') : [['', 'In every option'], ...d.options.map((o) => [o.id, o.name])].map(([id, name]) => {
