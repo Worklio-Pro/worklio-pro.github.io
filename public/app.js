@@ -197,6 +197,16 @@ async function loadAll() {
 // jobs for a picker (an invoice's "Invoice for"): visits that have happened, most recent first, then upcoming ones, soonest first
 const jobsRecentFirst = () => { const today = ymd(new Date()); const past = (j) => (j.date || '') <= today;
   return [...D.jobs].sort((a, b) => past(b) - past(a) || (past(a) ? String(b.date || '').localeCompare(String(a.date || '')) : String(a.date || '').localeCompare(String(b.date || ''))) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))); };
+// an invoice's "Invoice for": No job, the jobs (as above), then the site visits, most recent first. A site visit's value is "v:<visit id>"
+// and saves as the invoice's visitId (jobId empty); picking a job clears visitId
+const invForOpts = (sel) => { const today = ymd(new Date()); const past = (t) => (t.date || '') <= today;
+  const visits = (D.tasks || []).filter((t) => t.survey).sort((a, b) => past(b) - past(a) || (past(a) ? String(b.date || '').localeCompare(String(a.date || '')) : String(a.date || '').localeCompare(String(b.date || ''))));
+  const jobs = jobsRecentFirst().map((j) => `<option value="${j.id}" ${sel === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title)}</option>`).join('');
+  const svs = visits.map((t) => `<option value="v:${t.id}" ${sel === 'v:' + t.id ? 'selected' : ''}>${esc('Site visit · ' + ((byId(D.clients, t.clientId) || {}).name || t.address || '—') + (t.date ? ' · ' + fmtDate(t.date) : ''))}</option>`).join('');
+  return `<option value="">No job</option>${svs ? `<optgroup label="Jobs">${jobs}</optgroup><optgroup label="Site visits">${svs}</optgroup>` : jobs}`; };
+const invForSel = (d) => (d.visitId ? 'v:' + d.visitId : d.jobId || '');
+const invForBody = (b) => { const v = String(b.jobId || ''); if (v.startsWith('v:')) { b.visitId = v.slice(2); b.jobId = ''; } else if ('jobId' in b) b.visitId = ''; return b; };
+const invVisit = (d) => (d && d.visitId && (D.tasks || []).find((t) => t.id === d.visitId && t.survey)) || null;
 const holidayOn = (date) => ((company && company.holidays) || []).find((h) => h.from <= date && h.to >= date);
 const holHours = (h) => (h.closed ? 'Closed' : `${fmtTime(h.start)} – ${fmtTime(h.end)}`);
 const offOn = (staffId, date, start, end) => (D.timeOff || []).find((r) => r.staffId === staffId && r.from <= date && r.to >= date && (!r.start || !start || (r.start < (end || start) && r.end > start)));
@@ -2506,7 +2516,7 @@ function invoiceForm(main, doc, preset) {
 <input name="subject" class="qtitle" value="${esc(d.subject || '')}" placeholder="Invoice subject (e.g. Camera System Install)" aria-label="Invoice subject">
 <div class="qhead"><div class="qclient"><div class="qclient-pick"><select name="clientId" required aria-label="Client">${clientOptions(d.clientId || p.clientId)}</select>${clientMenu()}</div><div class="iclient"></div><input type="hidden" name="address" value="${esc(d.address || '')}"></div>
 <dl class="qmeta"><dt>Invoice #</dt><dd><input name="number" class="num-in" maxlength="30" value="${esc(d.number || '')}" placeholder="Automatic" aria-label="Invoice number" title="Leave blank for the next automatic number"></dd>
-<dt>Invoice for</dt><dd><select name="jobId" aria-label="Linked job"><option value="">No job</option>${jobsRecentFirst().map((j) => `<option value="${j.id}" ${(d.jobId || p.jobId) === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title)}</option>`).join('')}</select></dd>
+<dt>Invoice for</dt><dd><select name="jobId" aria-label="Linked job or site visit">${invForOpts(d.id ? invForSel(d) : p.visitId ? 'v:' + p.visitId : p.jobId || '')}</select></dd>
 <dt>Issued</dt><dd><input type="date" name="issueDate" value="${esc(issue)}" aria-label="Issue date"></dd>
 <dt>Payment terms</dt><dd><select name="paymentTerms" aria-label="Payment terms">${TERMS.map(([k, l]) => `<option value="${k}" ${terms === k ? 'selected' : ''}>${l}</option>`).join('')}</select></dd>
 <dt>Due date</dt><dd><input type="date" name="dueDate" value="${esc(due)}" aria-label="Due date"></dd>${sentMeta(d)}</dl></div>
@@ -2524,7 +2534,7 @@ ${switchRow('showAccountBalance', 'Account balance', on('showAccountBalance'))}$
 <div class="qsave noprint"><a class="btn alt" href="/invoices${d.id ? '/view?id=' + d.id : ''}" data-link>Cancel</a><button class="btn">Save</button></div></form>`;
   const form = $('form', main);
   const clientBox = () => {
-    const c = byId(D.clients, $('[name=clientId]', form).value); const job = byId(D.jobs, $('[name=jobId]', form).value);
+    const c = byId(D.clients, $('[name=clientId]', form).value); const jv = $('[name=jobId]', form).value; const job = byId(D.jobs, jv) || (jv.startsWith('v:') ? byId(D.tasks || [], jv.slice(2)) : null); // a site visit: its address
     $('.iclient', form).innerHTML = !c ? '<div class="muted">Choose a client</div>' : `<div class="muted qlabel">Billing address</div><div class="qaddr">${esc(c.address) || '<span class="muted">No address on file</span>'}</div>
 <div class="muted qlabel" style="margin-top:10px">Property address</div><div class="qaddr">${propNameHtml(c, { propertyId: formProp(form).propertyId || (job && job.propertyId), address: form.address.value || (job && job.address) })}${invProperty(form.address.value, job, c) ? esc(invProperty(form.address.value, job, c)) : '(Same as billing address)'}</div>
 ${c.phone ? `<a class="qphone" href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : ''}${c.email ? `<a class="qphone" href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}`;
@@ -2560,7 +2570,7 @@ ${d.id && d.status !== 'paid' && balance > 0 ? `<div class="collect-row"><button
   clientTerms();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = Object.fromEntries(new FormData(form));
+    const body = invForBody(Object.fromEntries(new FormData(form)));
     body.items = readItems(form).filter((i) => i.desc);
     if (!body.items.length) return toast('Add at least one line item', true);
     const saved = d.id ? await api('PUT', `/api/invoices/${d.id}`, body) : await api('POST', '/api/invoices', body);
@@ -2575,7 +2585,7 @@ function docPage(kind, isNew) {
     title: `${isNew ? 'New' : 'Edit'} ${kind}`,
     async render(main) {
       const copy = isNew && qp('copy') ? (kind === 'quote' ? quoteCopy(byId(D.quotes, qp('copy'))) : invoiceCopy(byId(D.invoices, qp('copy')))) : null; // Create Similar Quote / Invoice: filled in, the client to pick
-      if (isNew) return phoneMq.matches ? mobileNew(kind, main, { clientId: qp('client'), copy }) : form(main, copy, { clientId: qp('client') });
+      if (isNew) return phoneMq.matches ? mobileNew(kind, main, { clientId: qp('client'), visitId: qp('visit'), copy }) : form(main, copy, { clientId: qp('client'), visitId: qp('visit') });
       const doc = byId(D[kind + 's'], qp('id'));
       if (!doc) { main.innerHTML = `<div class="card"><h1>${kind === 'quote' ? 'Quote' : 'Invoice'} not found</h1><p><a href="/${kind}s" data-link>Back to the list</a></p></div>`; return; }
       form(main, doc);
@@ -3150,7 +3160,7 @@ ${d.status !== 'paid' ? sendBtn('invoice', d) : ''}</div></div>
 <div class="qhead"><div class="qclient"><div class="vclient"><span>${esc(c.name || 'No client')}</span>${c.id ? clientMenu(c) : ''}</div><div class="muted qlabel">Billing address</div><div class="qaddr">${esc(c.address || '') || '<span class="muted">No address on file</span>'}</div>
 <div class="muted qlabel" style="margin-top:10px">Property address</div><div class="qaddr">${propNameHtml(c, { propertyId: d.propertyId || (job && job.propertyId), address: d.address || (job && job.address) })}${invProperty(d.address, job, c) ? esc(invProperty(d.address, job, c)) : '(Same as billing address)'}</div>
 ${c.phone || c.email ? `<div class="vclient-c">${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : ''}${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</div>` : ''}</div>
-<dl class="qmeta"><dt>Invoice #</dt><dd>${esc(d.number)}</dd>${job ? `<dt>Invoice for</dt><dd><a href="/jobs/edit?id=${job.id}" data-link>${esc(job.number + ' · ' + job.title)}</a></dd>` : ''}
+<dl class="qmeta"><dt>Invoice #</dt><dd>${esc(d.number)}</dd>${job ? `<dt>Invoice for</dt><dd><a href="/jobs/edit?id=${job.id}" data-link>${esc(job.number + ' · ' + job.title)}</a></dd>` : invVisit(d) ? `<dt>Invoice for</dt><dd><a href="/jobs/site-visit?id=${invVisit(d).id}" data-link>Site visit · ${esc(fmtDate(invVisit(d).date))}</a></dd>` : ''}
 <dt>Issued</dt><dd>${fmtDate(d.issueDate)}</dd><dt>Payment terms</dt><dd>${esc(termsLabel)}</dd><dt>Due date</dt><dd>${fmtDate(d.dueDate)}</dd>${sentMeta(d)}</dl></div></div>
 <div class="qcard"><div class="qcard-h"><h2>Product / Service</h2>${editBtn('invoice', d, 'items')}</div>${viewItems(d)}
 <div class="vtotals">${viewTotals(d)}${d.depositApplied ? vt(payLink('q-' + d.depositQuoteId, 'Deposit collected', d.depositAppliedAt, ` <span class="muted">· quote ${esc(d.depositQuote)}</span>`), '−' + money(d.depositApplied)) : ''}${(d.referralCredits || []).filter((r) => r.amount > 0).map((r) => vt(`Referral credit <span class="muted">· ${refWho(r)}</span>`, '−' + money(r.amount))).join('')}
@@ -3362,7 +3372,7 @@ const M_EDIT = {
 ${mField('Client', `<select name="clientId">${clientOptions(d.clientId)}</select>`)}
 ${mField(q ? 'Quote #' : 'Invoice #', `<input name="number" value="${esc(d.number || '')}" maxlength="30">`)}
 ${q ? (d.estimateApprovedAt ? '' : switchRow('estimate', 'Send as an estimate first', estOn(d), ESTIMATE_NOTE) + switchRow('survey', 'Site visit', !!d.survey, 'With an estimate: the client books a visit before getting the quote.')) + mField('Status', `<select name="status">${['draft', 'sent', 'approved', 'declined'].map((s) => `<option value="${s}" ${d.status === s ? 'selected' : ''}>${Q_STATUS[s]}</option>`).join('')}</select>`) + (qHasOpts(d) ? mField('Client chose', `<select name="chosenOption"><option value="">Not yet</option>${d.options.map((o) => `<option value="${esc(o.id)}" ${d.chosenOption === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`) : '')
-    : `${mField('Invoice for', `<select name="jobId"><option value="">No job</option>${jobsRecentFirst().map((j) => `<option value="${j.id}" ${d.jobId === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title)}</option>`).join('')}</select>`)}
+    : `${mField('Invoice for', `<select name="jobId">${invForOpts(invForSel(d))}</select>`)}
 ${mField('Issued', `<input type="date" name="issueDate" value="${esc(d.issueDate || '')}">`)}
 ${mField('Payment terms', `<select name="paymentTerms">${TERMS.map(([k, l]) => `<option value="${k}" ${String(d.paymentTerms || 'custom') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
 ${mField('Due date', `<input type="date" name="dueDate" value="${esc(d.dueDate || '')}">`)}`}`, { full: true, foot: mSaveBtn() });
@@ -3371,7 +3381,7 @@ ${mField('Due date', `<input type="date" name="dueDate" value="${esc(d.dueDate |
       if ((e.target.name === 'paymentTerms' || e.target.name === 'issueDate') && t !== 'custom') f.dueDate.value = ymd(addDays(parseD(f.issueDate.value || ymd(new Date())), Number(t)));
       if (e.target.name === 'dueDate') f.paymentTerms.value = 'custom';
     });
-    onSubmit(f, (fd) => { const b = Object.fromEntries(fd); if (!b.clientId) throw new Error('Choose a client'); return mSave(kind, d, b); });
+    onSubmit(f, (fd) => { const b = Object.fromEntries(fd); if (!b.clientId) throw new Error('Choose a client'); return mSave(kind, d, q ? b : invForBody(b)); });
   },
   item(kind, d, x) {
     const i = x.i === '' || x.i === undefined ? -1 : Number(x.i);
@@ -3660,7 +3670,7 @@ ${newOk ? `<div class="mn-row">${ic.contact}<div class="mn-stack"><input name="f
         return navigate('/jobs/edit?id=' + saved.id);
       }
       const cp = preset.copy; // Create Similar Quote / Invoice: the original's line items, prices and messages (the address and tax from this client's property)
-      const saved = await api('POST', `/api/${kind}s`, { items: [], disclaimer: q ? company.quoteDisclaimer ?? DEFAULT_DISCLAIMER : company.invoiceDisclaimer ?? '', ...(cp || {}), ...b, ...where, ...(q ? {} : { paymentTerms: client.paymentTerms || '0', dueDate: ymd(addDays(new Date(), Number(client.paymentTerms) || 0)) }) });
+      const saved = await api('POST', `/api/${kind}s`, { items: [], disclaimer: q ? company.quoteDisclaimer ?? DEFAULT_DISCLAIMER : company.invoiceDisclaimer ?? '', ...(cp || {}), ...b, ...where, ...(q ? {} : { paymentTerms: client.paymentTerms || '0', dueDate: ymd(addDays(new Date(), Number(client.paymentTerms) || 0)), ...(preset.visitId ? { visitId: preset.visitId } : {}) }) });
       await navigate(`/${kind}s/view?id=${saved.id}`);
       if (!cp) A.mEdit({ kind, id: saved.id, sec: 'item', i: '' });
     } catch (x) { toast(x.message, true); btn.disabled = false; }
@@ -5263,7 +5273,7 @@ ${svTeamPick(t)}
 }
 A.svQuoteOpen = (d) => navigate('/quotes/view?id=' + d.id);
 // phones: a site visit with no quote can go straight to a new invoice for its client
-A.svInvoice = (d) => { const t = byId(D.tasks, d.id); navigate('/invoices/new' + (t && t.clientId ? '?client=' + encodeURIComponent(t.clientId) : '')); };
+A.svInvoice = (d) => { const t = byId(D.tasks, d.id); navigate('/invoices/new' + (t && t.clientId ? '?client=' + encodeURIComponent(t.clientId) + '&visit=' + encodeURIComponent(t.id) : '')); };
 A.svPage = (d) => navigate('/jobs/site-visit?id=' + d.id);
 // New Site Visit: the calendar's quick pop-up, on its Site visit tab
 A.newSiteVisit = (d, el) => { const r = el.getBoundingClientRect(); scQuick({ date: ymd(new Date()), startTime: '09:00', endTime: '10:00' }, phoneMq.matches ? 8 : r.left - 340, phoneMq.matches ? 60 : r.bottom + 40); const b = $('.qc-tabs [data-k=survey]'); if (b) b.click(); }; // phones: the pop-up near the top, full width
