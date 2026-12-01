@@ -1425,7 +1425,7 @@ ${why ? `<div class="notice">${why}</div>` : ''}
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn" ${why ? 'disabled' : ''}>Send</button></div></form>`, true);
   const ta = $('textarea', mb); let link = '…';
   const show = () => {
-    const m = `${(company.account && company.account.productName) || 'Worklio Pro'}${co && co !== ((company.account && company.account.productName) || 'Worklio Pro') ? ' for ' + co : ''}: ${ta.value.trim()}`; // what notify() sends
+    const m = `${(company.account && company.account.productName) || 'Worklio Pro'}${co && co !== ((company.account && company.account.productName) || 'Worklio Pro') ? ' for ' + co : ''}:\n${ta.value.trim()}`; // what notify() sends
     $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label} ${link}` : `${m}\n\n${label} ${link}\n\nReply STOP to opt out.`; // from their own phone: no sender name or STOP line $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
   };
   ta.addEventListener('input', show); show();

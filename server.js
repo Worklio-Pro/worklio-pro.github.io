@@ -539,7 +539,8 @@ async function optInText(c) {
 // clients' texts come from the platform (it's the registered A2P 10DLC sender), on behalf of the business: "Worklio Pro for Brightside Cleaning: …"
 const smsBrand = () => tenancy.platform().settings.productName || 'Worklio Pro';
 const smsSender = () => (db.company.name && db.company.name !== smsBrand() ? `${smsBrand()} for ${db.company.name}` : smsBrand());
-const smsBranded = (body) => { const p = `${smsSender()}: `; return String(body).startsWith(p) ? body : p + body; };
+// sent through Twilio: the sender name on its own line, then the message, with "Reply STOP" as its own paragraph at the end
+const smsBranded = (body) => { const p = `${smsSender()}:`; let b = String(body).trim(); if (b.startsWith(p)) b = b.slice(p.length).trim(); return `${p}\n${b.replace(/\s*(Reply STOP to opt out\.?)$/, "\n\n$1")}`; };
 // device: a text someone sends by hand (Send, receipt, reminder, On my way). While the platform can't send texts (no Twilio, or its Alpha
 // card on Coming soon) it goes from the sender's own phone instead: the app opens their messaging app with the number and the message
 // filled in (status 'device', the body in the result). Person to person, so no opt-in needed and no sender name or STOP line. Automatic texts stay logged only
@@ -2949,7 +2950,7 @@ app.post('/api/quotes/:id/send', async (req, res) => {
   for (const ch of channels) {
     if (ch === 'email' && req.body.email) continue;
     results.push(await notify({ clientId: q.clientId, channel: ch, kind: 'quote', refId: q.id, refNumber: q.number, device: true,
-      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : req.body.message ? smsWithLink(req.body.message, est ? 'View your estimate here' : 'View your quote here', link) : `${est ? 'Estimate' : 'Quote'} ${q.number} (${quotePrice(q)}) is ready: ${shortLink(link)} Reply STOP to opt out.` }));
+      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : req.body.message ? smsWithLink(req.body.message, est ? 'View your estimate here' : 'View your quote here', link) : `${est ? 'Estimate' : 'Quote'} ${q.number} (${quotePrice(q)}) is ready.\n\nView it here: ${shortLink(link)}\n\nReply STOP to opt out.` }));
   }
   if (q.status === 'draft') q.status = 'sent'; if (!q.sentAt) q.sentAt = iso(new Date());
   q.lastSentAt = new Date().toISOString(); // sending again after the client asked for changes answers the request (the app's "Changes requested" clears)
@@ -3278,7 +3279,7 @@ app.post('/api/invoices/:id/send', async (req, res) => {
   for (const ch of channels) {
     if (ch === 'email' && req.body.email) continue;
     results.push(await notify({ clientId: inv.clientId, channel: ch, kind: 'invoice', refId: inv.id, refNumber: inv.number, device: true,
-      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : req.body.message ? smsWithLink(req.body.message, 'View and pay your invoice here', link) : `Invoice ${inv.number} (${money(inv.total)}) due ${inv.dueDate}. Pay online: ${shortLink(link)} Reply STOP to opt out.` }));
+      subject: email.subject, html: ch === 'email' ? email.html : '', body: ch === 'email' ? email.body : req.body.message ? smsWithLink(req.body.message, 'View and pay your invoice here', link) : `Invoice ${inv.number} (${money(inv.total)}) due ${inv.dueDate}.\n\nPay online: ${shortLink(link)}\n\nReply STOP to opt out.` }));
   }
   if (inv.status === 'draft') inv.status = 'sent';
   save(); res.json({ invoice: withStatus(inv), results });
