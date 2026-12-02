@@ -542,12 +542,16 @@ async function optInText(c) {
 const smsBrand = () => tenancy.platform().settings.productName || 'Worklio Pro';
 const smsSender = () => (db.company.name && db.company.name !== smsBrand() ? `${smsBrand()} for ${db.company.name}` : smsBrand());
 // sent through Twilio: the message, "Reply STOP" as its own paragraph, then "Message sent by Worklio Pro" at the bottom (the brand carriers need in every text)
-const smsBranded = (body) => { const p = `${smsSender()}:`; let b = String(body).trim(); if (b.startsWith(p)) b = b.slice(p.length).trim(); const sig = `Message sent by ${smsBrand()}`; if (b.endsWith(sig)) return b; return `${b.replace(/\s*(Reply STOP to opt out\.?)$/, '\n\n$1')}\n\n${sig}`; };
+const smsBranded = (body) => { const p = `${smsSender()}:`; let b = String(body).trim(); if (b.startsWith(p)) b = b.slice(p.length).trim(); const sig = `Message sent by ${smsBrand()}`; if (b.endsWith(sig)) return b; return `${b.replace(/\s*(Reply STOP to opt out\.?)$/, messagesOn() ? '\n\n$1' : "\n\nReplies to this number aren't monitored. $1")}\n\n${sig}`; };
 // device: a text someone sends by hand (Send, receipt, reminder, On my way). While the platform can't send texts (no Twilio, or its Alpha
 // card on Coming soon) it goes from the sender's own phone instead: the app opens their messaging app with the number and the message
 // filled in (status 'device', the body in the result). Person to person, so no opt-in needed and no sender name or STOP line. Automatic texts stay logged only
 // Alpha → Settings → Integrations → Text messages (Twilio) → Texts from the sender’s phone (on unless turned off): hand-sent texts use the phone even with Twilio connected
 const phoneTexts = () => tenancy.platform().phoneTexts !== false || !smsReady();
+// Alpha → Settings → Integrations → Text messages (Twilio) → Messages (on unless turned off): the Messages inbox for every business.
+// Off: the page and its API close, nobody can answer texts from the app, no "texted back" pushes, and texts say replies aren't read.
+// Replies are still logged, and STOP / START still work (they have to)
+const messagesOn = () => tenancy.platform().messagesOff !== true;
 async function notify({ clientId, channel, kind, refId, refNumber, subject, body, html = "", to = "", attachments = [], tag = "", device = false, phone = "" }) { // to: an email address other than the client's; phone: a number the sender added or kept in the text page (else the client's)
   const c = findClient(clientId); const ph = (channel === "sms" && phone) || (c && c.phone) || "";
   if (channel === 'sms' && !tenancy.has('sms')) return { id: uid(), at: new Date().toISOString(), clientId, channel, kind, status: 'failed', detail: 'Text messages aren’t included in your plan' };
@@ -627,7 +631,7 @@ function smsInbound(b) {
     db.notifications.unshift(smsInEntry(c, kind, from, text, kind === 'help' ? 'The client texted HELP: Twilio sent them the help message' : 'The client replied to a text'));
     if (db.notifications.length > 5000) db.notifications.length = 5000;
     save();
-    if (kind === 'reply') pushTo(usersWhoCan('messages'), 'textReply', { title: `${c.name} texted back`, body: text.slice(0, 180), url: `/messages?c=${c.id}`, badge: smsLog().filter((n) => n.unread).length }); // badge: the count on the app icon (public/sw.js)
+    if (kind === 'reply' && messagesOn()) pushTo(usersWhoCan('messages'), 'textReply', { title: `${c.name} texted back`, body: text.slice(0, 180), url: `/messages?c=${c.id}`, badge: smsLog().filter((n) => n.unread).length }); // badge: the count on the app icon (public/sw.js)
   });
 }
 // a delivery report: delivered, or undelivered/failed with Twilio's error code. 21610 (they texted STOP) also turns off their texts
@@ -2094,6 +2098,7 @@ function accountInfo() {
     paused: pausedInfo(t),
     // a plan payment that didn't go through (red bar for owners and admins until it's paid): how much, since when, Stripe's next try
     billingIssue: (() => { const b = t.billing || {}; const p = b.payIssue; if (pausedInfo(t) || !(p || b.subscriptionStatus === 'past_due')) return null; return { amount: p ? p.amount : null, since: p ? p.since : null, nextTry: p ? p.nextTry : null }; })(),
+    messagesOn: messagesOn(), // the Messages inbox (Alpha switch)
     phoneTexts: phoneTexts(), // texts go from the sender's own messaging app until the platform can send them (notify)
     texts: (() => { const u = smsUsage(); return !phoneTexts() && u.limit && tenancy.has('sms') ? { sent: u.sent, limit: u.limit, warnAt: SMS_WARN_AT, plan: u.plan } : null; })(), // texts this month (the app's banner at 80% and 100%)
     industries: industries.CHOICES, // the Industry choices in Company Profile
@@ -2211,6 +2216,7 @@ app.get('/api/notifications', (req, res) => res.json(db.notifications));
 // ---------- Messages: text conversations with clients. Every text to or from a client is in the Notifications Log (replies come in
 // through smsInbound); a conversation is the client's texts, oldest first. Answers go out through Twilio, never the sender's phone ----------
 const smsLog = () => (db.notifications || []).filter((n) => n.channel === 'sms' && n.clientId); // newest first
+app.use('/api/messages', (req, res, next) => (messagesOn() ? next() : res.status(403).json({ error: 'Messages is turned off for now' })));
 // a text as the conversation shows it: without the STOP line and "Message sent by …" that every Twilio text ends with
 const msgView = (n) => ({ id: n.id, at: n.at, dir: n.direction === 'in' ? 'in' : 'out', body: String(n.body || '').replace(/\s*(Replies to this number aren't monitored\. )?(Reply STOP to opt out\.?)?\s*(Message sent by [^\n]*)?$/, '').trim(), status: n.status, detail: n.detail || '', kind: n.kind, by: n.by || '' });
 const msgClient = (c) => ({ id: c.id, name: c.name, phone: c.phone || '', canText: !!(c.smsConsent && c.phone), stopped: c.smsStoppedAt || '' });

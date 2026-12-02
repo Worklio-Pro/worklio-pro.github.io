@@ -187,7 +187,7 @@ async function loadAll() {
   // time off (a plan feature): approved time off for the schedule and job warnings; requests waiting for whoever approves
   out.changeOrders = canDo('changeOrders') ? await api('GET', '/api/change-orders').catch(() => []) : []; // change orders on jobs
   out.timeOff = []; out.timeOffWaiting = 0;
-  out.msgUnread = planHas('sms') && canDo('messages') ? ((await api('GET', '/api/messages/unread').catch(() => null)) || {}).n || 0 : 0; // client texts nobody has opened yet (Messages)
+  out.msgUnread = planHas('sms') && canDo('messages') && msgsOn() ? ((await api('GET', '/api/messages/unread').catch(() => null)) || {}).n || 0 : 0; // client texts nobody has opened yet (Messages)
   // time tracking (a plan feature): whether this login is on the clock, for the job page's Clock in / Clock out
   out.clock = null; if (planHas('timesheets')) out.clock = await api('GET', '/api/time/status').catch(() => null);
   if (planHas('timeOff')) { const T = await api('GET', '/api/time-off').catch(() => null); if (T) { out.timeOff = T.requests.filter((r) => r.status === 'approved'); out.timeOffWaiting = T.approver ? T.requests.filter((r) => r.status === 'pending' && !r.mine).length : 0; } }
@@ -276,7 +276,8 @@ function textReady(l) {
 const planLocked = (path) => !!(company.account && (company.account.lockedPages || []).includes(path));
 // owners and admins see the pages their plan leaves out in the menus, with a lock; opening one shows what it does and how to get it
 const showLocked = () => isAdminMe();
-const navOk = (p) => !planLocked(p) || showLocked();
+const msgsOn = () => !(company.account && company.account.messagesOn === false); // Alpha can turn the Messages inbox off for everyone
+const navOk = (p) => (p !== '/messages' || msgsOn()) && (!planLocked(p) || showLocked());
 const LOCK_IC = '<path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="10" rx="2"/>';
 const lockTag = (p) => (planLocked(p) ? `<span class="nav-lock" title="Not in your plan" aria-label="Not in your plan">${svgIcon(LOCK_IC, 14)}</span>` : '');
 // a feature marked Beta in Alpha (for a tag on a feature that has no page of its own, e.g. the Calendar's Map view)
@@ -334,7 +335,7 @@ function appBadge(n) {
   try { if (n && navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); else if (!n && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* not supported */ }
 }
 async function msgUnreadCheck() {
-  if (document.hidden || !me || !D || !planHas('sms') || !canDo('messages')) return;
+  if (document.hidden || !me || !D || !planHas('sms') || !canDo('messages') || !msgsOn()) return;
   const r = await api('GET', '/api/messages/unread').catch(() => null); if (!r) return;
   if (r.n === D.msgUnread) return appBadge(r.n);
   D.msgUnread = r.n; msgBadge(); if (curPath() === '/messages' && typeof msgPoll === 'function') msgPoll();

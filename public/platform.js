@@ -2118,6 +2118,14 @@ function addPhoneTexts(box, I) {
   const sec = $$('section.ig', box).find((s) => $('h3', s).textContent === 'Text messages (Twilio)'); if (!sec) return;
   const at = $('.ig-hold', sec) || $('.ig-h', sec);
   at.insertAdjacentHTML('afterend', `<label class="sw-row ig-hold"><span>Texts from the sender’s phone<small class="muted">While it’s on, a text someone sends by hand (a quote, invoice, receipt, reminder or On my way) opens their own phone’s messaging app with the message ready, for every business. Automatic texts still go through Twilio, or are only recorded while Coming soon is on. Turn it off once Twilio approves your campaign.</small></span><input type="checkbox" class="sw" data-phone-texts ${I.phoneTexts ? 'checked' : ''}><i></i></label>`);
+  $('[data-phone-texts]', sec).closest('label').insertAdjacentHTML('afterend', `<label class="sw-row ig-hold"><span>Messages<small class="muted">The Messages inbox, where businesses read clients’ replies and text back. Turn it off to stop texts sent from it (e.g. to save Twilio credits): the page leaves every business’s menu, nobody gets “texted back” notifications, and texts say replies to the number aren’t monitored. Replies are still recorded, and STOP and START still work. Twilio still charges for texts that come in.</small></span><input type="checkbox" class="sw" data-msg-inbox ${I.messagesOn ? 'checked' : ''}><i></i></label>`);
+  const mi = $('[data-msg-inbox]', sec);
+  mi.addEventListener('change', async () => {
+    mi.disabled = true;
+    try { await api('PUT', '/api/platform/messages-inbox', { on: mi.checked }); toast(mi.checked ? 'Messages is on for every business' : 'Messages is off for every business'); }
+    catch (x) { mi.checked = !mi.checked; toast(x.message, true); }
+    mi.disabled = false;
+  });
   const c = $('[data-phone-texts]', sec);
   c.addEventListener('change', async () => {
     c.disabled = true;

@@ -3191,6 +3191,7 @@ PAGES['/messages'] = {
   title: 'Messages',
   async render(main) {
     clearInterval(MSG.timer);
+    if (!msgsOn()) { document.body.classList.remove('msg-open'); main.innerHTML = '<div class="card"><h1>Messages is turned off for now</h1><p class="muted">Texts to clients still go out from quotes, invoices and reminders. Their replies are kept and will be here when Messages is back on.</p></div>'; return; }
     const phone = phoneMq.matches; const cid = qp('c');
     MSG.threads = await api('GET', '/api/messages');
     const sel = cid || ''; // nothing opens by itself: opening a conversation marks its replies read
