@@ -187,6 +187,7 @@ async function loadAll() {
   // time off (a plan feature): approved time off for the schedule and job warnings; requests waiting for whoever approves
   out.changeOrders = canDo('changeOrders') ? await api('GET', '/api/change-orders').catch(() => []) : []; // change orders on jobs
   out.timeOff = []; out.timeOffWaiting = 0;
+  out.msgUnread = planHas('sms') && canDo('messages') ? ((await api('GET', '/api/messages/unread').catch(() => null)) || {}).n || 0 : 0; // client texts nobody has opened yet (Messages)
   // time tracking (a plan feature): whether this login is on the clock, for the job page's Clock in / Clock out
   out.clock = null; if (planHas('timesheets')) out.clock = await api('GET', '/api/time/status').catch(() => null);
   if (planHas('timeOff')) { const T = await api('GET', '/api/time-off').catch(() => null); if (T) { out.timeOff = T.requests.filter((r) => r.status === 'approved'); out.timeOffWaiting = T.approver ? T.requests.filter((r) => r.status === 'pending' && !r.mine).length : 0; } }
@@ -217,7 +218,7 @@ const clientOptions = (sel) => `<option value="">Select client…</option>` + D.
 /* ===== router ===== */
 const PAGES = {};
 const NAV = [
-  ['Operations', [['/business-overview', 'Home'], ['/calendar', 'Calendar'], ['/clients', 'Clients'], ['/quotes', 'Quotes'], ['/jobs', 'Jobs'], ['/timesheets', 'Timesheets'], ['/service-plans', 'Service Plans'], ['/invoices', 'Invoices']]],
+  ['Operations', [['/business-overview', 'Home'], ['/calendar', 'Calendar'], ['/clients', 'Clients'], ['/messages', 'Messages'], ['/quotes', 'Quotes'], ['/jobs', 'Jobs'], ['/timesheets', 'Timesheets'], ['/service-plans', 'Service Plans'], ['/invoices', 'Invoices']]],
   ['Money', [['/payments', 'Payments'], ['/services', 'Products & Services'], ['/expenses', 'Expenses'], ['/reports', 'Reports']]],
   ['Marketing', [['/marketing/dashboard', 'Marketing'], ['/reviews', 'Reviews'], ['/social-posts', 'Marketing'], ['/automations', 'Automations']]], // the Marketing hub, or (with it off) its pages on their own
   ['Records', [['/project-gallery', 'Project Gallery'], ['/notifications', 'Notifications Log']]],
@@ -320,6 +321,17 @@ function markDeskLinks(root) {
 new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && markDeskLinks(n)))).observe(document.body, { childList: true, subtree: true });
 const DESK_BAR = '<div class="desk-bar" role="status"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>This page works best on a computer.</span></div>';
 const BETA_BAR = '<div class="beta-bar" role="status"><span class="beta-pill">Beta</span><span>This page is in beta testing. It works, but it may change and you might run into rough edges. <button type="button" class="link-btn" data-act="feedbackForm">Tell us</button> if something doesn’t look right.</span></div>';
+// Messages in the menu, and More on the phone tab bar: how many client texts nobody has opened yet. Checked again every minute
+function msgBadge() {
+  $$('.msg-un').forEach((n) => n.remove()); const n = D && D.msgUnread; if (!n) return;
+  const a = $('#side a[href="/messages"]'); if (a) a.insertAdjacentHTML('beforeend', ` <span class="nav-n msg-un" title="Unread texts">${n}</span>`);
+  const more = $('#bnav [data-act="toggleSide"]'); if (more) more.insertAdjacentHTML('beforeend', `<span class="msg-un bnav-dot" aria-label="${n} unread texts"></span>`);
+}
+setInterval(async () => {
+  if (document.hidden || !me || !D || !planHas('sms') || !canDo('messages')) return;
+  const r = await api('GET', '/api/messages/unread').catch(() => null); if (!r || r.n === D.msgUnread) return;
+  D.msgUnread = r.n; msgBadge(); if (curPath() === '/messages' && typeof msgPoll === 'function') msgPoll();
+}, 60000);
 function timeOffBadge() {
   $$('#side .nav-n.to-n').forEach((n) => n.remove()); const n = D && D.timeOffWaiting; if (!n) return;
   const badge = ` <span class="nav-n to-n" title="Requests waiting for you">${n}</span>`;
@@ -346,7 +358,7 @@ function fillSide(path) {
   if (mini) {
     if (sideMini) $$('a.nav-link, .side-set-btn', side).forEach((a) => { a.dataset.tip = $('.nav-l', a).textContent; }); // names on hover (sideTip); before the badges are added
   }
-  timeOffBadge();
+  timeOffBadge(); msgBadge();
 }
 // this window was opened from Desktop View (index.html keeps the flag for the window): no Desktop View link in it
 const inDeskView = () => { try { return sessionStorage.getItem('desktopView') === '1'; } catch (e) { return false; } };
@@ -394,6 +406,7 @@ const NAV_ICONS = {
   '/marketing/dashboard': '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>',
   '/project-gallery': '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
   '/notifications': '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  '/messages': '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>',
 };
 // Alpha → Settings → Menu icons can change them (sent with the account info)
 const iconOf = (p) => { const ni = company.account && company.account.navIcons; const hub = MK_PAGES.includes(p) && mkHub(); return (ni && (ni[p] || (hub && ni['/marketing/dashboard']))) || NAV_ICONS[hub ? '/marketing/dashboard' : p]; };
@@ -735,7 +748,7 @@ const page404Html = () => `<div class="p404">${page404Logo()}${P404_YORKIE}<div 
 <p class="muted">Yoya sniffed under every couch cushion, but couldn’t find the page you’re looking for. It may have moved, or the link might be a little off.</p>
 <div class="p404-acts"><a class="btn" href="/business-overview" data-link>Take me home</a><button type="button" class="btn alt" data-act="p404Back">Go back</button></div></div>`;
 async function render() {
-  const path = curPath(); document.body.classList.remove('p404-only'); document.body.classList.toggle('on-desk', isDeskHref(path)); // the 404 page hides the menus; every other page shows them
+  const path = curPath(); document.body.classList.remove('p404-only'); if (path !== '/messages') document.body.classList.remove('msg-open'); document.body.classList.toggle('on-desk', isDeskHref(path)); // the 404 page hides the menus; every other page shows them
   if (path !== renderedPath) { $$('.qc').forEach((el) => el.remove()); renderedPath = path; } // the calendar's add/edit box floats on the page: it goes when the page changes (a refresh keeps it)
   const mpT = document.getElementById('mpTheme'); if (mpT) mpT.remove();
   mPagesClose();
@@ -774,7 +787,7 @@ async function render() {
   if (page && planLocked(path)) { document.title = page.title; main.innerHTML = (betaPage(path) ? BETA_BAR : '') + lockedPageHtml(path, page.title); return; }
   if (!page) { document.title = 'Page not found'; document.body.classList.add('p404-only'); showTheme('light'); main.innerHTML = page404Html(); return; } // p404-only: no menus, bars or chat; always light (the next page puts the person's theme back)
   document.title = `${page.title} · ${company.name || (company.account && company.account.productName) || 'Worklio Pro'}`;
-  try { D = portal ? {} : await loadAll(); timeOffBadge(); await page.render(main); if (mkPage(path) && typeof mkTabs === 'function' && !$('.mk-tabs', main)) main.insertAdjacentHTML('afterbegin', mkTabs(path)); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); if (deskOnly(path)) main.insertAdjacentHTML('afterbegin', DESK_BAR); }
+  try { D = portal ? {} : await loadAll(); timeOffBadge(); msgBadge(); await page.render(main); if (mkPage(path) && typeof mkTabs === 'function' && !$('.mk-tabs', main)) main.insertAdjacentHTML('afterbegin', mkTabs(path)); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); if (deskOnly(path)) main.insertAdjacentHTML('afterbegin', DESK_BAR); }
   catch (e) { main.innerHTML = `<div class="card"><h2>Something went wrong</h2><p>${esc(e.message)}</p></div>`; }
   if (!portal && me && me.supporterThanks && !pausedNow()) supporterThanks(); // just claimed a Founding Supporter code: the good news first, the tour after
   else if (!portal && me && me.tourNew && !pausedNow() && typeof startTour === 'function') startTour(); // a new login's first visit (public/tour.js)
@@ -1479,7 +1492,7 @@ ${why ? `<div class="notice">${why}</div>` : ''}
   const ta = $('textarea', mb); let link = '…'; const phones = wirePhones($('form', mb));
   const show = () => {
     const m = ta.value.trim(); const sig = `Message sent by ${(company.account && company.account.productName) || 'Worklio Pro'}`; // what notify() sends (smsBranded)
-    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label}\n${link}` : `${m}\n\n${label}\n${link}\n\nReplies to this number aren't monitored. Reply STOP to opt out.\n\n${sig}`; // from their own phone: no sender name or STOP line
+    $('.tx-bubble', mb).textContent = phoneTexts() ? `${ta.value.trim()}\n\n${label}\n${link}` : `${m}\n\n${label}\n${link}\n\nReply STOP to opt out.\n\n${sig}`; // from their own phone: no sender name or STOP line
     $('.tx-left', mb).textContent = TEXT_MAX - ta.value.length;
   };
   ta.addEventListener('input', show); show();
@@ -2314,7 +2327,7 @@ ${planHas('invoices') ? card('Billing', `<div class="tablewrap"><table class="cv
 <tr class="cv-bal"><td colspan="3"><strong>Current balance</strong></td><td class="r"><strong>${money(balance)}</strong></td></tr></table></div>`, plus('cvNewInvoice', 'New invoice', ` data-id="${c.id}"`), 'need-invoices cvs-billing') : ''}
 ${card('Client schedule', `<div class="cv-filters"><label class="pill">Type${sel('sType', [['all', 'All'], ['job', 'Visits'], ['task', 'Tasks']])}</label><label class="pill">Status${sel('sStatus', [['all', 'All'], ['open', 'Not done'], ['done', 'Completed']])}</label></div>${schedTable(sched)}`,
   `<details class="menu cv-create need-jobs-edit"><summary class="cv-plus" aria-label="Schedule" title="Schedule">${CI.plus}</summary><div class="menu-list"><button type="button" class="mi" data-act="newJobFor" data-id="${c.id}">${QM.job}Job</button><button type="button" class="mi" data-act="propTask" data-client="${c.id}"${canCal() ? '' : ' hidden'}>${PI.task}Task</button></div></details>`, 'cvs-schedule')}`;
-    const comms = card('Communication', msgs ? `<div class="tablewrap"><table class="cv-t"><tr><th>Sent</th><th>Message</th><th>Channel</th><th>Status</th></tr>${msgs.map((n) => `<tr class="crow" data-act="viewNotif" data-id="${n.id}"><td>${esc(fmtStamp(n.at))}</td><td><strong>${esc(n.subject || n.kind)}</strong><div class="muted">${esc(n.to || '')}</div></td><td>${n.channel === 'sms' ? 'Text' : 'Email'}</td><td>${badge(n.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No emails or texts yet</td></tr>'}</table></div>`
+    const comms = card('Communication', msgs ? `<div class="tablewrap"><table class="cv-t"><tr><th>Sent</th><th>Message</th><th>Channel</th><th>Status</th></tr>${msgs.map((n) => `<tr class="crow" data-act="viewNotif" data-id="${n.id}"><td>${esc(fmtStamp(n.at))}</td><td><strong>${esc(n.direction === 'in' ? 'Texted: ' + n.body : n.subject || n.kind)}</strong><div class="muted">${esc(n.to || '')}</div></td><td>${n.channel === 'sms' ? 'Text' : 'Email'}</td><td>${badge(n.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No emails or texts yet</td></tr>'}</table></div>`
       : '<p class="muted" style="margin:0">Your access level doesn’t include the notifications log.</p>');
     main.innerHTML = `<div class="cv" data-hide="${cvHidden().join(' ')}"><div class="cv-main">
 <div class="cv-top"><a class="back" href="/clients" data-link>← Clients</a>${c.archived ? '<span class="cstatus q-draft">Archived</span>' : `<span class="cstatus ${active ? 'active' : 'lead'}">${active ? 'Active' : 'Lead'}</span>`}
@@ -2368,7 +2381,7 @@ function mobileClientPage(c, { reqs, msgs, balance, edit, props }) {
 <section class="mcv-sec">${head('Properties', edit ? `<button type="button" class="mcv-add" data-act="propEdit" data-client="${c.id}" aria-label="New property">${CHEV('M12 5v14M5 12h14')}</button>` : '')}${billingFirst[0] ? mcvProp(c, billingFirst[0]) : '<p class="muted mcv-none">No properties yet</p>'}${props.length > 1 ? `<button type="button" class="mcv-all" data-act="cvPropsAll" data-id="${c.id}">View All</button>` : ''}</section>
 <section class="mcv-sec">${head('Billing address', toEdit)}<div>${c.address ? esc(c.address) : '<span class="muted">No billing address</span>'}</div></section>
 <section class="mcv-sec">${head('Contact details', edit ? `<button type="button" class="mcv-add" data-act="cvmContact" aria-label="Edit contact details">${ARROW}</button>` : '')}${phones.map((p) => kv(esc(p.type || 'Phone'), `<a href="tel:${esc(p.number)}">${esc(p.number)}</a>`)).join('')}${mails.map((m) => kv(esc(m.type || 'Email'), `<a href="mailto:${esc(m.address)}">${esc(m.address)}</a>${mails.length > 1 && m.primary ? STAR : ''}`)).join('')}${(c.contacts || []).map((x) => kv(esc(x.role || 'Contact'), [esc(x.name), x.phone ? `<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : '', x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : ''].filter(Boolean).join('<br>'))).join('')}${!phones.length && !mails.length && !(c.contacts || []).length ? '<p class="muted mcv-none">No contact details yet</p>' : ''}</section>
-${msgs ? `<section class="mcv-sec">${head('Communication')}${msgs.slice(0, 10).map((n) => `<button type="button" class="mcv-msg" data-act="viewNotif" data-id="${n.id}"><span class="mcv-mt"><strong>${esc(n.to || c.name)}</strong><span>${esc(fmtDate(String(n.at).slice(0, 10)))}</span></span><span class="muted">${esc(n.subject || n.kind)}</span></button>`).join('') || '<p class="muted mcv-none">No emails or texts yet</p>'}</section>` : ''}`;
+${msgs ? `<section class="mcv-sec">${head('Communication')}${msgs.slice(0, 10).map((n) => `<button type="button" class="mcv-msg" data-act="viewNotif" data-id="${n.id}"><span class="mcv-mt"><strong>${esc(n.to || c.name)}</strong><span>${esc(fmtDate(String(n.at).slice(0, 10)))}</span></span><span class="muted">${esc(n.direction === 'in' ? 'Texted: ' + n.body : n.subject || n.kind)}</span></button>`).join('') || '<p class="muted mcv-none">No emails or texts yet</p>'}</section>` : ''}`;
   const WORK = [['requests', 'Requests', '', PI.request], ['quotes', 'Quotes', 'need-quotes', PI.quote], ['jobs', 'Jobs', '', PI.job], ['invoices', 'Invoices', 'need-invoices', QM.invoice]];
   const icon = Object.fromEntries(WORK.map(([k, , , ic]) => [k, ic]));
   const rows = clientWork(c, reqs).filter((w) => !type || w.type === type).map((w) => { const body = `<span class="ml-ic">${icon[w.type]}</span><span class="ml-main"><strong>${esc(w.title || w.item)}</strong><span class="ml-meta">${[mDay(w.date), w.amount == null ? '' : mAmt(w.amount), w.addr ? esc(splitAddr(w.addr).street) : ''].filter(Boolean).join('<i>|</i>')}</span></span><span class="ml-st"><span>${esc(w.label)}</span><i class="cstatus ${w.cls}"></i></span>`;

@@ -542,7 +542,7 @@ async function optInText(c) {
 const smsBrand = () => tenancy.platform().settings.productName || 'Worklio Pro';
 const smsSender = () => (db.company.name && db.company.name !== smsBrand() ? `${smsBrand()} for ${db.company.name}` : smsBrand());
 // sent through Twilio: the message, "Reply STOP" as its own paragraph, then "Message sent by Worklio Pro" at the bottom (the brand carriers need in every text)
-const smsBranded = (body) => { const p = `${smsSender()}:`; let b = String(body).trim(); if (b.startsWith(p)) b = b.slice(p.length).trim(); const sig = `Message sent by ${smsBrand()}`; if (b.endsWith(sig)) return b; return `${b.replace(/\s*(Reply STOP to opt out\.?)$/, "\n\nReplies to this number aren't monitored. $1")}\n\n${sig}`; };
+const smsBranded = (body) => { const p = `${smsSender()}:`; let b = String(body).trim(); if (b.startsWith(p)) b = b.slice(p.length).trim(); const sig = `Message sent by ${smsBrand()}`; if (b.endsWith(sig)) return b; return `${b.replace(/\s*(Reply STOP to opt out\.?)$/, '\n\n$1')}\n\n${sig}`; };
 // device: a text someone sends by hand (Send, receipt, reminder, On my way). While the platform can't send texts (no Twilio, or its Alpha
 // card on Coming soon) it goes from the sender's own phone instead: the app opens their messaging app with the number and the message
 // filled in (status 'device', the body in the result). Person to person, so no opt-in needed and no sender name or STOP line. Automatic texts stay logged only
@@ -587,7 +587,7 @@ function twilioSigned(req, fields) {
   });
 }
 // a text that came in, in the Notifications Log of the account it belongs to (status 'received', direction 'in')
-const smsInEntry = (c, kind, from, body, detail) => ({ id: uid(), at: new Date().toISOString(), clientId: c.id, clientName: c.name, channel: 'sms', kind, direction: 'in', refId: '', refNumber: '', to: from, subject: '', body, status: 'received', detail });
+const smsInEntry = (c, kind, from, body, detail) => ({ id: uid(), at: new Date().toISOString(), clientId: c.id, clientName: c.name, channel: 'sms', kind, direction: 'in', refId: '', refNumber: '', to: from, subject: '', body, status: 'received', detail, ...(kind === 'reply' ? { unread: true } : {}) }); // unread: until someone opens the conversation in Messages
 // what Twilio's error codes mean, for the Notifications Log
 const TWILIO_ERRORS = { 21610: 'The client texted STOP, so texts to this number are blocked', 21614: 'This number can’t receive texts', 30003: 'The phone is off or out of service', 30004: 'The client’s carrier blocked the text', 30005: 'This number doesn’t exist or isn’t in service', 30006: 'This is a landline or can’t receive texts', 30007: 'The carrier filtered it as spam', 30008: 'The carrier couldn’t deliver it', 30034: 'The sender’s registration (A2P 10DLC) isn’t approved for this number' };
 function smsInbound(b) {
@@ -627,7 +627,7 @@ function smsInbound(b) {
     db.notifications.unshift(smsInEntry(c, kind, from, text, kind === 'help' ? 'The client texted HELP: Twilio sent them the help message' : 'The client replied to a text'));
     if (db.notifications.length > 5000) db.notifications.length = 5000;
     save();
-    if (kind === 'reply') pushTo(usersWhoCan('clients.view'), 'textReply', { title: `${c.name} texted back`, body: text.slice(0, 180), url: `/clients/view?id=${c.id}` });
+    if (kind === 'reply') pushTo(usersWhoCan('messages'), 'textReply', { title: `${c.name} texted back`, body: text.slice(0, 180), url: `/messages?c=${c.id}` });
   });
 }
 // a delivery report: delivered, or undelivered/failed with Twilio's error code. 21610 (they texted STOP) also turns off their texts
@@ -2208,6 +2208,44 @@ app.get('/manifest.webmanifest', (req, res) => {
 });
 
 app.get('/api/notifications', (req, res) => res.json(db.notifications));
+// ---------- Messages: text conversations with clients. Every text to or from a client is in the Notifications Log (replies come in
+// through smsInbound); a conversation is the client's texts, oldest first. Answers go out through Twilio, never the sender's phone ----------
+const smsLog = () => (db.notifications || []).filter((n) => n.channel === 'sms' && n.clientId); // newest first
+// a text as the conversation shows it: without the STOP line and "Message sent by …" that every Twilio text ends with
+const msgView = (n) => ({ id: n.id, at: n.at, dir: n.direction === 'in' ? 'in' : 'out', body: String(n.body || '').replace(/\s*(Replies to this number aren't monitored\. )?(Reply STOP to opt out\.?)?\s*(Message sent by [^\n]*)?$/, '').trim(), status: n.status, detail: n.detail || '', kind: n.kind, by: n.by || '' });
+const msgClient = (c) => ({ id: c.id, name: c.name, phone: c.phone || '', canText: !!(c.smsConsent && c.phone), stopped: c.smsStoppedAt || '' });
+app.get('/api/messages', (req, res) => {
+  const th = new Map();
+  for (const n of smsLog()) {
+    let t = th.get(n.clientId);
+    if (!t) { const c = findClient(n.clientId); if (!c) continue; t = { clientId: c.id, ...msgClient(c), last: msgView(n), unread: 0 }; th.set(c.id, t); }
+    if (n.unread) t.unread++;
+  }
+  res.json([...th.values()]);
+});
+app.get('/api/messages/unread', (req, res) => res.json({ n: smsLog().filter((n) => n.unread).length }));
+// opening a conversation marks its replies read
+app.get('/api/messages/:id', (req, res) => {
+  const c = findClient(req.params.id); if (!c) return res.status(404).json({ error: 'Client not found' });
+  const mine = smsLog().filter((n) => n.clientId === c.id); let read = false;
+  for (const n of mine) if (n.unread) { delete n.unread; read = true; }
+  if (read) save();
+  res.json({ client: msgClient(c), messages: mine.slice(0, 500).reverse().map(msgView) });
+});
+app.post('/api/messages/:id', async (req, res) => {
+  const c = findClient(req.params.id); if (!c) return res.status(404).json({ error: 'Client not found' });
+  const text = String((req.body || {}).text || '').trim();
+  if (!text) return res.status(400).json({ error: 'Type a message first' });
+  if (text.length > 1000) return res.status(400).json({ error: 'Keep a text under 1,000 characters' });
+  if (!c.phone) return res.status(400).json({ error: `${c.name} has no mobile number` });
+  if (c.smsStoppedAt) return res.status(400).json({ error: `${c.name} texted STOP, so texts can’t go to them until they text START` });
+  const u = currentUser(req);
+  const e = await notify({ clientId: c.id, channel: 'sms', kind: 'message', refId: '', refNumber: '', subject: '', body: text });
+  if (u && e.status !== 'failed') e.by = u.name;
+  if (db.notifications[0] === e || db.notifications.includes(e)) save();
+  if (e.status === 'failed') return res.status(400).json({ error: e.detail || 'The text didn’t send' });
+  res.status(201).json(msgView(e));
+});
 
 // ---------- the account's own domain (Custom domain feature) ----------
 // Add a domain, point its DNS at the platform, then Check: once the DNS points here it's verified and starts working.

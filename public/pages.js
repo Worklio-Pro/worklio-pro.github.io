@@ -3141,6 +3141,106 @@ ${phoneMq.matches ? `<div class="card nf-list">${list.map((n) => `<button type="
 };
 A.viewNotif = (d) => { const n = window.__notifs.find((x) => x.id === d.id); modal((n.direction === 'in' ? 'Message from ' : 'Message to ') + n.clientName, `<p>${badge(n.status)} <span class="muted">${esc(n.detail)}</span></p>${n.subject ? `<p><strong>${esc(n.subject)}</strong></p>` : ''}<pre style="white-space:pre-wrap;font:inherit;background:var(--surface-2);padding:12px;border-radius:8px">${esc(n.body)}</pre>`); };
 
+/* ===== /messages: text conversations with clients (server.js /api/messages). Computers: conversations on the left, the open one on
+   the right. Phones: the list, and a conversation full screen (?c=<client id>) with Back. Replies come in through Twilio (smsInbound);
+   checked every 15 seconds while the page is open ===== */
+let MSG = { threads: [], cur: null, q: '', timer: 0 };
+const msgTime = (at) => { const d = new Date(at); const now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }); };
+const msgDay = (at) => { const d = new Date(at); const now = new Date(); const y = new Date(now); y.setDate(now.getDate() - 1); return d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }); };
+const msgInitials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+const msgFirst = (n) => String(n || '').trim().split(/\s+/)[0] || 'the client';
+const MSG_STATUS = { delivered: 'Delivered', sent: 'Sent', failed: 'Not delivered', simulated: 'Not sent: texts aren’t set up', device: 'Sent from your phone' };
+const MSG_SYS = { optout: 'Texted STOP: no more texts go to them until they text START', optin: 'Texted START: texts are on again', help: 'Texted HELP: they were sent the help message' };
+function msgThreadsHtml() {
+  const q = MSG.q.trim().toLowerCase(); const sel = MSG.cur && MSG.cur.client.id;
+  const list = MSG.threads.filter((t) => !q || t.name.toLowerCase().includes(q) || String(t.phone).replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§') || t.last.body.toLowerCase().includes(q));
+  if (!MSG.threads.length) return '<p class="muted msg-none">No texts yet. Texts you send to clients, and their replies, show up here.</p>';
+  if (!list.length) return '<p class="muted msg-none">No conversations match.</p>';
+  return list.map((t) => `<a class="msg-th${t.clientId === sel ? ' on' : ''}${t.unread ? ' un' : ''}" href="/messages?c=${esc(t.clientId)}" data-link><span class="msg-av">${esc(msgInitials(t.name))}</span><span class="msg-tm"><span class="msg-tt"><strong>${esc(t.name)}</strong><small>${esc(msgTime(t.last.at))}</small></span><span class="msg-pv">${t.last.dir === 'out' ? 'You: ' : ''}${esc(t.last.body || MSG_SYS[t.last.kind] || '')}</span></span>${t.unread ? `<span class="nav-n" title="Unread">${t.unread}</span>` : ''}</a>`).join('');
+}
+function msgBubbles() {
+  const C = MSG.cur; if (!C.messages.length) return `<p class="msg-empty">No texts with ${esc(C.client.name)} yet.${C.client.canText ? ' Write one below.' : ''}</p>`;
+  let day = ''; let out = '';
+  for (const m of C.messages) {
+    const d = msgDay(m.at); if (d !== day) { day = d; out += `<div class="msg-day">${esc(d)}</div>`; }
+    if (m.dir === 'in' && MSG_SYS[m.kind]) { out += `<div class="msg-sys">${esc(MSG_SYS[m.kind])}</div>`; continue; }
+    const bad = m.status === 'failed' || m.status === 'simulated';
+    const meta = [new Date(m.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), m.dir === 'out' ? MSG_STATUS[m.status] || '' : '', m.by].filter(Boolean).join(' · ');
+    out += `<div class="msg-b ${m.dir}${bad ? ' bad' : ''}"><div class="msg-bt">${esc(m.body)}</div><small${bad && m.detail ? ` title="${esc(m.detail)}"` : ''}>${esc(meta)}</small></div>`;
+  }
+  return out;
+}
+function msgComposeNote(c) {
+  if (c.canText) return '';
+  if (c.stopped) return `${esc(c.name)} texted STOP. Texts can’t go to them until they text START.`;
+  if (!c.phone) return `${esc(c.name)} has no mobile number. <a href="/clients/edit?id=${esc(c.id)}" data-link>Add one</a>`;
+  return `${esc(c.name)} hasn’t agreed to texts. Once they say yes, turn on Receives messages on <a href="/clients/view?id=${esc(c.id)}" data-link>their client page</a>.`;
+}
+function msgDraw(main) {
+  const th = $('.msg-threads', main); if (th) th.innerHTML = msgThreadsHtml();
+  const sc = $('.msg-scroll', main); if (sc && MSG.cur) { const atEnd = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60; sc.innerHTML = msgBubbles(); if (atEnd || !sc.dataset.drawn) sc.scrollTop = sc.scrollHeight; sc.dataset.drawn = '1'; }
+}
+// new replies while the page is open: the list and the open conversation (what's being typed stays)
+async function msgPoll() {
+  const main = $('#main'); if (curPath() !== '/messages' || !$('.msg', main)) return;
+  const [threads, cur] = await Promise.all([api('GET', '/api/messages').catch(() => null), MSG.cur ? api('GET', '/api/messages/' + MSG.cur.client.id).catch(() => null) : null]);
+  if (threads) MSG.threads = threads; if (cur) { MSG.cur = cur; const t = MSG.threads.find((x) => x.clientId === cur.client.id); if (t) t.unread = 0; }
+  D.msgUnread = MSG.threads.reduce((n, t) => n + t.unread, 0); msgBadge(); msgDraw(main);
+}
+PAGES['/messages'] = {
+  title: 'Messages',
+  async render(main) {
+    clearInterval(MSG.timer);
+    const phone = phoneMq.matches; const cid = qp('c');
+    MSG.threads = await api('GET', '/api/messages');
+    const sel = cid || ''; // nothing opens by itself: opening a conversation marks its replies read
+    MSG.cur = sel ? await api('GET', '/api/messages/' + sel).catch(() => null) : null;
+    if (MSG.cur) { const t = MSG.threads.find((x) => x.clientId === sel); if (t) t.unread = 0; D.msgUnread = MSG.threads.reduce((n, x) => n + x.unread, 0); msgBadge(); }
+    const C = MSG.cur && MSG.cur.client;
+    document.body.classList.toggle('msg-open', phone && !!C);
+    main.innerHTML = `<div class="msg${C ? ' has-c' : ''}">
+<aside class="msg-side"><div class="msg-side-h"><h1>Messages</h1><button type="button" class="btn sm" data-act="msgNew">New message</button></div>
+<input type="search" class="msg-q" placeholder="Search names, numbers and texts" value="${esc(MSG.q)}" aria-label="Search conversations"><div class="msg-threads"></div></aside>
+<section class="msg-main">${C ? `<header class="msg-h">${phone ? `<a class="msg-back" href="/messages" data-link aria-label="Back to Messages">${svgIcon('<path d="M15 18l-6-6 6-6"/>', 22)}</a>` : ''}<span class="msg-av">${esc(msgInitials(C.name))}</span><div><strong>${esc(C.name)}</strong><small>${esc(fmtUsPhone(String(C.phone).replace(/^\+?1(?=\d{10}$)/, '')) || 'No mobile number')}</small></div><a class="btn sm ghost" href="/clients/view?id=${esc(C.id)}" data-link>View client</a></header>
+<div class="msg-scroll" aria-live="polite"></div>
+<form class="msg-compose" novalidate>${C.canText ? '' : `<p class="msg-note">${msgComposeNote(C)}</p>`}<div class="msg-row"><textarea name="text" rows="1" maxlength="1000" placeholder="${C.canText ? `Text ${esc(msgFirst(C.name))}` : 'Texts are off for this client'}"${C.canText ? '' : ' disabled'}></textarea><button type="submit" class="btn" ${C.canText ? '' : 'disabled'}>Send</button></div></form>`
+    : `<p class="msg-empty">${MSG.threads.length ? 'Choose a conversation.' : 'When you text a client, or a client texts back, the conversation shows up here. Choose New message to text a client.'}</p>`}</section></div>`;
+    msgDraw(main);
+    $('.msg-q', main).addEventListener('input', (e) => { MSG.q = e.target.value; $('.msg-threads', main).innerHTML = msgThreadsHtml(); });
+    const f = $('.msg-compose', main);
+    if (f) {
+      const ta = f.text; const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; };
+      ta.addEventListener('input', grow);
+      ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !phone) { e.preventDefault(); f.requestSubmit(); } }); // computers: Enter sends, Shift+Enter is a new line
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault(); const text = ta.value.trim(); if (!text) return;
+        const btn = $('button', f); btn.disabled = true;
+        try {
+          const m = await api('POST', '/api/messages/' + C.id, { text });
+          ta.value = ''; grow(); MSG.cur.messages.push(m);
+          const t = MSG.threads.find((x) => x.clientId === C.id);
+          if (t) { t.last = m; MSG.threads = [t, ...MSG.threads.filter((x) => x !== t)]; } else MSG.threads.unshift({ clientId: C.id, ...C, last: m, unread: 0 });
+          msgDraw(main); const sc = $('.msg-scroll', main); sc.scrollTop = sc.scrollHeight;
+          if (m.status === 'simulated') toast('Saved, but not sent: texts aren’t set up yet', true);
+        } catch (x) { toast(x.message, true); }
+        btn.disabled = false; if (!phone) ta.focus();
+      });
+      if (!phone && C.canText) ta.focus();
+    }
+    MSG.timer = setInterval(() => { if (curPath() !== '/messages') { clearInterval(MSG.timer); document.body.classList.remove('msg-open'); return; } if (!document.hidden) msgPoll(); }, 15000);
+  },
+};
+// New message: pick a client with a mobile number, then their conversation opens
+A.msgNew = () => {
+  const cs = D.clients.filter((c) => c.phone && !c.archived).sort((a, b) => a.name.localeCompare(b.name));
+  const m = modal('New message', cs.length ? `<label>Client<input type="search" id="msgPick" placeholder="Search clients" autocomplete="off"></label><div class="msg-pick" id="msgPickList"></div>` : '<p class="muted">None of your clients has a mobile number yet. Add one on a client’s page first.</p>');
+  const inp = $('#msgPick', m); if (!inp) return;
+  const draw = () => { const q = inp.value.trim().toLowerCase(); const hit = cs.filter((c) => !q || c.name.toLowerCase().includes(q) || String(c.phone).replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§')).slice(0, 30);
+    $('#msgPickList', m).innerHTML = hit.map((c) => `<button type="button" class="msg-pk" data-id="${esc(c.id)}"><strong>${esc(c.name)}</strong><span class="muted">${esc(fmtUsPhone(String(c.phone).replace(/^\+?1(?=\d{10}$)/, '')))}${c.smsConsent ? '' : ' · hasn’t agreed to texts'}</span></button>`).join('') || '<p class="muted">No clients match.</p>'; };
+  inp.addEventListener('input', draw); draw(); inp.focus();
+  $('#msgPickList', m).addEventListener('click', (e) => { const b = e.target.closest('.msg-pk'); if (!b) return; closeModal(); navigate('/messages?c=' + encodeURIComponent(b.dataset.id)); });
+};
+
 /* ===== /client-portal ===== */
 PAGES['/client-portal'] = {
   title: 'Client Portal',
@@ -4727,7 +4827,7 @@ ${hasSms ? `<div class="tpl-grid" data-pane="sms" hidden><div><label>Message<tex
   const warn = (el, l, what) => { el.hidden = !l.length; el.textContent = l.length ? `Not a placeholder for this ${what}, so it will be sent as typed: ${l.map((k) => '{{' + k + '}}').join(', ')}` : ''; };
   const smsDraw = () => {
     if (!hasSms) return; const m = fill(form.sms.value.trim()); const brand = (company.account && company.account.productName) || 'Worklio Pro';
-    $('.tpl-sms-pv', form).textContent = `${m}${t.smsLink ? `\n\n${TPL_SMS_LINK[t.key]}\n${location.origin}/s/abc123` : ''}\n\nReplies to this number aren't monitored. Reply STOP to opt out.\n\nMessage sent by ${brand}`;
+    $('.tpl-sms-pv', form).textContent = `${m}${t.smsLink ? `\n\n${TPL_SMS_LINK[t.key]}\n${location.origin}/s/abc123` : ''}\n\nReply STOP to opt out.\n\nMessage sent by ${brand}`;
     $('.tpl-count', form).textContent = `${form.sms.value.length} characters`; warn($('.pv-warn-sms', form), unknownIn(form.sms.value), 'text');
   };
   const preview = (e) => {
