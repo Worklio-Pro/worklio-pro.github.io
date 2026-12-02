@@ -1471,7 +1471,7 @@ function wirePhones(root) {
     if (!e.target.closest('.mtx-add')) return;
     let inp = $('.mtx-new', root);
     if (!inp) {
-      inp = document.createElement('input'); inp.type = 'tel'; inp.className = 'mtx-new'; inp.placeholder = 'Phone number'; inp.autocomplete = 'tel'; inp.inputMode = 'tel';
+      inp = document.createElement('input'); inp.type = 'tel'; inp.className = 'mtx-new'; inp.placeholder = 'Phone number'; inp.autocomplete = 'tel'; inp.inputMode = 'tel'; inp.dataset.noCc = ''; // no country picker here: 10 digits are a US number (server.js toE164), or type +44… for another country
       box.appendChild(inp);
       inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); add(inp); } });
       inp.addEventListener('blur', () => { if (inp.isConnected && (!inp.value.trim() || okNum(digits(inp.value)))) add(inp); });
