@@ -627,7 +627,7 @@ function smsInbound(b) {
     db.notifications.unshift(smsInEntry(c, kind, from, text, kind === 'help' ? 'The client texted HELP: Twilio sent them the help message' : 'The client replied to a text'));
     if (db.notifications.length > 5000) db.notifications.length = 5000;
     save();
-    if (kind === 'reply') pushTo(usersWhoCan('messages'), 'textReply', { title: `${c.name} texted back`, body: text.slice(0, 180), url: `/messages?c=${c.id}` });
+    if (kind === 'reply') pushTo(usersWhoCan('messages'), 'textReply', { title: `${c.name} texted back`, body: text.slice(0, 180), url: `/messages?c=${c.id}`, badge: smsLog().filter((n) => n.unread).length }); // badge: the count on the app icon (public/sw.js)
   });
 }
 // a delivery report: delivered, or undelivered/failed with Twilio's error code. 21610 (they texted STOP) also turns off their texts

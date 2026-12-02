@@ -323,15 +323,24 @@ const DESK_BAR = '<div class="desk-bar" role="status"><svg viewBox="0 0 24 24" w
 const BETA_BAR = '<div class="beta-bar" role="status"><span class="beta-pill">Beta</span><span>This page is in beta testing. It works, but it may change and you might run into rough edges. <button type="button" class="link-btn" data-act="feedbackForm">Tell us</button> if something doesn’t look right.</span></div>';
 // Messages in the menu, and More on the phone tab bar: how many client texts nobody has opened yet. Checked again every minute
 function msgBadge() {
-  $$('.msg-un').forEach((n) => n.remove()); const n = D && D.msgUnread; if (!n) return;
+  $$('.msg-un').forEach((n) => n.remove()); const n = D && D.msgUnread;
+  appBadge(n);
+  if (!n) return;
   const a = $('#side a[href="/messages"]'); if (a) a.insertAdjacentHTML('beforeend', ` <span class="nav-n msg-un" title="Unread texts">${n}</span>`);
   const more = $('#bnav [data-act="toggleSide"]'); if (more) more.insertAdjacentHTML('beforeend', `<span class="msg-un bnav-dot" aria-label="${n} unread texts"></span>`);
 }
-setInterval(async () => {
+// the count on the app's icon (Home Screen on iPhone 16.4+, installed app on Android and computers): unread texts. A push sets it too (sw.js)
+function appBadge(n) {
+  try { if (n && navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); else if (!n && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* not supported */ }
+}
+async function msgUnreadCheck() {
   if (document.hidden || !me || !D || !planHas('sms') || !canDo('messages')) return;
-  const r = await api('GET', '/api/messages/unread').catch(() => null); if (!r || r.n === D.msgUnread) return;
+  const r = await api('GET', '/api/messages/unread').catch(() => null); if (!r) return;
+  if (r.n === D.msgUnread) return appBadge(r.n);
   D.msgUnread = r.n; msgBadge(); if (curPath() === '/messages' && typeof msgPoll === 'function') msgPoll();
-}, 60000);
+}
+setInterval(msgUnreadCheck, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) msgUnreadCheck(); }); // back in the app: the count right away
 function timeOffBadge() {
   $$('#side .nav-n.to-n').forEach((n) => n.remove()); const n = D && D.timeOffWaiting; if (!n) return;
   const badge = ` <span class="nav-n to-n" title="Requests waiting for you">${n}</span>`;
