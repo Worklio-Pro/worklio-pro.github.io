@@ -510,7 +510,7 @@ async function sendSms(to, body, { server = false } = {}) {
     if (!server) { const full = smsAtLimit(); if (full) return full; }
     try {
       // TWILIO_FROM can be a Twilio phone number or a Messaging Service SID (starts with MG)
-      const params = { To: toE164(to), Body: body, ...(from.startsWith('MG') ? { MessagingServiceSid: from } : { From: toE164(from) }) };
+      const params = { To: toE164(to), Body: body, ...(from.startsWith('MG') ? { MessagingServiceSid: from } : { From: toE164(from) }), ...(!server && smsStatusUrl() ? { StatusCallback: smsStatusUrl() } : {}) };
       const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
         method: 'POST',
         headers: { Authorization: 'Basic ' + Buffer.from(`${sid}:${auth}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -518,7 +518,7 @@ async function sendSms(to, body, { server = false } = {}) {
       });
       const j = await r.json().catch(() => ({}));
       if (r.ok && !server) { const m = smsMonth(); if (!db.smsUsage || db.smsUsage.month !== m) db.smsUsage = { month: m, sent: 0, warned: (db.smsUsage || {}).warned || '', warned80: (db.smsUsage || {}).warned80 || '' }; db.smsUsage.sent++; save(); smsWarnings(); }
-      return r.ok ? { status: 'sent', detail: `Twilio ${j.sid || ''}`.trim() } : { status: 'failed', detail: `Twilio ${r.status}${j.code ? ' (error ' + j.code + ')' : ''}: ${j.message || 'request rejected'}` };
+      return r.ok ? { status: 'sent', detail: `Twilio ${j.sid || ''}`.trim(), sid: j.sid || '' } : { status: 'failed', detail: `Twilio ${r.status}${j.code ? ' (error ' + j.code + ')' : ''}: ${j.message || 'request rejected'}` };
     } catch (e) { return { status: 'failed', detail: e.message }; }
   }
   return { status: 'simulated', detail: server ? 'No SMS provider configured (set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM)' : 'Text messages aren’t set up on this service yet' };
@@ -559,9 +559,99 @@ async function notify({ clientId, channel, kind, refId, refNumber, subject, body
   if (own) body = String(body).replace(/\s*Reply STOP to opt out\.?/g, '').trim();
   else if (channel === 'sms') body = smsBranded(body);
   const res = own ? { status: 'device', detail: 'Sent from the sender’s own messaging app' } : channel === 'email' ? await sendEmail(email, subject, body, { html, attachments }) : await sendSms(ph, body);
-  const entry = { id: uid(), at: new Date().toISOString(), clientId, clientName: c ? c.name : 'Unknown', channel, kind, refId, refNumber, to: channel === "email" ? email : ph, subject: subject || '', body, status: res.status, detail: res.detail, ...(tag ? { tag } : {}) }; // tag: what kind of message within the kind (omw: On my way)
+  const entry = { id: uid(), at: new Date().toISOString(), clientId, clientName: c ? c.name : 'Unknown', channel, kind, refId, refNumber, to: channel === "email" ? email : ph, subject: subject || '', body, status: res.status, detail: res.detail, ...(tag ? { tag } : {}), ...(res.sid ? { sid: res.sid } : {}) }; // tag: what kind of message within the kind (omw: On my way); sid: Twilio's id, for its delivery report
   db.notifications.unshift(entry);
   return entry;
+}
+
+// ---------- Twilio webhooks: replies to the platform's number, and delivery reports ----------
+// Twilio → Phone Numbers → the number (or the Messaging Service) → "A message comes in": POST <platform address>/twilio/sms.
+// Delivery reports come to /twilio/status?t=<account id>, which sendSms asks for on every text it sends.
+// The number is shared by every account, so STOP and START apply to that phone number in every account (Twilio blocks it for all of them).
+// Twilio itself answers STOP, START and HELP (Advanced Opt-Out), so these replies get an empty answer.
+const smsStatusUrl = () => { const u = tenancy.platformUrl(); return /^https:\/\//.test(u) && !/localhost|127\.0\.0\.1/.test(u) ? `${u}/twilio/status?t=${encodeURIComponent(tenancy.current().id)}` : ''; };
+const last10 = (s) => String(s || '').replace(/\D/g, '').slice(-10);
+const hasNumber = (c, key) => [c.phone, ...(c.phones || []).map((p) => p.number)].some((n) => last10(n) === key);
+const SMS_STOP = /^(stop|stopall|stop all|unsubscribe|cancel|end|quit|optout|opt out|revoke)$/;
+const SMS_START = /^(start|yes|unstop)$/;
+const SMS_HELP = /^(help|info)$/;
+// Twilio signs each request: HMAC-SHA1 of the address it called plus the form fields sorted by name, keyed with the auth token.
+// The address is rebuilt from the Host header; behind a proxy that ends HTTPS it's tried as https and http.
+function twilioSigned(req, fields) {
+  const token = process.env.TWILIO_AUTH_TOKEN; const sig = String(req.headers['x-twilio-signature'] || '');
+  if (!token || !sig) return false;
+  const tail = Object.keys(fields).sort().map((k) => k + fields[k]).join(''); const host = req.headers.host;
+  return ['https', 'http'].some((s) => {
+    const h = crypto.createHmac('sha1', token).update(Buffer.from(`${s}://${host}${req.url}${tail}`, 'utf8')).digest('base64');
+    return h.length === sig.length && crypto.timingSafeEqual(Buffer.from(h), Buffer.from(sig));
+  });
+}
+// a text that came in, in the Notifications Log of the account it belongs to (status 'received', direction 'in')
+const smsInEntry = (c, kind, from, body, detail) => ({ id: uid(), at: new Date().toISOString(), clientId: c.id, clientName: c.name, channel: 'sms', kind, direction: 'in', refId: '', refNumber: '', to: from, subject: '', body, status: 'received', detail });
+// what Twilio's error codes mean, for the Notifications Log
+const TWILIO_ERRORS = { 21610: 'The client texted STOP, so texts to this number are blocked', 21614: 'This number can’t receive texts', 30003: 'The phone is off or out of service', 30004: 'The client’s carrier blocked the text', 30005: 'This number doesn’t exist or isn’t in service', 30006: 'This is a landline or can’t receive texts', 30007: 'The carrier filtered it as spam', 30008: 'The carrier couldn’t deliver it', 30034: 'The sender’s registration (A2P 10DLC) isn’t approved for this number' };
+function smsInbound(b) {
+  const from = String(b.From || ''); const key = last10(from); const text = String(b.Body || '').trim();
+  if (!key) return;
+  const word = text.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+  const kind = SMS_STOP.test(word) ? 'optout' : SMS_START.test(word) ? 'optin' : SMS_HELP.test(word) ? 'help' : 'reply';
+  // each account with a client at this number, and when it last texted them
+  const hits = [];
+  for (const t of tenancy.platform().tenants) {
+    try {
+      tenancy.run(t, () => {
+        const cs = (db.clients || []).filter((c) => hasNumber(c, key));
+        if (!cs.length) return;
+        const last = (db.notifications || []).find((n) => n.channel === 'sms' && n.direction !== 'in' && n.status !== 'device' && last10(n.to) === key);
+        hits.push({ t, last: last ? last.at : '', client: last && cs.find((c) => c.id === last.clientId) });
+      });
+    } catch (e) { console.error('text in:', e.message); }
+  }
+  const now = new Date().toISOString();
+  if (kind === 'optout' || kind === 'optin') {
+    for (const h of hits) tenancy.run(h.t, () => {
+      let changed = false;
+      for (const c of db.clients.filter((x) => hasNumber(x, key))) {
+        if (kind === 'optout') { if (c.smsConsent || !c.smsStoppedAt) { c.smsConsent = null; c.smsStoppedAt = now; changed = true; db.notifications.unshift(smsInEntry(c, 'optout', from, text, 'The client texted STOP: no more texts go to this number until they text START')); } }
+        else if (c.smsStoppedAt) { c.smsConsent = { at: now, source: 'text START' }; delete c.smsStoppedAt; changed = true; db.notifications.unshift(smsInEntry(c, 'optin', from, text, 'The client texted START: texts to this number are on again')); }
+      }
+      if (changed) save();
+    });
+    return;
+  }
+  // HELP or a reply: the account that texted this number most recently (else the first with the client)
+  const h = hits.sort((a, b) => b.last.localeCompare(a.last))[0]; if (!h) return;
+  tenancy.run(h.t, () => {
+    const c = h.client || db.clients.find((x) => last10(x.phone) === key) || db.clients.find((x) => hasNumber(x, key));
+    if (!c) return;
+    db.notifications.unshift(smsInEntry(c, kind, from, text, kind === 'help' ? 'The client texted HELP: Twilio sent them the help message' : 'The client replied to a text'));
+    if (db.notifications.length > 5000) db.notifications.length = 5000;
+    save();
+    if (kind === 'reply') pushTo(usersWhoCan('clients.view'), 'textReply', { title: `${c.name} texted back`, body: text.slice(0, 180), url: `/clients/view?id=${c.id}` });
+  });
+}
+// a delivery report: delivered, or undelivered/failed with Twilio's error code. 21610 (they texted STOP) also turns off their texts
+function smsStatus(q, b) {
+  const t = tenancy.platform().tenants.find((x) => x.id === q.get('t')); const st = String(b.MessageStatus || '');
+  if (!t || !b.MessageSid || !['delivered', 'undelivered', 'failed'].includes(st)) return;
+  tenancy.run(t, () => {
+    const n = (db.notifications || []).find((x) => x.sid === b.MessageSid); if (!n) return;
+    if (st === 'delivered') { n.status = 'delivered'; n.detail = `Delivered (Twilio ${b.MessageSid})`; }
+    else { const code = Number(b.ErrorCode) || 0; n.status = 'failed'; n.detail = `Not delivered${code ? `: ${TWILIO_ERRORS[code] || 'Twilio error ' + code}` : ''} (Twilio ${b.MessageSid}${code ? ', error ' + code : ''})`;
+      const c = code === 21610 && findClient(n.clientId); if (c && c.smsConsent) { c.smsConsent = null; c.smsStoppedAt = c.smsStoppedAt || new Date().toISOString(); } }
+    save();
+  });
+}
+function twilioHook(req, res, p) {
+  let raw = ''; let big = false;
+  req.on('data', (d) => { if (big) return; raw += d; if (raw.length > 64000) big = true; });
+  req.on('end', () => {
+    if (big) { res.writeHead(413); return res.end(); }
+    const fields = Object.fromEntries(new URLSearchParams(raw));
+    if (!twilioSigned(req, fields)) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('Signature check failed'); }
+    try { if (p === '/twilio/sms') smsInbound(fields); else smsStatus(new URL(req.url, 'http://x').searchParams, fields); } catch (e) { console.error('twilio webhook:', e.message); }
+    res.writeHead(200, { 'Content-Type': 'text/xml' }); res.end('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+  });
 }
 
 // ---------- app ----------
@@ -1775,7 +1865,7 @@ app.post('/api/auth/hours', (req, res) => {
   st.hours = hours; save(); res.json(profileOf(u));
 });
 // ---- push notifications (Gear → Preferences): each login picks what it gets; each browser or phone it turns them on for is saved on the login ----
-const PUSH_KINDS = ['overview', 'schedule', 'clock', 'request', 'booking', 'quoteViewed', 'quoteChanges', 'quoteApproved', 'review', 'automation', 'jobPost'];
+const PUSH_KINDS = ['overview', 'schedule', 'clock', 'request', 'booking', 'quoteViewed', 'quoteChanges', 'quoteApproved', 'textReply', 'review', 'automation', 'jobPost'];
 const pushPrefs = (u) => Object.fromEntries(PUSH_KINDS.map((k) => [k, !u.pushPrefs || u.pushPrefs[k] !== false]));
 const isOwnerOrAdmin = (u) => u.role === 'owner' || u.role === 'admin';
 // never throws: a notification must not get in the way of the work that caused it. A subscription the browser has dropped is forgotten.
@@ -2523,7 +2613,7 @@ app.put('/api/:col/:id', (req, res, next) => {
   if (col === 'quotes' && !tenancy.has('quoteOptions') && Array.isArray(upd.options) && upd.options.length) delete upd.options; // Good / Better / Best is a plan feature (turning options off always works)
   if (col === 'tasks' || col === 'events') { const bad = calItemProblem({ ...db[col][i], ...upd }); if (bad) return res.status(400).json({ error: bad }); }
   if (col === 'clients' && 'lang' in upd) upd.lang = i18n.valid(upd.lang) ? upd.lang : '';
-  if (col === 'clients' && 'smsConsent' in upd) upd.smsConsent = upd.smsConsent ? db.clients[i].smsConsent || { at: new Date().toISOString(), source: 'business' } : null; // keeps when and where they first agreed
+  if (col === 'clients' && 'smsConsent' in upd) upd.smsConsent = upd.smsConsent && !db.clients[i].smsStoppedAt ? db.clients[i].smsConsent || { at: new Date().toISOString(), source: 'business' } : null; // keeps when and where they first agreed; after they texted STOP only their START turns texts back on
   let doc = { ...db[col][i], ...upd };
   // sent back to the client (Draft or Sent) before any deposit is paid: they approve and sign again, so the old signature goes
   if (col === 'quotes' && ['draft', 'sent'].includes(doc.status) && doc.status !== db.quotes[i].status && !doc.depositPaidAt) {
@@ -7416,6 +7506,7 @@ function dispatch(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(notice('QuickBooks disconnected', `QuickBooks is no longer connected to ${esc(name)}, and nothing more will be sent to it. Clients, invoices and payments already sent stay in QuickBooks.<br><br>To connect again, sign in to ${esc(name)} and go to Settings → QuickBooks &amp; Xero.<br><br><a href="${tenancy.platformUrl()}/oauth/quickbooks/connect">Sign in to reconnect</a>`));
   }
+  if (req.method === 'POST' && (p === '/twilio/sms' || p === '/twilio/status')) return twilioHook(req, res, p); // replies and delivery reports (Twilio webhooks), on any address
   const sl = /^\/s\/([a-z0-9]{7})$/.exec(p); const slTo = sl && shortLinks()[sl[1]]; // a short link from a text
   if (slTo) { res.writeHead(302, { Location: slTo }); return res.end(); }
   if (sl) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(notice('Link not found', 'This link isn’t valid. Check the text you were sent, or contact the business that sent it.')); }
