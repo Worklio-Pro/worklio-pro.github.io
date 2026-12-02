@@ -3831,9 +3831,10 @@ function mobileList(main, o) {
 <label class="ml-search">${svgIcon(ICONS.search, 22)}<input type="search" id="mlq" placeholder="Search ${o.plural}" value="${esc(o.q)}" aria-label="Search ${o.plural}"></label>
 <div class="ml-chips" role="group" aria-label="Filter by status">${chips.map(([k, l]) => `<button type="button" class="ml-chip${k === st ? ' on' : ''}" data-act="mlChip" data-k="${k === st ? 'all' : k}" aria-pressed="${k === st}">${esc(l)}${k === st ? `<span class="ml-x" aria-label="Clear filter">${X_ICO}</span>` : ''}</button>`).join('')}</div>
 <h2 class="ml-sub">${st !== 'all' ? `${esc((o.statuses.find(([k]) => k === st) || [, ''])[1])} ${o.plural}` : o.q ? 'Results' : `Recent ${o.plural}`}</h2>
-<div class="ml-rows">${rows.map((x) => { const r = o.row(x); return `<button type="button" class="ml-row" data-act="mlOpen" data-href="${esc(r.href)}"><span class="ml-ic">${svgIcon(NAV_ICONS[o.path], 24)}</span>
+<div class="ml-rows">${rows.map((x) => { const r = o.row(x); return swWrap(o.swipe ? srSwipeActs(o.swipe(x)) : '', `<button type="button" class="ml-row" data-act="mlOpen" data-href="${esc(r.href)}"><span class="ml-ic">${svgIcon(NAV_ICONS[o.path], 24)}</span>
 <span class="ml-main"><strong>${esc(r.name)}</strong><span class="ml-meta">${[r.date, r.amount, r.title ? esc(r.title) : ''].filter(Boolean).join('<i>|</i>')}</span></span>
-<span class="ml-st"><span>${esc(r.label)}</span><i class="cstatus ${r.cls}"></i></span></button>`; }).join('') || `<p class="muted ml-empty">${o.list.length || o.q || st !== 'all' ? `No ${o.plural} match` : `No ${o.plural} yet`}</p>`}</div></div>`;
+<span class="ml-st"><span>${esc(r.label)}</span><i class="cstatus ${r.cls}"></i></span></button>`); }).join('') || `<p class="muted ml-empty">${o.list.length || o.q || st !== 'all' ? `No ${o.plural} match` : `No ${o.plural} yet`}</p>`}</div></div>`;
+  srSwipe($('.ml-rows', main)); // swipe a row left for its buttons (o.swipe says which record it is)
   let t; $('#mlq').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(async () => { o.onQ(e.target.value); await refresh(); const i = $('#mlq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); });
 }
 A.mlChip = (x) => { mlState.onStatus(x.k); refresh(); };
@@ -3869,30 +3870,33 @@ function srItems() {
   const out = [];
   if (can('/clients')) D.clients.filter((c) => !c.archived).forEach((c) => out.push({ type: 'clients', col: 'clients', id: c.id, at: srAt(c), name: c.name || c.company, sub: c.address ? splitAddr(c.address).street : c.phone ? fmtUsPhone(c.phone) : '', href: '/clients/view?id=' + c.id, words: words(c.name, c.company, c.email, c.phone, c.address) }));
   // estimates live with quotes (a quote sent as an estimate first): labelled Estimate until the client approves it
-  if (can('/quotes')) D.quotes.forEach((q) => { const st = quoteStatus(q); const [note, tone] = srQuoteNote(q, st); const kind = q.estimate && !q.estimateApprovedAt ? 'Estimate' : 'Quote'; out.push({ type: 'quotes', col: 'quotes', id: q.id, archived: !!q.archived, st, at: srAt(q), waitSince: qSentOn(q), name: cn(q.clientId) || `${kind} #${q.number}`, sub: sub(kind, q.number, q.title), amt: srAmt(q.total), note: q.archived ? 'Archived' : note, tone: q.archived ? '' : tone, href: '/quotes/view?id=' + q.id, words: words(cn(q.clientId), '#' + q.number, q.number, q.title, q.address, money(q.total), kind) }); });
+  if (can('/quotes')) D.quotes.forEach((q) => { const st = quoteStatus(q); const [note, tone] = srQuoteNote(q, st); const kind = q.estimate && !q.estimateApprovedAt ? 'Estimate' : 'Quote'; out.push({ type: 'quotes', col: 'quotes', id: q.id, word: kind, archived: !!q.archived, st, at: srAt(q), waitSince: qSentOn(q), name: cn(q.clientId) || `${kind} #${q.number}`, sub: sub(kind, q.number, q.title), amt: srAmt(q.total), note: q.archived ? 'Archived' : note, tone: q.archived ? '' : tone, href: '/quotes/view?id=' + q.id, words: words(cn(q.clientId), '#' + q.number, q.number, q.title, q.address, money(q.total), kind) }); });
   if (can('/jobs')) D.jobs.forEach((j) => { const st = jobStatus(j); const amt = canDo('jobs.prices') ? jobTotal(j) : null; out.push({ type: 'jobs', col: 'jobs', id: j.id, archived: !!j.archived, st, at: srAt(j, j.date <= ymd(new Date()) ? [j.date] : []), name: cn(j.clientId) || `Job #${j.number}`, sub: sub('Job', j.number, j.title), amt: amt == null ? '' : srAmt(amt), note: [J_STATUS[st], j.date ? srOn(j.date) : ''].filter(Boolean).join(' · '), tone: st === 'late' ? 'bad' : st === 'invoice' ? 'warn' : st === 'today' ? 'ok' : '', href: '/jobs/edit?id=' + j.id, words: words(cn(j.clientId), '#' + j.number, j.number, j.title, j.address) }); });
   // site visits live with jobs (the Jobs page's Site visits switch)
-  if (can('/jobs')) svList().forEach((t) => { const st = svStatus(t); const q = svQuote(t); const today = ymd(new Date()); out.push({ type: 'jobs', st, at: srAt(t, t.date <= today ? [t.date] : []), name: svName(t), sub: ['Site visit', q ? `for Quote ${q.number}` : ''].filter(Boolean).join(' '), note: [SV_STATUS[st], t.date ? srOn(t.date) : ''].filter(Boolean).join(' · '), tone: st === 'late' || st === 'assign' ? 'bad' : st === 'quote' ? 'warn' : st === 'today' ? 'ok' : '', href: '/jobs/site-visit?id=' + t.id, words: words(svName(t), svClient(t).company, t.address, svClient(t).address, q && q.number, q && q.title, 'site visit') }); });
+  if (can('/jobs')) svList().forEach((t) => { const st = svStatus(t); const q = svQuote(t); const today = ymd(new Date()); out.push({ type: 'jobs', col: 'visits', id: t.id, done: !!t.done, st, at: srAt(t, t.date <= today ? [t.date] : []), name: svName(t), sub: ['Site visit', q ? `for Quote ${q.number}` : ''].filter(Boolean).join(' '), note: [SV_STATUS[st], t.date ? srOn(t.date) : ''].filter(Boolean).join(' · '), tone: st === 'late' || st === 'assign' ? 'bad' : st === 'quote' ? 'warn' : st === 'today' ? 'ok' : '', href: '/jobs/site-visit?id=' + t.id, words: words(svName(t), svClient(t).company, t.address, svClient(t).address, q && q.number, q && q.title, 'site visit') }); });
   if (can('/invoices')) D.invoices.forEach((i) => { const st = i.displayStatus; const [note, tone] = srInvNote(i); out.push({ type: 'invoices', col: 'invoices', id: i.id, st, at: srAt(i, [i.issueDate]), paidAt: i.paidAt || '', waitSince: String(i.sentAt || i.issueDate || '').slice(0, 10), name: cn(i.clientId) || `Invoice #${i.number}`, sub: sub('Invoice', i.number, invSubject(i)), amt: srAmt(st === 'paid' || st === 'draft' ? i.total : invBalance(i)), note, tone, href: '/invoices/view?id=' + i.id, words: words(cn(i.clientId), '#' + i.number, i.number, invSubject(i), i.address, money(i.total)) }); });
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 const SR_TYPES = [['clients', 'Clients', '/clients'], ['quotes', 'Quotes', '/quotes'], ['jobs', 'Jobs', '/jobs'], ['invoices', 'Invoices', '/invoices']];
-// swipe a row left for Archive and Delete, as this login may (site visits have Cancel Visit on their page instead; invoices have no archive)
+// swipe a row left for Archive and Delete, as this login may (Search and the phone Quotes, Jobs, Site visits and Invoices lists).
+// Invoices have no archive; a site visit has Cancel (Delete once it's done), which opens the same sheet as its page's Cancel Visit
 const SR_CAN = { clients: ['clients.edit', 'admin'], quotes: ['quotes', 'quotes'], jobs: ['jobs.edit', 'jobs.edit'], invoices: ['', 'invoices'] };
 const srSwipeActs = (x) => {
+  if (x.col === 'visits') return x.id && canCal() ? `<button type="button" class="sr-del" data-act="svCancel" data-id="${esc(x.id)}" data-stay="1">${x.done ? 'Delete' : 'Cancel'}</button>` : '';
   const c = SR_CAN[x.col]; if (!c || !x.id) return '';
   const ok = (k) => k && (k === 'admin' ? isAdminMe() : canDo(k));
-  return (ok(c[0]) ? `<button type="button" class="sr-arch" data-act="srArch" data-col="${x.col}" data-id="${esc(x.id)}" data-on="${x.archived ? '0' : '1'}">${x.archived ? 'Unarchive' : 'Archive'}</button>` : '')
-    + (ok(c[1]) ? `<button type="button" class="sr-del" data-act="srDel" data-col="${x.col}" data-id="${esc(x.id)}">Delete</button>` : '');
+  const w = x.word ? ` data-word="${esc(x.word)}"` : '';
+  return (ok(c[0]) ? `<button type="button" class="sr-arch" data-act="srArch" data-col="${x.col}" data-id="${esc(x.id)}"${w} data-on="${x.archived ? '0' : '1'}">${x.archived ? 'Unarchive' : 'Archive'}</button>` : '')
+    + (ok(c[1]) ? `<button type="button" class="sr-del" data-act="srDel" data-col="${x.col}" data-id="${esc(x.id)}"${w}>Delete</button>` : '');
 };
-const srRow = (x) => { const acts = srSwipeActs(x); const row = `<button type="button" class="sr-row" data-act="mlOpen" data-href="${esc(x.href)}"><span class="sr-l"><strong>${esc(x.name || '—')}</strong>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</span>
-${x.amt || x.note ? `<span class="sr-r">${x.amt ? `<strong>${esc(x.amt)}</strong>` : ''}${x.note ? `<span class="sr-n${x.tone ? ' sr-' + x.tone : ''}">${esc(x.note)}</span>` : ''}</span>` : ''}</button>`;
-  return acts ? `<div class="sr-sw"><div class="sr-acts">${acts}</div>${row}</div>` : row; };
+const swWrap = (acts, row) => (acts ? `<div class="sr-sw"><div class="sr-acts">${acts}</div>${row}</div>` : row); // the row must come last
+const srRow = (x) => swWrap(srSwipeActs(x), `<button type="button" class="sr-row" data-act="mlOpen" data-href="${esc(x.href)}"><span class="sr-l"><strong>${esc(x.name || '—')}</strong>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</span>
+${x.amt || x.note ? `<span class="sr-r">${x.amt ? `<strong>${esc(x.amt)}</strong>` : ''}${x.note ? `<span class="sr-n${x.tone ? ' sr-' + x.tone : ''}">${esc(x.note)}</span>` : ''}</span>` : ''}</button>`);
 // the swipe: a sideways drag slides the row over its buttons (one open at a time); a tap on an open row closes it instead of opening the record
 function srSwipe(box) {
   let sw = null; let x0 = 0; let y0 = 0; let base = 0; let dx = 0; let dir = ''; let eat = false;
   const W = (s) => $('.sr-acts', s).offsetWidth;
-  const set = (s, x, anim) => { s.classList.toggle('drag', !anim); $('.sr-row', s).style.transform = x ? `translateX(${x}px)` : ''; s.classList.toggle('open', x < 0); };
+  const set = (s, x, anim) => { s.classList.toggle('drag', !anim); s.lastElementChild.style.transform = x ? `translateX(${x}px)` : ''; s.classList.toggle('open', x < 0); };
   const closeAll = (but) => $$('.sr-sw.open', box).forEach((s) => s !== but && set(s, 0, true));
   box.addEventListener('touchstart', (e) => {
     sw = null; if (e.target.closest('.sr-acts')) return;
@@ -3910,7 +3914,7 @@ function srSwipe(box) {
     if (dir === 'x') { eat = true; setTimeout(() => { eat = false; }, 400); set(s, base + dx < -W(s) / 2 ? -W(s) : 0, true); }
   });
   box.addEventListener('click', (e) => { // capture: runs before the page's data-act handler
-    const s = e.target.closest('.sr-sw'); const open = s && e.target.closest('.sr-row') && s.classList.contains('open');
+    const s = e.target.closest('.sr-sw'); const open = s && !e.target.closest('.sr-acts') && s.classList.contains('open');
     if (eat || open) { e.stopPropagation(); e.preventDefault(); if (open && !eat) set(s, 0, true); }
     eat = false;
   }, true);
@@ -3918,11 +3922,12 @@ function srSwipe(box) {
 const srWord = (col) => ({ clients: 'Client', quotes: 'Quote', jobs: 'Job', invoices: 'Invoice' })[col];
 A.srArch = async (d) => {
   const on = d.on === '1';
-  try { await api('PUT', `/api/${d.col}/${d.id}`, { archived: on }); toast(`${srWord(d.col)} ${on ? 'archived' : 'unarchived'}`); refresh(); } catch (x) { toast(x.message, true); }
+  try { await api('PUT', `/api/${d.col}/${d.id}`, { archived: on }); toast(`${d.word || srWord(d.col)} ${on ? 'archived' : 'unarchived'}`); refresh(); } catch (x) { toast(x.message, true); }
 };
 A.srDel = async (d) => {
-  if (!confirm(d.col === 'clients' ? 'Delete this client? Their quotes, jobs and invoices stay in the system.' : `Delete this ${srWord(d.col).toLowerCase()}? This can't be undone.`)) return;
-  try { await api('DELETE', `/api/${d.col}/${d.id}`); toast(`${srWord(d.col)} deleted`); refresh(); } catch (x) { toast(x.message, true); }
+  const word = d.word || srWord(d.col);
+  if (!confirm(d.col === 'clients' ? 'Delete this client? Their quotes, jobs and invoices stay in the system.' : `Delete this ${word.toLowerCase()}? This can't be undone.`)) return;
+  try { await api('DELETE', `/api/${d.col}/${d.id}`); toast(`${word} deleted`); refresh(); } catch (x) { toast(x.message, true); }
 };
 const srSec = (title, tone, rows) => `<section class="sr-sec"><h2 class="sr-h${tone ? ' sr-' + tone : ''}">${title}</h2>${rows}</section>`;
 // nothing typed, All: what's waiting on clients (oldest first: they need a nudge), what's been paid lately, and the clients you worked with last
@@ -4362,6 +4367,7 @@ PAGES['/quotes'] = {
     cols = listCols('quotes', QCOLS);
     if (phoneMq.matches) return mobileList(main, { path: '/quotes', title: 'Quotes', plural: 'quotes', one: 'quote', list, q: v.q, status: v.status, statuses: [['action', 'Needs action'], ...order.map((s) => [s, Q_STATUS[s]]), ['archived', 'Archived']], date: (x) => x.createdAt,
       row: (x) => ({ name: cname(x), date: mDay(x.createdAt), amount: mAmt(x.total), title: x.title, label: quoteChg(x) ? 'Changes requested' : Q_STATUS[quoteStatus(x)], cls: 'q-' + quoteStatus(x), href: '/quotes/view?id=' + x.id }),
+      swipe: (x) => ({ col: 'quotes', id: x.id, archived: !!x.archived, word: x.estimate && !x.estimateApprovedAt ? 'Estimate' : 'Quote' }),
       onStatus: (k) => { quoteView = { ...quoteView, status: k, picked: true }; }, onQ: (t) => { quoteView.q = t; }, newAct: 'newQuote' });
     // the buttons on a row (shown on hover): what you'd do next with that quote
     const acts = (q) => { const b = (act, label, alt, cls = '') => `<button type="button" class="btn${alt ? ' alt' : ''}${cls}" data-act="${act}" data-id="${q.id}">${label}</button>`; const w = quoteWhy(q); const s = quoteStatus(q);
@@ -4549,7 +4555,7 @@ PAGES['/invoices'] = {
     ];
     cols = listCols('invoices', ICOLS);
     if (phoneMq.matches) return mobileList(main, { path: '/invoices', title: 'Invoices', plural: 'invoices', one: 'invoice', list, q: v.q, status: v.status, statuses: [['action', 'Needs action'], ...order.map((s) => [s, I_STATUS[s]])], date: (x) => x.issueDate,
-      row: (x) => ({ name: cname(x), date: mDay(x.issueDate), amount: mAmt(x.total), title: invSubject(x), label: I_STATUS[x.displayStatus], cls: I_CLASS[x.displayStatus], href: '/invoices/view?id=' + x.id }),
+      row: (x) => ({ name: cname(x), date: mDay(x.issueDate), amount: mAmt(x.total), title: invSubject(x), label: I_STATUS[x.displayStatus], cls: I_CLASS[x.displayStatus], href: '/invoices/view?id=' + x.id }), swipe: (x) => ({ col: 'invoices', id: x.id }),
       onStatus: (k) => { invView = { ...invView, status: k, picked: true }; }, onQ: (t) => { invView.q = t; }, newAct: 'newInvoice', banner: batchBanner() });
     // the buttons on a row (shown on hover): what you'd do next with that invoice
     const acts = (i) => { const b = (act, label, alt) => `<button type="button" class="btn${alt ? ' alt' : ''}" data-act="${act}" data-id="${i.id}">${label}</button>`; const s = i.displayStatus;
@@ -5495,7 +5501,7 @@ ${mail ? `<div class="chk"><label><input type="checkbox" name="email" checked> E
   fm.addEventListener('submit', async (e) => { e.preventDefault(); const btn = $('.foot .btn:not(.alt)', fm); btn.disabled = true;
     try { const r = await api('POST', `/api/site-visits/${t.id}/cancel`, { email: !!(fm.email && fm.email.checked) }); closeModal(); svEditId = null;
       const n = r.clockedOut || 0; toast((t.done ? 'Site visit deleted' : 'Site visit cancelled') + (r.emailed ? ': the client was emailed' : '') + (n ? `. ${n === 1 ? '1 person was' : n + ' people were'} clocked out.` : ''));
-      jobView = { ...jobView, kind: 'visits' }; navigate('/jobs'); }
+      if (d.stay) refresh(); else { jobView = { ...jobView, kind: 'visits' }; navigate('/jobs'); } } // swiped from a list: stay on it
     catch (x) { btn.disabled = false; toast(x.message, true); } });
 };
 A.svReopen = async (d) => { await api('POST', `/api/site-visits/${d.id}/reopen`, {}); toast('Site visit reopened'); refresh(); };
@@ -5539,7 +5545,7 @@ function renderSiteVisits(main) {
   else { const key = { client: (t) => svName(t).toLowerCase(), schedule: (t) => t.date + (t.startTime || ''), status: (t) => order.indexOf(svStatus(t)) }[v.sort];
     list.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * v.dir); }
   if (phoneMq.matches) return mobileList(main, { path: '/jobs', title: 'Site visits', plural: 'site visits', one: 'site visit', list, q: v.q, status: v.status, statuses: [['action', 'Needs action'], ...order.map((s) => [s, SV_STATUS[s]])], date: (t) => t.date + (t.startTime || ''),
-    banner: jvSwitch('visits'), row: (t) => { const q = svQuote(t); return { name: svName(t), date: mDay(t.date) + ' ' + fmtTime(t.startTime), amount: '', title: q ? 'Quote ' + q.number : '', label: SV_STATUS[svStatus(t)], cls: SV_CLASS[svStatus(t)], href: '/jobs/site-visit?id=' + t.id }; },
+    banner: jvSwitch('visits'), row: (t) => { const q = svQuote(t); return { name: svName(t), date: mDay(t.date) + ' ' + fmtTime(t.startTime), amount: '', title: q ? 'Quote ' + q.number : '', label: SV_STATUS[svStatus(t)], cls: SV_CLASS[svStatus(t)], href: '/jobs/site-visit?id=' + t.id }; }, swipe: (t) => ({ col: 'visits', id: t.id, done: !!t.done }),
     onStatus: (k) => { svView = { ...svView, status: k, picked: true }; }, onQ: (x) => { svView.q = x; }, ...(canCal() ? { newAct: 'newSiteVisit' } : {}) });
   const th = (k, label) => `<th><button class="th-btn" data-act="svSort" data-k="${k}">${label} <span class="sort ${v.sort === k ? 'on' : ''}">${v.sort === k ? (v.dir > 0 ? '▲' : '▼') : '⇅'}</span></button></th>`;
   const sub = (s) => (s ? `<div class="muted sm-l">${s}</div>` : ''); const dash = '<span class="muted">—</span>';
@@ -5668,7 +5674,7 @@ PAGES['/jobs'] = {
     ];
     const jobCols = JCOLS.filter((c) => c.k !== 'total' || canDo('jobs.prices')); cols = listCols('jobs', jobCols);
     if (phoneMq.matches) return mobileList(main, { path: '/jobs', title: 'Jobs', plural: 'jobs', one: 'job', list, q: v.q, status: v.status, statuses: [['action', 'Needs action'], ...order.map((s) => [s, J_STATUS[s]])], date: (x) => (x.date || '') + (x.startTime || ''),
-      row: (x) => ({ name: cname(x), date: mDay(x.date) + (x.anytime || !x.startTime ? '' : ' ' + fmtTime(x.startTime)), amount: canDo('jobs.prices') && jobTotal(x) !== null ? mAmt(jobTotal(x)) : '', title: x.title, label: J_STATUS[jobStatus(x)], cls: J_CLASS[jobStatus(x)], href: '/jobs/edit?id=' + x.id }),
+      row: (x) => ({ name: cname(x), date: mDay(x.date) + (x.anytime || !x.startTime ? '' : ' ' + fmtTime(x.startTime)), amount: canDo('jobs.prices') && jobTotal(x) !== null ? mAmt(jobTotal(x)) : '', title: x.title, label: J_STATUS[jobStatus(x)], cls: J_CLASS[jobStatus(x)], href: '/jobs/edit?id=' + x.id }), swipe: (x) => ({ col: 'jobs', id: x.id, archived: !!x.archived }),
       banner: jvSwitch('jobs'), onStatus: (k) => { jobView = { ...jobView, status: k, picked: true }; }, onQ: (t) => { jobView.q = t; }, newAct: 'newJob', newCls: 'need-jobs-edit' });
     // the buttons on a row (shown on hover): what you'd do next with that job
     const acts = (j) => { const b = (act, label, alt, cls = '') => `<button type="button" class="btn${alt ? ' alt' : ''}${cls}" data-act="${act}" data-id="${j.id}">${label}</button>`; const st = jobStatus(j);
