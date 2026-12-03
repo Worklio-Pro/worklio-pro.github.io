@@ -2209,8 +2209,7 @@ A.propTask = (d) => {
   const c = byId(D.clients, d.client); const p = clientProps(c).find((x) => x.id === d.id); const team = D.staff.filter((s) => s.status !== 'deactivated');
   const mb = modal('New task', `<form><p class="muted" style="margin-top:0">For ${esc(c.name)}${p ? ` at ${esc(propAddr(p))}` : ''}</p><label>Title<input name="title" required></label>
 <div class="row3"><label>Date<input type="date" name="date" required value="${ymd(new Date())}"></label><label>Start<input type="time" name="startTime" value="09:00"></label><label>End<input type="time" name="endTime" value="10:00"></label></div>
-<div class="chk"><label><input type="checkbox" name="anytime"> Anytime${anytimeInfo()}</label></div>
-<div class="chk"><label><input type="checkbox" name="allDay"> All day${allDayInfo()}</label></div>
+<div class="chk"><label><input type="checkbox" name="anytime"> Anytime${anytimeInfo()}</label><label><input type="checkbox" name="allDay"> All day${allDayInfo()}</label></div>
 <div class="muted qlabel">Assigned team</div><div class="team-pick">${team.map((s) => `<label><input type="checkbox" name="staff" value="${s.id}">${avatarHtml(s, 24)}${esc(s.name)}</label>`).join('') || '<span class="muted">Add team members on Manage Team first</span>'}</div>
 <label>Notes<textarea name="description" rows="3"></textarea></label><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save task</button></div></form>`);
   const f = $('form', mb); f.title.focus();
@@ -4020,7 +4019,7 @@ ${mField('Status', `<select name="status">${[['scheduled', 'Scheduled'], ['compl
     const f = mSheet('Scheduled visit', `${mField('Date', `<input type="date" name="date" value="${esc(j.date || ymd(new Date()))}">`)}
 <div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}">`)}</div>
 ${mField('Ends on (if it runs several days)', `<input type="date" name="endDate" value="${esc(j.endDate || '')}">`)}<label class="m-chk"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label>
-<label class="m-chk"><input type="checkbox" name="anytime" ${j.anytime && !j.allDay ? 'checked' : ''}> Anytime${anytimeInfo()}</label><label class="m-chk"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day${allDayInfo()}</label>${repeatCard(j, j.date || ymd(new Date()))}`, { full: true, foot: mSaveBtn() });
+<div class="ad-row"><label class="m-chk"><input type="checkbox" name="anytime" ${j.anytime && !j.allDay ? 'checked' : ''}> Anytime${anytimeInfo()}</label><label class="m-chk"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day${allDayInfo()}</label></div>${repeatCard(j, j.date || ymd(new Date()))}`, { full: true, foot: mSaveBtn() });
     wireRepeat(f);
     onSubmit(f, async (fd) => {
       const b = { date: fd.get('date'), endDate: fd.get('endDate') || '', skipWeekends: !!fd.get('skipWeekends'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay') };
@@ -4472,8 +4471,7 @@ function askJobAfterDeposit(id) {
 A.quoteToJob = (d) => {
   const q = byId(D.quotes, d.id);
   const mb = modal(`Schedule job from ${q.number}`, `<form><div class="row3"><label>Date<input type="date" name="date" required value="${ymd(addDays(new Date(), 1))}"></label><label>Start<input type="time" name="startTime" value="09:00"></label><label>End<input type="time" name="endTime" value="11:00"></label></div>
-<div class="chk"><label><input type="checkbox" name="anytime"> Anytime${anytimeInfo()}</label></div>
-<div class="chk"><label><input type="checkbox" name="allDay"> All day${allDayInfo()}</label></div>
+<div class="chk"><label><input type="checkbox" name="anytime"> Anytime${anytimeInfo()}</label><label><input type="checkbox" name="allDay"> All day${allDayInfo()}</label></div>
 <div class="muted">Assign staff</div><div class="chk">${D.staff.filter((s) => s.status !== 'deactivated').map((s) => `<label><input type="checkbox" name="staff" value="${s.id}">${esc(s.name)}</label>`).join('')}</div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Create job</button></div></form>`);
   const f = $('form', mb); const any = f.elements.anytime;
@@ -5031,8 +5029,7 @@ ${!canDo('jobs.prices') ? '' : itemsCard(items, '<div class="jdeposit"></div>', 
 <div class="qcard"><h2>Scheduled visit</h2><div class="row3"><label>Date<input type="date" name="date" required value="${esc(j.date || p.date || ymd(new Date()))}"></label>
 <label>Start<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}"></label><label>End<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}"></label></div>
 <div class="row3 jdays"><label>Ends on <span class="muted">(if it runs several days)</span><input type="date" name="endDate" value="${esc(j.endDate || '')}"></label><label class="switchline jskip"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label></div>
-<label class="switchline"><input type="checkbox" name="anytime" ${j.anytime && !j.allDay ? 'checked' : ''}> Anytime${anytimeInfo()}</label>
-<label class="switchline"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day${allDayInfo()}</label>
+<div class="ad-row"><label class="switchline"><input type="checkbox" name="anytime" ${j.anytime && !j.allDay ? 'checked' : ''}> Anytime${anytimeInfo()}</label><label class="switchline"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day${allDayInfo()}</label></div>
 ${repeatCard(j, j.date || p.date || ymd(new Date()))}
 <div class="muted qlabel">Assigned team</div><div class="team-pick">${team.map((s) => `<label><input type="checkbox" name="staff" value="${s.id}" ${(j.staffIds || []).includes(s.id) ? 'checked' : ''}>${avatarHtml(s, 24)}${esc(s.name)}</label>`).join('') || '<span class="muted">Add team members on Manage Team first</span>'}</div>
 <label>Instructions<textarea name="description" rows="3" placeholder="What the team needs to know for this visit">${esc(j.description || '')}</textarea></label></div>
