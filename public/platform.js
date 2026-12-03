@@ -1678,6 +1678,12 @@ A.lcSettings = () => {
 <p style="margin:-2px 0 12px"><button type="button" class="btn alt sm" data-act="lcInTest">Test</button> <span class="muted" id="lcInMsg" style="font-size:13px"></span></p>
 ${(() => { const l = s.inbox.last; if (!s.inbox.on || !l) return ''; const t = (x) => new Date(x).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<p class="${l.error || l.note ? 'lc-mailwarn' : 'muted'}" style="font-size:13px;margin:-6px 0 12px">Last checked ${t(l.at)}: ${l.error ? 'couldn’t read the mailbox: ' + esc(l.error) : 'OK'}${l.error ? '' : l.live ? ' (replies show within seconds)' : ' (checked every 15 seconds)'}${l.lastTook ? `. Last reply taken ${t(l.lastTook)}` : ''}${l.note ? '. ' + esc(l.note) : ''}</p>`; })()}
+<h3 style="margin:8px 0 4px;font-size:15px">Answer by text</h3>
+<p class="muted" style="font-size:13px;margin:0 0 8px">When someone asks for a person, and when they write more while Live chat isn’t open, you also get a text from your Twilio number. Text back to answer the chat you were last texted about. To answer a different chat, start with its code from the text, like <code>#4f2a Thanks, I’ll check</code>.${s.textReady ? '' : ' <strong>Needs Twilio:</strong> connect it in Alpha → Settings → Integrations → Text messages (Twilio).'}</p>
+<div class="lc-inbox"><label>Text chats to<input name="textTo" type="tel" value="${esc(s.textTo || '')}" maxlength="30" placeholder="Your mobile number (blank: no texts)" autocomplete="tel"></label>
+<label>Sign text replies as<input name="textAs" value="${esc(s.textAs || '')}" maxlength="40" placeholder="Support"></label></div>
+${(() => { const l = s.textLast; if (!s.textTo || !l) return ''; const t = new Date(l.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return `<p class="${l.status === 'sent' ? 'muted' : 'lc-mailwarn'}" style="font-size:13px;margin:-6px 0 12px">Last text ${t}: ${l.status === 'sent' ? 'sent' : 'didn’t go out: ' + esc(l.detail || l.status)}</p>`; })()}
 <h3 style="margin:8px 0 4px;font-size:15px">Files</h3>
 <label class="switchline"><input type="checkbox" name="files" ${s.files !== false ? 'checked' : ''}> Let people attach photos and files (up to 10 MB: photos, PDFs, Word, Excel, CSV, text)</label>
 <label style="max-width:320px">Delete files after (days; 0 keeps them)<input type="number" name="fileDays" min="0" max="3650" value="${esc(s.fileDays ?? 90)}"></label>
@@ -1709,7 +1715,7 @@ ${(() => { const l = s.inbox.last; if (!s.inbox.on || !l) return ''; const t = (
     e.preventDefault(); const f = e.target;
     // without an AI key the AI switch is greyed out, so the saved choice is kept
     const b = { on: f.on.checked, ai: LC.ai ? f.ai.checked : LC.settings.ai, where: [...f.querySelectorAll('[name=where]:checked')].map((x) => x.value), botName: f.botName.value, botPhoto: f.botPhoto.value, botPersonality: f.botPersonality.value, greeting: f.greeting.value, offline: f.offline.value, contactUrl: f.contactUrl.value, files: f.files.checked, fileDays: f.fileDays.value,
-      notifyTo: f.notifyTo.value,
+      notifyTo: f.notifyTo.value, textTo: f.textTo.value, textAs: f.textAs.value,
       inbox: { on: f.inOn.checked, address: f.inAddress.value, host: f.inHost.value, port: f.inPort.value, user: f.inUser.value, pass: f.inPass.value },
       hours: { on: f.hoursOn.checked, tz: f.tz.value, open: f.open.value, close: f.close.value, days: [...f.querySelectorAll('[name=day]:checked')].map((x) => +x.value) },
       answers: [...f.querySelectorAll('.lc-ans')].map((r) => ({ q: r.querySelector('[name=q]').value, keywords: r.querySelector('[name=keywords]').value, a: r.querySelector('[name=a]').value })) };

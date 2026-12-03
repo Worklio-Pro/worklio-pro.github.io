@@ -599,6 +599,7 @@ function smsInbound(b) {
   if (!key) return;
   const word = text.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
   const kind = SMS_STOP.test(word) ? 'optout' : SMS_START.test(word) ? 'optin' : SMS_HELP.test(word) ? 'help' : 'reply';
+  if (kind === 'reply' && chat.fromText(from, text)) return; // your own phone texting back about a live chat (Alpha → Messages → Live chat → Settings → Answer by text)
   // each account with a client at this number, and when it last texted them
   const hits = [];
   for (const t of tenancy.platform().tenants) {
@@ -7536,7 +7537,7 @@ const legal = require('./lib/legal');
 const dataImport = require('./lib/data-import')({ db, save, uid, token, iso, round2, computeTotals, cleanCat, invoiceCredits, nextNumber, docPrefix, NUMBERING });
 const platformApp = require('./lib/platform')({
   hashPassword, checkPassword, sha, normEmail, cookies, tooMany, recordFailure, clearFailures: (k) => failures.delete(k),
-  createOwner, ownerLink, sendVerifyEmail, sendBillingFailed, sendPasswordReset, loginsFor, handoffUrl, tenantStats, endSupportSessions, sendEmail, sendTemplate, sendSms, emailProvider: serverEmailProvider, applyStripeSession, syncStripeAccount, resetDemo, saveConnection, saveAccounting, saveSlack, setCompanyEmail: (e) => { if (!db.company.email) { db.company.email = e; save(); } }, setCompanyPhone: (p) => { if (p && !db.company.phone) { db.company.phone = p; save(); } },
+  createOwner, ownerLink, sendVerifyEmail, sendBillingFailed, sendPasswordReset, loginsFor, handoffUrl, tenantStats, endSupportSessions, sendEmail, sendTemplate, sendSms, smsReady, emailProvider: serverEmailProvider, applyStripeSession, syncStripeAccount, resetDemo, saveConnection, saveAccounting, saveSlack, setCompanyEmail: (e) => { if (!db.company.email) { db.company.email = e; save(); } }, setCompanyPhone: (p) => { if (p && !db.company.phone) { db.company.phone = p; save(); } },
   setCompanyIndustry: (i) => { Object.assign(db.company, i); save(); },
   planProduct, // the Stripe product for a plan (Alpha → an account → Subscription → Change plan)
   planItem, seatItem, seatParams, extraCount, extraLines, matrixItem, addonItem, syncSeats, // a subscription’s plan line, extra logins line and add-on lines
