@@ -2210,7 +2210,7 @@ A.propTask = (d) => {
   const mb = modal('New task', `<form><p class="muted" style="margin-top:0">For ${esc(c.name)}${p ? ` at ${esc(propAddr(p))}` : ''}</p><label>Title<input name="title" required></label>
 <div class="row3"><label>Date<input type="date" name="date" required value="${ymd(new Date())}"></label><label>Start<input type="time" name="startTime" value="09:00"></label><label>End<input type="time" name="endTime" value="10:00"></label></div>
 <div class="chk"><label><input type="checkbox" name="anytime"> Anytime that day (no set time)</label></div>
-<div class="chk"><label><input type="checkbox" name="allDay"> All day (nothing else can be booked that day)</label></div>
+<div class="chk"><label><input type="checkbox" name="allDay"> All day${allDayInfo()}</label></div>
 <div class="muted qlabel">Assigned team</div><div class="team-pick">${team.map((s) => `<label><input type="checkbox" name="staff" value="${s.id}">${avatarHtml(s, 24)}${esc(s.name)}</label>`).join('') || '<span class="muted">Add team members on Manage Team first</span>'}</div>
 <label>Notes<textarea name="description" rows="3"></textarea></label><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save task</button></div></form>`);
   const f = $('form', mb); f.title.focus();
@@ -4020,7 +4020,7 @@ ${mField('Status', `<select name="status">${[['scheduled', 'Scheduled'], ['compl
     const f = mSheet('Scheduled visit', `${mField('Date', `<input type="date" name="date" value="${esc(j.date || ymd(new Date()))}">`)}
 <div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}">`)}</div>
 ${mField('Ends on (if it runs several days)', `<input type="date" name="endDate" value="${esc(j.endDate || '')}">`)}<label class="m-chk"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label>
-<label class="m-chk"><input type="checkbox" name="anytime" ${j.anytime ? 'checked' : ''}> Anytime that day (no set time)</label><label class="m-chk"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day (nothing else can be booked that day)</label>${repeatCard(j, j.date || ymd(new Date()))}`, { full: true, foot: mSaveBtn() });
+<label class="m-chk"><input type="checkbox" name="anytime" ${j.anytime && !j.allDay ? 'checked' : ''}> Anytime that day (no set time)</label><label class="m-chk"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day${allDayInfo()}</label>${repeatCard(j, j.date || ymd(new Date()))}`, { full: true, foot: mSaveBtn() });
     wireRepeat(f);
     onSubmit(f, async (fd) => {
       const b = { date: fd.get('date'), endDate: fd.get('endDate') || '', skipWeekends: !!fd.get('skipWeekends'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay') };
@@ -4473,14 +4473,14 @@ A.quoteToJob = (d) => {
   const q = byId(D.quotes, d.id);
   const mb = modal(`Schedule job from ${q.number}`, `<form><div class="row3"><label>Date<input type="date" name="date" required value="${ymd(addDays(new Date(), 1))}"></label><label>Start<input type="time" name="startTime" value="09:00"></label><label>End<input type="time" name="endTime" value="11:00"></label></div>
 <div class="chk"><label><input type="checkbox" name="anytime"> Anytime that day (no set time)</label></div>
-<div class="chk"><label><input type="checkbox" name="allDay"> All day (nothing else can be booked that day)</label></div>
+<div class="chk"><label><input type="checkbox" name="allDay"> All day${allDayInfo()}</label></div>
 <div class="muted">Assign staff</div><div class="chk">${D.staff.filter((s) => s.status !== 'deactivated').map((s) => `<label><input type="checkbox" name="staff" value="${s.id}">${esc(s.name)}</label>`).join('')}</div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Create job</button></div></form>`);
   const f = $('form', mb); const any = f.elements.anytime;
-  any.addEventListener('change', () => { f.elements.startTime.disabled = f.elements.endTime.disabled = any.checked; });
+  const noTime = () => { f.elements.startTime.disabled = f.elements.endTime.disabled = any.checked || f.elements.allDay.checked; }; any.addEventListener('change', noTime); f.elements.allDay.addEventListener('change', noTime);
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const fd = new FormData(e.target);
-    if (!any.checked && fd.get('endTime') <= fd.get('startTime')) { toast('End time must be after start time', true); return; }
+    if (!any.checked && !f.elements.allDay.checked && fd.get('endTime') <= fd.get('startTime')) { toast('End time must be after start time', true); return; }
     const job = await api('POST', `/api/quotes/${q.id}/convert-to-job`, { date: fd.get('date'), startTime: fd.get('startTime') || '', endTime: fd.get('endTime') || '', anytime: any.checked || f.elements.allDay.checked, allDay: f.elements.allDay.checked, staffIds: fd.getAll('staff') });
     closeModal(); toast('Job scheduled'); navigate('/jobs/edit?id=' + job.id);
   });
@@ -5031,8 +5031,8 @@ ${!canDo('jobs.prices') ? '' : itemsCard(items, '<div class="jdeposit"></div>', 
 <div class="qcard"><h2>Scheduled visit</h2><div class="row3"><label>Date<input type="date" name="date" required value="${esc(j.date || p.date || ymd(new Date()))}"></label>
 <label>Start<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}"></label><label>End<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}"></label></div>
 <div class="row3 jdays"><label>Ends on <span class="muted">(if it runs several days)</span><input type="date" name="endDate" value="${esc(j.endDate || '')}"></label><label class="switchline jskip"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label></div>
-<label class="switchline"><input type="checkbox" name="anytime" ${j.anytime ? 'checked' : ''}> Anytime that day (no set time)</label>
-<label class="switchline"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day (nothing else can be booked that day)</label>
+<label class="switchline"><input type="checkbox" name="anytime" ${j.anytime && !j.allDay ? 'checked' : ''}> Anytime that day (no set time)</label>
+<label class="switchline"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day${allDayInfo()}</label>
 ${repeatCard(j, j.date || p.date || ymd(new Date()))}
 <div class="muted qlabel">Assigned team</div><div class="team-pick">${team.map((s) => `<label><input type="checkbox" name="staff" value="${s.id}" ${(j.staffIds || []).includes(s.id) ? 'checked' : ''}>${avatarHtml(s, 24)}${esc(s.name)}</label>`).join('') || '<span class="muted">Add team members on Manage Team first</span>'}</div>
 <label>Instructions<textarea name="description" rows="3" placeholder="What the team needs to know for this visit">${esc(j.description || '')}</textarea></label></div>
@@ -5766,6 +5766,11 @@ document.addEventListener('wheel', (e) => {
   if (side.scrollHeight <= side.clientHeight + 1) e.preventDefault();
 }, { passive: false });
 
-document.addEventListener('change', (e) => { const t = e.target; const f = t.form; if (!f || !f.elements.allDay || !f.elements.anytime || (t.name !== 'allDay' && t.name !== 'anytime')) return;
-  if (t.name === 'allDay' && t.checked && !f.elements.anytime.checked) { f.elements.anytime.checked = true; f.elements.anytime.dispatchEvent(new Event('change', { bubbles: true })); }
-  if (t.name === 'anytime' && !t.checked) f.elements.allDay.checked = false; });
+// Anytime or All day, never both: ticking one unticks the other
+document.addEventListener('change', (e) => { const t = e.target; const f = t.form; if (!f || !t.checked || !f.elements.allDay || !f.elements.anytime || (t.name !== 'allDay' && t.name !== 'anytime')) return;
+  const o = f.elements[t.name === 'allDay' ? 'anytime' : 'allDay']; if (o.checked) { o.checked = false; o.dispatchEvent(new Event('change', { bubbles: true })); } });
+// the "i" beside All day: what Anytime and All day each do. A button inside the label, so a click on it doesn't tick the box
+function allDayInfo() {
+  return `<span class="ad-i"><button type="button" class="est-i" aria-expanded="false" aria-label="Anytime or All day?" title="What's the difference?" onclick="event.preventDefault();var p=this.nextElementSibling;p.hidden=!p.hidden;this.setAttribute('aria-expanded',!p.hidden)">i</button><span class="ad-pop" hidden onclick="event.preventDefault()"><strong>Anytime</strong>: no set time. Other jobs, tasks and events can still be booked that day.<br><br><strong>All day</strong>: holds the whole day. Nothing else can be booked that day, and it can't go on a day that already has something booked.</span></span>`;
+}
+document.addEventListener('click', (e) => { document.querySelectorAll('.ad-pop:not([hidden])').forEach((p) => { if (!p.parentNode.contains(e.target)) { p.hidden = true; p.previousElementSibling.setAttribute('aria-expanded', 'false'); } }); });
