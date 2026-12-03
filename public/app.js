@@ -2615,12 +2615,15 @@ A.delClient = async (d) => { if (!confirm('Delete this client? Their quotes, job
 const PAY_METHODS = [['cash', 'Cash'], ['check', 'Check'], ['card', 'Credit/debit card'], ['bank', 'Bank payment'], ['zelle', 'Zelle'], ['cashapp', 'Cash App'], ['paypal', 'PayPal'], ['venmo', 'Venmo'], ['other', 'Other']];
 const payLabel = (m) => (PAY_METHODS.find(([k]) => k === m) || [, { stripe: 'Online card (Stripe)', demo: 'Demo checkout', manual: 'Other' }[m] || m || 'Other'])[1];
 const methodOptions = (sel) => PAY_METHODS.map(([k, l]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${l}</option>`).join('');
-function payDialog({ title, amount, max, method, note, save }) {
+// tip: on invoices, a Tip field for money the client added on top (starts from the tip they reported with a Zelle/Venmo… payment); not part of the invoice
+function payDialog({ title, amount, max, method, note, save, tip }) {
   const mb = modal(title, `<form class="pay-form">${note ? `<p class="notice">${esc(note)}</p>` : ''}
 <div class="row"><label class="fl"><span>Amount received</span><div class="affix"><i>$</i><input name="amount" type="number" step="0.01" min="0.01" ${max ? `max="${round2(max)}"` : ''} required value="${round2(amount || 0).toFixed(2)}"></div></label>
 <label class="fl"><span>Payment method</span><select name="method" required><option value="" disabled ${method ? '' : 'selected'}>Choose…</option>${methodOptions(method)}</select></label></div>
 <div class="row"><label class="fl"><span>Date received</span><input name="date" type="date" required max="${ymd(new Date())}" value="${ymd(new Date())}"></label>
 <label class="fl"><span>Reference (optional)</span><input name="reference" maxlength="120" placeholder="Check #, transaction ID or note"></label></div>
+${tip !== undefined ? `<div class="row"><label class="fl"><span>Tip (optional)</span><div class="affix"><i>$</i><input name="tip" type="number" step="0.01" min="0" placeholder="0.00" value="${tip > 0 ? round2(tip).toFixed(2) : ''}"></div></label>
+<p class="muted" style="align-self:end">Extra the client added on top. It isn’t part of the invoice.</p></div>` : ''}
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Record payment</button></div></form>`);
   $('form', mb).addEventListener('submit', async (e) => {
     e.preventDefault(); const body = Object.fromEntries(new FormData(e.target)); const btn = $('.foot .btn:not(.alt)', mb);
@@ -4679,7 +4682,8 @@ A.sendReceipt = (d) => { const i = byId(D.invoices, d.id); const c = byId(D.clie
 A.collectPayment = (d) => {
   const inv = byId(D.invoices, d.id); const owed = invBalance(inv);
   payDialog({ title: `Collect payment · ${inv.number}`, amount: owed, max: owed, method: inv.zelleSentAt ? sentVia(inv) : '',
-    note: inv.zelleSentAt ? `The client reported sending this by ${sentName(inv)}. Check that it arrived before recording it.` : '',
+    note: inv.zelleSentAt ? `The client reported sending this by ${sentName(inv)}${inv.sentTip > 0 ? `, plus a ${money(inv.sentTip)} tip` : ''}. Check that it arrived before recording it.` : '',
+    tip: inv.zelleSentAt ? inv.sentTip || 0 : 0,
     async save(body) { const r = await api('POST', `/api/invoices/${inv.id}/payments`, body); toast(r.status === 'paid' ? `${inv.number} is paid in full` : `Payment recorded. ${money(r.balanceDue)} still owed`); refresh(); } });
   // paying by card with no reader: the client scans the invoice's QR code and pays on their own phone
   const f = $('#overlay .pay-form'); if (f && owed > 0) f.insertAdjacentHTML('afterbegin', `<button type="button" class="pq-offer" data-act="payQr" data-id="${inv.id}">${QM.qr}<span><strong>Client paying by card?</strong> Show a QR code they scan to pay on their phone</span></button>`);

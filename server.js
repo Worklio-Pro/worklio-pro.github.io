@@ -3643,14 +3643,18 @@ function docPdfIn(kind, d) {
 // An invoice keeps a list of payments (part payments allowed); it becomes "paid" once they cover the balance.
 // A quote deposit records one payment. Online card payments through Stripe use the method "stripe".
 const PAY_METHODS = { other: 'Other', bank: 'Bank payment', cash: 'Cash', check: 'Check', card: 'Credit/debit card', cashapp: 'Cash App', paypal: 'PayPal', venmo: 'Venmo', zelle: 'Zelle' };
-function readPayment(b, max) {
+// tips: an invoice payment can carry a tip on top (b.tip), kept apart from what goes toward the invoice, as online tips are
+function readPayment(b, max, tips) {
   const amount = round2(Number(b.amount));
   if (!(amount > 0)) return { error: 'Enter the amount received' };
   if (max !== undefined && amount > round2(max) + 0.004) return { error: `That's more than the ${money(max)} still owed` };
   if (!PAY_METHODS[b.method]) return { error: 'Choose how the payment was made' };
   const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : iso(new Date());
   if (date > iso(new Date())) return { error: 'The payment date can’t be in the future' };
-  return { payment: { amount, method: b.method, date, reference: String(b.reference || '').trim().slice(0, 120) } };
+  const tip = tips ? round2(Number(String(b.tip || '').replace(/[$,\s]/g, '')) || 0) : 0;
+  if (tip < 0) return { error: 'The tip can’t be less than zero' };
+  if (tip > tipMax(max ?? amount)) return { error: `A tip of more than ${money(tipMax(max ?? amount))} looks like a typo. Check the amount` };
+  return { payment: { amount, ...(tip > 0 ? { tip } : {}), method: b.method, date, reference: String(b.reference || '').trim().slice(0, 120) } };
 }
 // paid / reopened from the payments list (keeps the most recent payment's date and method on the invoice)
 function settleInvoice(inv) {
@@ -3670,7 +3674,7 @@ app.post('/api/invoices/:id/payments', (req, res) => {
   const inv = db.invoices.find((x) => x.id === req.params.id); if (!inv) return res.status(404).json({ error: 'Not found' });
   const owed = invoiceCredits(inv, true).balanceDue;
   if (!(owed > 0)) return res.status(400).json({ error: 'This invoice has nothing left to pay' });
-  const r = readPayment(req.body || {}, owed); if (r.error) return res.status(400).json({ error: r.error });
+  const r = readPayment(req.body || {}, owed, true); if (r.error) return res.status(400).json({ error: r.error });
   const u = currentUser(req);
   inv.payments = [...(inv.payments || []), { id: uid(), ...r.payment, recordedBy: u ? u.name : '', createdAt: new Date().toISOString() }];
   settleInvoice(inv); save(); res.status(201).json(withStatus(inv));
@@ -3796,31 +3800,34 @@ function offlineMethods(doc) {
   const c = db.company; const on = (k) => doc[k] !== 'off';
   return [c.zelleRecipient && on('allowZelle') ? { key: 'zelle', label: 'Zelle' } : null, ...PAY_APPS.filter((m) => c[m.field] && on(m.allow))].filter(Boolean);
 }
-// base: the page's address; "I've sent it" posts to base/sent/<method>
-function offlineBox(doc, amount, memo, base) {
+// base: the page's address; "I've sent it" posts to base/sent/<method>. tips (invoices, with tips on): each pop-up starts with Add a tip?,
+// the amount to send and the app's link follow the tip chosen ([data-amt], [data-href]), and the tip goes along with "I've sent it"
+function offlineBox(doc, amount, memo, base, tips) {
   const methods = offlineMethods(doc); if (!methods.length) return '';
   const wrap = (html) => `<div style="background:#f5f3ff;padding:16px;border-radius:8px;margin-top:16px;border:1px solid #c4b5fd">${html}</div>`;
-  if (doc.zelleSentAt) return wrap(`<p style="margin:0">✓ ${tx('You told us you sent this payment by {app} on {date}. We’ll confirm it once it arrives.', { app: esc(PAY_VIA[doc.sentVia] || 'Zelle'), date: esc(niceDate(doc.zelleSentAt)) })}</p>`);
-  const amt = (Math.round(amount * 100) / 100).toFixed(2); const sm = 'display:flex;align-items:center;justify-content:center;width:100%;box-sizing:border-box;min-height:50px;padding:12px 16px;font-size:16px;font-weight:600;line-height:1.3;text-align:center'; // big and full width, easy to tap
-  const sent = (m) => `<form method="post" action="${esc(`${base}/sent/${m.key}`)}" style="margin-top:10px"><button class="btn alt" style="${sm}">${tx('I’ve sent the payment by {app}', { app: esc(m.label) })}</button></form>`;
+  if (doc.zelleSentAt) return wrap(`<p style="margin:0">✓ ${tx('You told us you sent this payment by {app} on {date}. We’ll confirm it once it arrives.', { app: esc(PAY_VIA[doc.sentVia] || 'Zelle'), date: esc(niceDate(doc.zelleSentAt)) })}${doc.sentTip > 0 ? ' ' + tx('It includes a {tip} tip. Thank you!', { tip: money(doc.sentTip) }) : ''}</p>`);
+  const amt = (Math.round(amount * 100) / 100).toFixed(2); const show = `<strong data-amt>${money(amount)}</strong>`;
+  const head = (m) => `<h3 style="margin:0 32px 12px 0">${tx('Pay with {app}', { app: esc(m.label) })}</h3>${tips ? tipPicker(amount) : ''}`;
+  const sm = 'display:flex;align-items:center;justify-content:center;width:100%;box-sizing:border-box;min-height:50px;padding:12px 16px;font-size:16px;font-weight:600;line-height:1.3;text-align:center'; // big and full width, easy to tap
+  const sent = (m) => `<div style="margin-top:10px"><button class="btn alt" style="${sm}">${tx('I’ve sent the payment by {app}', { app: esc(m.label) })}</button></div>`;
   const box = (m) => {
     if (m.key === 'zelle') {
       const z = db.company.zelleRecipient;
-      return `<h3 style="margin:0 32px 12px 0">${tx('Pay with {app}', { app: 'Zelle' })}</h3>
-<p style="margin:0 0 6px">${tx('Send {amount} with Zelle to:', { amount: `<strong>${money(amount)}</strong>` })}</p>
+      return `${head(m)}
+<p style="margin:0 0 6px">${tx('Send {amount} with Zelle to:', { amount: show })}</p>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><strong style="font-size:18px">${esc(z)}</strong><button type="button" class="btn alt" style="${sm}" data-v="${esc(z)}" data-done="${esc(tx('Copied'))}" onclick="navigator.clipboard.writeText(this.dataset.v);this.textContent=this.dataset.done">${tx('Copy')}</button></div>
 ${db.company.zelleName ? `<div class="muted">${tx('Registered to {name}. Check this name before you send.', { name: esc(db.company.zelleName) })}</div>` : ''}
 <p class="muted" style="margin-bottom:0">${tx('Use your bank’s app or the Zelle app, and put {memo} in the memo.', { memo: `<strong>${esc(memo)}</strong>` })}</p>${sent(m)}`;
     }
     const h = db.company[m.field];
-    return `<h3 style="margin:0 32px 12px 0">${tx('Pay with {app}', { app: esc(m.label) })}</h3>
-<p style="margin:0 0 10px">${tx('Send {amount} to {to}.', { amount: `<strong>${money(amount)}</strong>`, to: `<strong>${esc(m.show(h))}</strong>` })}</p>
-<a class="btn" href="${esc(m.link(h, amt, memo))}" target="_blank" rel="noopener">${tx('Open {app}', { app: esc(m.label) })}</a>
+    return `${head(m)}
+<p style="margin:0 0 10px">${tx('Send {amount} to {to}.', { amount: show, to: `<strong>${esc(m.show(h))}</strong>` })}</p>
+<a class="btn" href="${esc(m.link(h, amt, memo))}"${tips ? ` data-href="${esc(m.link(h, '{amt}', memo))}"` : ''} target="_blank" rel="noopener">${tx('Open {app}', { app: esc(m.label) })}</a>
 <p class="muted" style="margin-bottom:0">${tx('Check the amount, and put {memo} in the note.', { memo: `<strong>${esc(memo)}</strong>` })}</p>${sent(m)}`;
   };
   // one tile per app in its brand colors; tapping it opens that app's instructions in a pop-up (a <dialog>)
   const tile = (m) => `<button type="button" class="pa-t pa-${m.key}" data-pay="${m.key}" aria-haspopup="dialog" aria-label="${tx('Pay with {app}', { app: esc(m.label) })}">${PAY_TILE[m.key]}</button>`;
-  const pop = (m) => `<dialog class="pa-d" id="pa-${m.key}" aria-label="${tx('Pay with {app}', { app: esc(m.label) })}"><button type="button" class="pa-x" data-close aria-label="${tx('Close')}">×</button>${box(m)}</dialog>`;
+  const pop = (m) => `<dialog class="pa-d" id="pa-${m.key}" aria-label="${tx('Pay with {app}', { app: esc(m.label) })}"><button type="button" class="pa-x" data-close aria-label="${tx('Close')}">×</button><form method="post" action="${esc(`${base}/sent/${m.key}`)}">${box(m)}</form></dialog>`;
   return `<style>.pa{margin-top:16px}.pa-h{font-weight:600;margin:0 0 8px}.pa-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
 .pa-t{display:flex;align-items:center;justify-content:center;gap:6px;height:54px;border-radius:10px;border:1px solid transparent;cursor:pointer;font:700 19px/1 system-ui,-apple-system,sans-serif;color:#fff;padding:0 10px}
 .pa-t:focus-visible{outline:3px solid #2563eb;outline-offset:2px}.pa-t:hover{filter:brightness(1.06)}
@@ -4156,8 +4163,9 @@ function tellBusinessSent(via, what, amount, clientName) {
   sendTemplate('zelleReported', db.company.email, { client: clientName || 'A client', amount: money(amount), what, method: PAY_VIA[via], business: db.company.name, account_url: baseUrl() }).catch(() => {});
 }
 
-// Add a tip: No tip / 10% / 15% / 20% / Other; the pay button shows the new total as they choose (Checkout gets a separate Tip line)
-function tipPicker(due, methods) {
+// Add a tip: No tip / 10% / 15% / 20% / Other; the pay button shows the new total as they choose (Checkout gets a separate Tip line).
+// Also in each Zelle / Venmo / Cash App / PayPal pop-up (offlineBox), where the amount to send ([data-amt]) and the app's link ([data-href]) follow it.
+function tipPicker(due) {
   const c = esc(db.company.brandColor);
   const opt = (v, label, sub, on) => `<label class="tip-o"><input type="radio" name="tipPct" value="${v}" ${on ? 'checked' : ''}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
   return `<style>.tip{border:0;margin:0 0 14px;padding:0;min-width:0}.tip legend{font-weight:600;margin-bottom:8px;padding:0}.tip-g{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.tip-o{position:relative}.tip-o input{position:absolute;opacity:0;pointer-events:none}
@@ -4165,13 +4173,14 @@ function tipPicker(due, methods) {
 .tip-o input:checked+span{border-color:${c};box-shadow:0 0 0 1px ${c};font-weight:600}.tip-o input:focus-visible+span{outline:2px solid ${c};outline-offset:2px}
 .tip-x{display:none;margin-top:10px}.tip-x.on{display:block}@media(max-width:420px){.tip-g{grid-template-columns:repeat(3,1fr)}}</style>
 <fieldset class="tip"><legend>${tx('Add a tip?')}</legend><div class="tip-g">${opt('0', tx('No tip'), '', true)}${TIP_PCTS.map((p) => opt(p, p + '%', `<i data-p="${p}" style="font-style:normal">${money(round2(due * p / 100))}</i>`)).join('')}${opt('other', tx('Other'), '')}</div>
-<label class="tip-x" id="tipX">${tx('Tip amount')}<input name="tipAmount" type="text" inputmode="decimal" placeholder="$0.00" autocomplete="off"></label>
+<label class="tip-x">${tx('Tip amount')}<input name="tipAmount" type="text" inputmode="decimal" placeholder="$0.00" autocomplete="off"></label>
 <p class="muted" style="margin:8px 0 0">${tx('Tips go to {name}.', { name: esc(db.company.name) })}</p></fieldset>
-<script>(function(){var due=${due},max=${tipMax(due)},inc=${JSON.stringify(tx(' (includes {tip} tip)')).replace(/</g, '\\u003c')},f=document.currentScript.closest('form'),x=f.querySelector('#tipX'); 
+<script>(function(){var due=${due},max=${tipMax(due)},inc=${JSON.stringify(tx(' (includes {tip} tip)')).replace(/</g, '\\u003c')},f=document.currentScript.closest('form'),x=f.querySelector('.tip-x');
 function m(v){return '$'+v.toFixed(2).replace(/\\B(?=(\\d{3})+(?!\\d))/g,',')}
 function tip(){var c=f.querySelector('[name=tipPct]:checked'),v=c?c.value:'0';x.classList.toggle('on',v==='other');if(v==='other'){var t=parseFloat(String(f.tipAmount.value).replace(/[$,\\s]/g,''));return t>0?Math.min(Math.round(t*100)/100,max):0}return Math.round(base()*Number(v))/100}
 function base(){return f._amt?f._amt():due}
-function up(){var a=base(),t=tip();f.querySelectorAll('[data-p]').forEach(function(i){i.textContent=m(Math.round(a*Number(i.getAttribute('data-p')))/100)});f.querySelectorAll('.payBtn').forEach(function(b){b.textContent=b.getAttribute('data-base').replace('$0.00',m(a+t))+(t>0?inc.replace('{tip}',m(t)):'')})}f._up=up;
+function up(){var a=base(),t=tip();f.querySelectorAll('[data-p]').forEach(function(i){i.textContent=m(Math.round(a*Number(i.getAttribute('data-p')))/100)});f.querySelectorAll('.payBtn').forEach(function(b){b.textContent=b.getAttribute('data-base').replace('$0.00',m(a+t))+(t>0?inc.replace('{tip}',m(t)):'')});
+f.querySelectorAll('[data-amt]').forEach(function(e){e.textContent=m(a+t)+(t>0?inc.replace('{tip}',m(t)):'')});f.querySelectorAll('[data-href]').forEach(function(e){e.href=e.getAttribute('data-href').replace('{amt}',(a+t).toFixed(2))})}f._up=up;
 f.addEventListener('change',function(e){up();if(e.target.value==='other')f.tipAmount.focus()});f.tipAmount.addEventListener('input',up);document.addEventListener('DOMContentLoaded',up);})();</script>`;
 }
 // partial payments (the invoice's allowPartial 'on'): the client types how much to pay now, at least $1 (or the whole balance when it's less) and no more than the balance
@@ -4208,9 +4217,9 @@ app.get('/pay/:token', (req, res) => {
   const live = !!stripeKey(); const on = (k) => inv[k] !== 'off'; const methods = onlineMethods('invoice', inv);
   const account = db.invoices.filter((i) => i.clientId === inv.clientId && i.status !== 'paid' && i.status !== 'draft').reduce((s, i) => s + withStatus(i).balanceDue, 0);
   const card = !methods.length ? '' : live
-    ? `<form method="post" action="/pay/${esc(inv.token)}/checkout">${inv.allowPartial === 'on' && due > 0 ? partPicker(due) : ''}${paySettings().tips && due > 0 ? tipPicker(due, methods) : ''}<div style="display:flex;gap:8px;flex-wrap:wrap">${payButtons(methods, due)}</div></form>`
+    ? `<form method="post" action="/pay/${esc(inv.token)}/checkout">${inv.allowPartial === 'on' && due > 0 ? partPicker(due) : ''}${paySettings().tips && due > 0 ? tipPicker(due) : ''}<div style="display:flex;gap:8px;flex-wrap:wrap">${payButtons(methods, due)}</div></form>`
     : '';
-  const zelle = offlineBox(inv, due, `${tx('Invoice')} ${inv.number}`, `/pay/${inv.token}`);
+  const zelle = offlineBox(inv, due, `${tx('Invoice')} ${inv.number}`, `/pay/${inv.token}`, paySettings().tips && due > 0);
   const preview = !!currentUser(req); const payOff = (html) => (preview ? previewOff(html, 'opacity:.55') : html);
   const previewNote = preview ? `<p style="margin:12px 0;padding:12px 16px;border-radius:10px;background:#fdf2dc;color:#6b4a00;font-size:14px">${PREVIEW_NOTE}</p>` : '';
   res.send(shell(`${tx('Invoice')} ${inv.number}`, `<h1>${tx('Invoice')} ${esc(inv.number)} <span class="badge ${st === 'paid' ? 'paid' : ''}">${esc(stName)}</span></h1>
@@ -4231,7 +4240,11 @@ const invoiceSent = (req, res) => {
   const inv = db.invoices.find((x) => x.token === req.params.token);
   if (!inv) return res.status(404).send('Not found');
   const via = req.params.via || 'zelle';
-  if (inv.status !== 'paid' && !inv.zelleSentAt && offlineMethods(inv).some((m) => m.key === via)) { inv.zelleSentAt = iso(new Date()); inv.sentVia = via; save(); tellBusinessSent(via, `invoice ${inv.number}`, withStatus(inv).balanceDue, findClient(inv.clientId)?.name); }
+  if (inv.status !== 'paid' && !inv.zelleSentAt && offlineMethods(inv).some((m) => m.key === via)) {
+    const due = withStatus(inv).balanceDue; const tip = paySettings().tips ? readTip(req.body || {}, due) : 0; // the tip picked in the pop-up; Collect payment starts from it (sentTip)
+    Object.assign(inv, { zelleSentAt: iso(new Date()), sentVia: via }); if (tip > 0) inv.sentTip = tip; else delete inv.sentTip; save();
+    tellBusinessSent(via, `invoice ${inv.number}${tip > 0 ? ` (including a ${money(tip)} tip)` : ''}`, round2(due + tip), findClient(inv.clientId)?.name);
+  }
   res.redirect(`/pay/${inv.token}`);
 };
 app.post('/pay/:token/sent/:via', invoiceSent); app.post('/pay/:token/zelle-sent', invoiceSent);
