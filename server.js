@@ -3576,7 +3576,7 @@ function docPdfIn(kind, d) {
   const gray = '#475569'; const soft = '#64748b';
   // the business, and the document's number and dates
   pdf.text(L, y, co.name || '', { size: 18, bold: true }); y += 18;
-  for (const t of [co.address, [co.phone ? fmtUsPhone(co.phone) : '', co.email].filter(Boolean).join('  ·  '), co.website, !q && co.taxIdNumber ? `${co.taxIdName || tx('Tax ID')}: ${co.taxIdNumber}` : ''].filter(Boolean)) y = pdf.para(L, y, t, 300, { size: 10, color: gray, lineHeight: 14 });
+  for (const t of [co.address, co.phone ? fmtUsPhone(co.phone) : '', co.email, co.website, !q && co.taxIdNumber ? `${co.taxIdName || tx('Tax ID')}: ${co.taxIdNumber}` : ''].filter(Boolean)) y = pdf.para(L, y, t, 300, { size: 10, color: gray, lineHeight: 14 });
   pdf.text(R, 64, tx(est ? 'ESTIMATE' : q ? 'QUOTE' : 'INVOICE'), { size: 18, bold: true, align: 'right' }); let ry = 84;
   for (const t of q ? [tx(est ? 'Estimate #{number}' : 'Quote #{number}', { number: d.number }), tx('Created {date}', { date: niceDate(String(d.createdAt || '').slice(0, 10)) })] : [tx('Invoice #{number}', { number: d.number }), tx('Issued {date}', { date: niceDate(d.issueDate) }), tx('Due {date}', { date: niceDate(d.dueDate) })]) { pdf.text(R, ry, t, { size: 10, color: gray, align: 'right' }); ry += 14; }
   y = Math.max(y, ry) + 14; pdf.line(L, y, R, y); y += 26;
@@ -3762,7 +3762,7 @@ function shell(title, inner, where = 'page') {
 h1{margin:0 0 4px;font-size:22px}table{width:100%;border-collapse:collapse;margin:16px 0}td,th{padding:8px 4px;border-bottom:1px solid #e5e7eb;text-align:left}.r{text-align:right}
 .btn{background:${esc(co.brandColor)};color:#fff;border:0;border-radius:8px;padding:12px 20px;font-size:16px;cursor:pointer}.btn.alt{background:#fff;color:#111;border:1px solid #d1d5db}.muted{color:#6b7280;font-size:14px}.badge{display:inline-block;padding:2px 10px;border-radius:99px;background:#e5e7eb;font-size:13px}.paid{background:#dcfce7;color:#166534}
 input{padding:10px;border:1px solid #d1d5db;border-radius:8px;width:100%;box-sizing:border-box;margin:4px 0 10px}select.ph-cc{padding:10px 8px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#111}</style><script src="/phone.js?v=2" defer></script></head><body><div class="card">
-<div class="sh-head" style="display:flex;align-items:center;gap:12px;margin-bottom:16px">${co.logo ? `<img src="${esc(co.logo)}" style="height:48px">` : ''}<div><strong>${esc(co.name)}</strong><div class="muted">${esc(co.email)} · ${esc(co.phone)}</div></div></div>${inner}</div>${poweredBy.html(where, tx)}</body></html>`;
+<div class="sh-head" style="display:flex;align-items:center;gap:12px;margin-bottom:16px">${co.logo ? `<img src="${esc(co.logo)}" style="height:48px">` : ''}<div><strong>${esc(co.name)}</strong>${co.phone ? `<div class="muted">${esc(fmtUsPhone(co.phone))}</div>` : ""}${co.email ? `<div class="muted">${esc(co.email)}</div>` : ""}</div></div>${inner}</div>${poweredBy.html(where, tx)}</body></html>`;
 }
 // a sub item at $0: the client sees "Included" instead of prices
 const included = (i) => !!i.sub && !(i.qty * i.price);
