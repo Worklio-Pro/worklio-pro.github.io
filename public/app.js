@@ -5109,6 +5109,10 @@ function mSignPad({ icon, label, amount, name = '', save }) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = ctx.fillStyle = ink;
   };
   fit(); const watch = new ResizeObserver(() => { if (page.isConnected) fit(); else watch.disconnect(); }); watch.observe(pad);
+  // phones are kept upright everywhere else (index.html); while signing the phone may turn sideways, and it's held upright again once the pad closes
+  const so = window.screen && screen.orientation; try { if (so && so.unlock) so.unlock(); } catch (e) { /* not supported: rotation was never locked */ }
+  const gone = new MutationObserver(() => { if (page.isConnected) return; gone.disconnect(); if ($('.sg-page')) return; try { if (so && so.lock && Math.min(screen.width, screen.height) < 500 && matchMedia('(display-mode: standalone)').matches) so.lock('portrait').catch(() => {}); } catch (e) { /* not supported */ } });
+  gone.observe(document.body, { childList: true });
   const at = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   cv.addEventListener('pointerdown', (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); last = at(e); ctx.beginPath(); ctx.arc(last.x, last.y, 1.3, 0, Math.PI * 2); ctx.fill(); inked = true; pad.classList.add('inked'); });
   cv.addEventListener('pointermove', (e) => { if (!last) return; e.preventDefault(); const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ev of (evs.length ? evs : [e])) { const p = at(ev); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; } });
