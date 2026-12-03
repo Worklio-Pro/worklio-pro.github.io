@@ -372,7 +372,7 @@ const withStatus = (inv) => ({ ...inv, displayStatus: invoiceStatus(inv), ...inv
 
 // ---------- messaging adapters (email / SMS) ----------
 // minimal SMTP client over TLS (port 465): enough to send through Gmail with an app password, no npm packages
-function smtpSend({ host, port, user, pass }, { from, fromName, to, replyTo, subject, text, html, attachments = [] }) {
+function smtpSend({ host, port, user, pass }, { from, fromName, to, replyTo, subject, text, html, attachments = [], unsubscribe = '' }) {
   const clean = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim(); // no header injection
   const word = (s) => (/[^\x20-\x7e]/.test(s) ? `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=` : s);
   const b64 = (s) => Buffer.from(String(s)).toString('base64').replace(/.{76}/g, '$&\r\n');
@@ -386,6 +386,8 @@ function smtpSend({ host, port, user, pass }, { from, fromName, to, replyTo, sub
   const msg = [
     `From: ${/[^\x20-\x7e]/.test(clean(fromName)) ? word(clean(fromName)) : `"${clean(fromName).replace(/["\\]/g, '')}"`} <${clean(from)}>`,
     `To: <${clean(to)}>`, ...(replyTo ? [`Reply-To: <${clean(replyTo)}>`] : []),
+    // one-click unsubscribe (RFC 8058): Gmail and Yahoo show an Unsubscribe button that POSTs to the link
+    ...(unsubscribe ? [`List-Unsubscribe: <${clean(unsubscribe)}>`, 'List-Unsubscribe-Post: List-Unsubscribe=One-Click'] : []),
     `Subject: ${word(clean(subject))}`, `Date: ${new Date().toUTCString()}`,
     `Message-ID: <${crypto.randomUUID()}@${clean(from).split('@')[1] || 'localhost'}>`,
     'MIME-Version: 1.0',
@@ -422,9 +424,10 @@ const smsReady = () => !!envTwilio();
 const platformSmtp = () => { const m = tenancy.platform().mailServer; return m && m.host && m.user && m.pass ? m : null; };
 const serverEmailProvider = () => (platformSmtp() ? 'Mail server' : process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD ? 'Gmail' : process.env.SENDGRID_API_KEY && process.env.EMAIL_FROM ? 'SendGrid' : '');
 const emailProvider = serverEmailProvider;
-async function sendgridSend(key, { from, fromName, to, replyTo, subject, text, html, attachments = [] }) {
+async function sendgridSend(key, { from, fromName, to, replyTo, subject, text, html, attachments = [], unsubscribe = '' }) {
   const msg = { personalizations: [{ to: [{ email: to }] }], from: { email: from, name: fromName }, subject, content: [{ type: 'text/plain', value: text }, ...(html ? [{ type: 'text/html', value: html }] : [])] };
   if (replyTo) msg.reply_to = { email: replyTo };
+  if (unsubscribe) msg.headers = { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
   if (attachments.length) msg.attachments = attachments.map((a) => ({ filename: a.name, type: a.type, content: Buffer.from(a.content).toString('base64'), disposition: 'attachment' }));
   const r = await fetch('https://api.sendgrid.com/v3/mail/send', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(msg) });
   if (r.ok) return;
@@ -432,7 +435,7 @@ async function sendgridSend(key, { from, fromName, to, replyTo, subject, text, h
   throw new Error(`${r.status}: ${(j.errors || []).map((e) => e.message).join('; ') || 'request rejected'}`);
 }
 // server: true sends through the server's own settings even inside an account (platform emails, platform tests)
-async function sendEmail(to, subject, body, { server = false, replyTo: replyOverride = '', html = '', attachments = [] } = {}) { // attachments: [{ name, type, content }]
+async function sendEmail(to, subject, body, { server = false, replyTo: replyOverride = '', html = '', attachments = [], unsubscribe = '' } = {}) { // attachments: [{ name, type, content }]; unsubscribe: a one-click unsubscribe link (automation emails)
   if (!to) return { status: 'failed', detail: 'Client has no email address' };
   const { SENDGRID_API_KEY: key, EMAIL_FROM: from, GMAIL_USER: gUser, GMAIL_APP_PASSWORD: gPass } = process.env;
   // the server's email service is shared by every account. A business's emails (to its clients and team) carry its name, with replies to its email;
@@ -443,21 +446,21 @@ async function sendEmail(to, subject, body, { server = false, replyTo: replyOver
   const ms = platformSmtp();
   if (ms) {
     try {
-      await smtpSend({ host: ms.host, port: Number(ms.port) || 465, user: ms.user, pass: ms.pass }, { from: ms.from || ms.user, fromName: fromName || db.company.name, to, replyTo: replyTo || db.company.email, subject, text: body, html, attachments });
+      await smtpSend({ host: ms.host, port: Number(ms.port) || 465, user: ms.user, pass: ms.pass }, { from: ms.from || ms.user, fromName: fromName || db.company.name, to, replyTo: replyTo || db.company.email, subject, text: body, html, attachments, unsubscribe });
       return { status: 'sent', detail: `Mail server (${ms.host})` };
     } catch (e) { return { status: 'failed', detail: `Mail server ${ms.host}: ${e.message}${/^535/.test(e.message) ? ' (check the username and password in Alpha → Settings → Integrations)' : ''}` }; }
   }
   if (serverEmailProvider() === 'Gmail') {
     try {
       await smtpSend({ host: 'smtp.gmail.com', port: 465, user: gUser, pass: gPass.replace(/\s/g, '') },
-        { from: from || gUser, fromName: fromName || db.company.name, to, replyTo: replyTo || db.company.email, subject, text: body, html, attachments });
+        { from: from || gUser, fromName: fromName || db.company.name, to, replyTo: replyTo || db.company.email, subject, text: body, html, attachments, unsubscribe });
       return { status: 'sent', detail: 'Gmail' };
     } catch (e) {
       return { status: 'failed', detail: `Gmail: ${e.message}${/^535/.test(e.message) ? ' (check GMAIL_USER and use a Google app password, not your normal password)' : ''}` };
     }
   }
   if (key && from) {
-    try { await sendgridSend(key, { from, fromName: fromName || db.company.name, to, replyTo: replyTo || db.company.email, subject, text: body, html, attachments }); return { status: 'sent', detail: 'SendGrid' }; }
+    try { await sendgridSend(key, { from, fromName: fromName || db.company.name, to, replyTo: replyTo || db.company.email, subject, text: body, html, attachments, unsubscribe }); return { status: 'sent', detail: 'SendGrid' }; }
     catch (e) { return { status: 'failed', detail: `SendGrid ${e.message}` }; }
   }
   return { status: 'simulated', detail: server ? 'No email provider set up (Alpha → Settings → Integrations, or GMAIL_* / SENDGRID_* in .env)' : 'Email isn’t set up on this service yet' };
@@ -552,7 +555,7 @@ const phoneTexts = () => tenancy.platform().phoneTexts !== false || !smsReady();
 // Off: the page and its API close, nobody can answer texts from the app, no "texted back" pushes, and texts say replies aren't read.
 // Replies are still logged, and STOP / START still work (they have to)
 const messagesOn = () => tenancy.platform().messagesOff !== true;
-async function notify({ clientId, channel, kind, refId, refNumber, subject, body, html = "", to = "", attachments = [], tag = "", device = false, phone = "" }) { // to: an email address other than the client's; phone: a number the sender added or kept in the text page (else the client's)
+async function notify({ clientId, channel, kind, refId, refNumber, subject, body, html = "", to = "", attachments = [], tag = "", device = false, phone = "", unsubscribe = "" }) { // to: an email address other than the client's; phone: a number the sender added or kept in the text page (else the client's)
   const c = findClient(clientId); const ph = (channel === "sms" && phone) || (c && c.phone) || "";
   if (channel === 'sms' && !tenancy.has('sms')) return { id: uid(), at: new Date().toISOString(), clientId, channel, kind, status: 'failed', detail: 'Text messages aren’t included in your plan' };
   const own = channel === 'sms' && device && phoneTexts();
@@ -562,7 +565,7 @@ async function notify({ clientId, channel, kind, refId, refNumber, subject, body
   const email = channel === 'email' ? to || (c && c.email) : '';
   if (own) body = String(body).replace(/\s*Reply STOP to opt out\.?/g, '').trim();
   else if (channel === 'sms') body = smsBranded(body);
-  const res = own ? { status: 'device', detail: 'Sent from the sender’s own messaging app' } : channel === 'email' ? await sendEmail(email, subject, body, { html, attachments }) : await sendSms(ph, body);
+  const res = own ? { status: 'device', detail: 'Sent from the sender’s own messaging app' } : channel === 'email' ? await sendEmail(email, subject, body, { html, attachments, unsubscribe }) : await sendSms(ph, body);
   const entry = { id: uid(), at: new Date().toISOString(), clientId, clientName: c ? c.name : 'Unknown', channel, kind, refId, refNumber, to: channel === "email" ? email : ph, subject: subject || '', body, status: res.status, detail: res.detail, ...(tag ? { tag } : {}), ...(res.sid ? { sid: res.sid } : {}) }; // tag: what kind of message within the kind (omw: On my way); sid: Twilio's id, for its delivery report
   db.notifications.unshift(entry);
   return entry;
