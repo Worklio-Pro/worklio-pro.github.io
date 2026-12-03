@@ -3868,6 +3868,8 @@ function readTip(b, due) {
   const v = round2(Number(String(b.tipAmount || '').replace(/[$,\s]/g, ''))); return v > 0 ? Math.min(v, tipMax(due)) : 0;
 }
 const paySettings = () => ({ ...PAY_DEFAULTS, ...(db.company.paySettings || {}) });
+// tips on this invoice: on in Payment settings, and not switched off on the invoice (its Client payments box, allowTips 'off')
+const tipsOn = (inv) => !!paySettings().tips && inv.allowTips !== 'off';
 // the online methods a client can use for an invoice or a quote deposit ([] = none); bank (ACH) needs a live Stripe connection
 function onlineMethods(kind, doc) {
   const s = paySettings(); if (s.disabled || !tenancy.has('onlinePayments') || !stripeKey()) return []; // not set up yet: no online option for clients
@@ -4217,9 +4219,9 @@ app.get('/pay/:token', (req, res) => {
   const live = !!stripeKey(); const on = (k) => inv[k] !== 'off'; const methods = onlineMethods('invoice', inv);
   const account = db.invoices.filter((i) => i.clientId === inv.clientId && i.status !== 'paid' && i.status !== 'draft').reduce((s, i) => s + withStatus(i).balanceDue, 0);
   const card = !methods.length ? '' : live
-    ? `<form method="post" action="/pay/${esc(inv.token)}/checkout">${inv.allowPartial === 'on' && due > 0 ? partPicker(due) : ''}${paySettings().tips && due > 0 ? tipPicker(due) : ''}<div style="display:flex;gap:8px;flex-wrap:wrap">${payButtons(methods, due)}</div></form>`
+    ? `<form method="post" action="/pay/${esc(inv.token)}/checkout">${inv.allowPartial === 'on' && due > 0 ? partPicker(due) : ''}${tipsOn(inv) && due > 0 ? tipPicker(due) : ''}<div style="display:flex;gap:8px;flex-wrap:wrap">${payButtons(methods, due)}</div></form>`
     : '';
-  const zelle = offlineBox(inv, due, `${tx('Invoice')} ${inv.number}`, `/pay/${inv.token}`, paySettings().tips && due > 0);
+  const zelle = offlineBox(inv, due, `${tx('Invoice')} ${inv.number}`, `/pay/${inv.token}`, tipsOn(inv) && due > 0);
   const preview = !!currentUser(req); const payOff = (html) => (preview ? previewOff(html, 'opacity:.55') : html);
   const previewNote = preview ? `<p style="margin:12px 0;padding:12px 16px;border-radius:10px;background:#fdf2dc;color:#6b4a00;font-size:14px">${PREVIEW_NOTE}</p>` : '';
   res.send(shell(`${tx('Invoice')} ${inv.number}`, `<h1>${tx('Invoice')} ${esc(inv.number)} <span class="badge ${st === 'paid' ? 'paid' : ''}">${esc(stName)}</span></h1>
@@ -4241,7 +4243,7 @@ const invoiceSent = (req, res) => {
   if (!inv) return res.status(404).send('Not found');
   const via = req.params.via || 'zelle';
   if (inv.status !== 'paid' && !inv.zelleSentAt && offlineMethods(inv).some((m) => m.key === via)) {
-    const due = withStatus(inv).balanceDue; const tip = paySettings().tips ? readTip(req.body || {}, due) : 0; // the tip picked in the pop-up; Collect payment starts from it (sentTip)
+    const due = withStatus(inv).balanceDue; const tip = tipsOn(inv) ? readTip(req.body || {}, due) : 0; // the tip picked in the pop-up; Collect payment starts from it (sentTip)
     Object.assign(inv, { zelleSentAt: iso(new Date()), sentVia: via }); if (tip > 0) inv.sentTip = tip; else delete inv.sentTip; save();
     tellBusinessSent(via, `invoice ${inv.number}${tip > 0 ? ` (including a ${money(tip)} tip)` : ''}`, round2(due + tip), findClient(inv.clientId)?.name);
   }
@@ -4256,7 +4258,7 @@ app.post('/pay/:token/checkout', async (req, res) => {
   const amount = inv.allowPartial === 'on' ? readPart(req.body, due) : due; // a partial payment: the amount the client typed
   if (amount === null) return res.status(400).send(shell(tx('Payment error'), `<h1>${tx('Check the amount')}</h1><p>${tx('Enter at least {min}.', { min: money(partMin(due)) })}</p><p><a href="/pay/${esc(inv.token)}">${tx('Back to the invoice')}</a></p>`));
   try {
-    const tip = paySettings().tips ? readTip(req.body || {}, amount) : 0;
+    const tip = tipsOn(inv) ? readTip(req.body || {}, amount) : 0;
     const s = await stripeCheckout({ amount, tip, name: `${tx('Invoice')} ${inv.number}${amount < due ? tx(' (part payment)') : ''}`, client: findClient(inv.clientId), meta: { invoiceId: inv.id }, successUrl: `${baseUrl()}/pay/${inv.token}/success`, cancelUrl: `${baseUrl()}/pay/${inv.token}`, methods: pickMethod(onlineMethods('invoice', inv), req.body) });
     res.redirect(303, s.url);
   } catch (e) { res.status(502).send(shell(tx('Payment error'), `<h1>${tx('Payment error')}</h1><p>${esc(e.message)}</p><p><a href="/pay/${esc(inv.token)}">${tx('Back to the invoice')}</a></p>`)); }
