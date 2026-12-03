@@ -2210,12 +2210,13 @@ A.propTask = (d) => {
   const mb = modal('New task', `<form><p class="muted" style="margin-top:0">For ${esc(c.name)}${p ? ` at ${esc(propAddr(p))}` : ''}</p><label>Title<input name="title" required></label>
 <div class="row3"><label>Date<input type="date" name="date" required value="${ymd(new Date())}"></label><label>Start<input type="time" name="startTime" value="09:00"></label><label>End<input type="time" name="endTime" value="10:00"></label></div>
 <div class="chk"><label><input type="checkbox" name="anytime"> Anytime that day (no set time)</label></div>
+<div class="chk"><label><input type="checkbox" name="allDay"> All day (nothing else can be booked that day)</label></div>
 <div class="muted qlabel">Assigned team</div><div class="team-pick">${team.map((s) => `<label><input type="checkbox" name="staff" value="${s.id}">${avatarHtml(s, 24)}${esc(s.name)}</label>`).join('') || '<span class="muted">Add team members on Manage Team first</span>'}</div>
 <label>Notes<textarea name="description" rows="3"></textarea></label><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save task</button></div></form>`);
   const f = $('form', mb); f.title.focus();
   f.addEventListener('submit', async (e) => {
-    e.preventDefault(); const fd = new FormData(f); const any = !!fd.get('anytime');
-    await api('POST', '/api/tasks', { title: fd.get('title'), date: fd.get('date'), startTime: any ? '' : fd.get('startTime'), endTime: any ? '' : fd.get('endTime'), anytime: any, clientId: c.id, address: p ? propAddr(p) : '', propertyId: p ? p.id : '', description: fd.get('description'), staffIds: fd.getAll('staff') });
+    e.preventDefault(); const fd = new FormData(f); const day = !!fd.get('allDay'); const any = day || !!fd.get('anytime');
+    await api('POST', '/api/tasks', { title: fd.get('title'), date: fd.get('date'), startTime: any ? '' : fd.get('startTime'), endTime: any ? '' : fd.get('endTime'), anytime: any, allDay: day, clientId: c.id, address: p ? propAddr(p) : '', propertyId: p ? p.id : '', description: fd.get('description'), staffIds: fd.getAll('staff') });
     closeModal(); toast('Task saved'); refresh();
   });
 };
@@ -4001,7 +4002,7 @@ function jobScheduleOk(id, body) {
 }
 const jobTeam = (j) => D.staff.filter((s) => s.status !== 'deactivated' || (j.staffIds || []).includes(s.id));
 const visitDay = (d) => parseD(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-const visitText = (j) => `${!j.date ? 'No date' : jobEndDay(j) > j.date ? `${visitDay(j.date)} – ${visitDay(jobEndDay(j))} (${jobDayList(j).length} days${j.skipWeekends ? ', weekdays' : ''})` : visitDay(j.date)}${j.anytime ? ' · Anytime' : j.startTime ? ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}` : ''}`;
+const visitText = (j) => `${!j.date ? 'No date' : jobEndDay(j) > j.date ? `${visitDay(j.date)} – ${visitDay(jobEndDay(j))} (${jobDayList(j).length} days${j.skipWeekends ? ', weekdays' : ''})` : visitDay(j.date)}${j.allDay ? ' · All day' : j.anytime ? ' · Anytime' : j.startTime ? ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}` : ''}`;
 Object.assign(M_EDIT, {
   jobDetails(kind, j) {
     const c = byId(D.clients, j.clientId) || {};
@@ -4019,10 +4020,10 @@ ${mField('Status', `<select name="status">${[['scheduled', 'Scheduled'], ['compl
     const f = mSheet('Scheduled visit', `${mField('Date', `<input type="date" name="date" value="${esc(j.date || ymd(new Date()))}">`)}
 <div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}">`)}</div>
 ${mField('Ends on (if it runs several days)', `<input type="date" name="endDate" value="${esc(j.endDate || '')}">`)}<label class="m-chk"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label>
-<label class="m-chk"><input type="checkbox" name="anytime" ${j.anytime ? 'checked' : ''}> Anytime that day (no set time)</label>${repeatCard(j, j.date || ymd(new Date()))}`, { full: true, foot: mSaveBtn() });
+<label class="m-chk"><input type="checkbox" name="anytime" ${j.anytime ? 'checked' : ''}> Anytime that day (no set time)</label><label class="m-chk"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day (nothing else can be booked that day)</label>${repeatCard(j, j.date || ymd(new Date()))}`, { full: true, foot: mSaveBtn() });
     wireRepeat(f);
     onSubmit(f, async (fd) => {
-      const b = { date: fd.get('date'), endDate: fd.get('endDate') || '', skipWeekends: !!fd.get('skipWeekends'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), anytime: !!fd.get('anytime') };
+      const b = { date: fd.get('date'), endDate: fd.get('endDate') || '', skipWeekends: !!fd.get('skipWeekends'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay') };
       if (b.endDate && b.endDate <= b.date) throw new Error('The end date has to be after the start date');
       if (!b.date) throw new Error('Choose a date');
       const s = $('.ms-save', f);
@@ -4472,6 +4473,7 @@ A.quoteToJob = (d) => {
   const q = byId(D.quotes, d.id);
   const mb = modal(`Schedule job from ${q.number}`, `<form><div class="row3"><label>Date<input type="date" name="date" required value="${ymd(addDays(new Date(), 1))}"></label><label>Start<input type="time" name="startTime" value="09:00"></label><label>End<input type="time" name="endTime" value="11:00"></label></div>
 <div class="chk"><label><input type="checkbox" name="anytime"> Anytime that day (no set time)</label></div>
+<div class="chk"><label><input type="checkbox" name="allDay"> All day (nothing else can be booked that day)</label></div>
 <div class="muted">Assign staff</div><div class="chk">${D.staff.filter((s) => s.status !== 'deactivated').map((s) => `<label><input type="checkbox" name="staff" value="${s.id}">${esc(s.name)}</label>`).join('')}</div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Create job</button></div></form>`);
   const f = $('form', mb); const any = f.elements.anytime;
@@ -4479,7 +4481,7 @@ A.quoteToJob = (d) => {
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const fd = new FormData(e.target);
     if (!any.checked && fd.get('endTime') <= fd.get('startTime')) { toast('End time must be after start time', true); return; }
-    const job = await api('POST', `/api/quotes/${q.id}/convert-to-job`, { date: fd.get('date'), startTime: fd.get('startTime') || '', endTime: fd.get('endTime') || '', anytime: any.checked, staffIds: fd.getAll('staff') });
+    const job = await api('POST', `/api/quotes/${q.id}/convert-to-job`, { date: fd.get('date'), startTime: fd.get('startTime') || '', endTime: fd.get('endTime') || '', anytime: any.checked || f.elements.allDay.checked, allDay: f.elements.allDay.checked, staffIds: fd.getAll('staff') });
     closeModal(); toast('Job scheduled'); navigate('/jobs/edit?id=' + job.id);
   });
 };
@@ -4977,8 +4979,8 @@ const askVisitScope = () => new Promise((done) => {
   mb.addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; closeModal(); done(b.dataset.s || null); });
 });
 // which of the fields a repeat copies to later visits this save changes
-const SERIES_KEYS = ['title', 'clientId', 'address', 'startTime', 'endTime', 'anytime', 'staffIds', 'description', 'items', 'taxRate', 'discountType', 'discountValue', 'discountName'];
-const seriesNorm = (k, v) => JSON.stringify(k === 'items' ? (v || []).map((i) => [i.desc || '', Number(i.qty) || 0, Number(i.price) || 0, i.details || '', !!i.sub, i.matrix ? JSON.stringify(i.matrix) : '']) : k === 'staffIds' ? [...(v || [])].sort() : k === 'anytime' ? !!v : ['taxRate', 'discountValue'].includes(k) ? Number(v) || 0 : String(v ?? ''));
+const SERIES_KEYS = ['title', 'clientId', 'address', 'startTime', 'endTime', 'anytime', 'allDay', 'staffIds', 'description', 'items', 'taxRate', 'discountType', 'discountValue', 'discountName'];
+const seriesNorm = (k, v) => JSON.stringify(k === 'items' ? (v || []).map((i) => [i.desc || '', Number(i.qty) || 0, Number(i.price) || 0, i.details || '', !!i.sub, i.matrix ? JSON.stringify(i.matrix) : '']) : k === 'staffIds' ? [...(v || [])].sort() : k === 'anytime' || k === 'allDay' ? !!v : ['taxRate', 'discountValue'].includes(k) ? Number(v) || 0 : String(v ?? ''));
 const seriesChanges = (j, body) => SERIES_KEYS.filter((k) => k in body && (k !== 'items' || canDo('jobs.prices')) && seriesNorm(k, j[k]) !== seriesNorm(k, body[k]));
 const ruleKey = (r) => (r ? JSON.stringify(Object.keys(r).filter((k) => r[k] !== undefined && !(k === 'count' && r.end !== 'count') && !(k === 'until' && r.end !== 'until')).sort().map((k) => [k, r[k]])) : 'null');
 const sameRule = (a, b) => ruleKey(a) === ruleKey(b);
@@ -5030,6 +5032,7 @@ ${!canDo('jobs.prices') ? '' : itemsCard(items, '<div class="jdeposit"></div>', 
 <label>Start<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}"></label><label>End<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}"></label></div>
 <div class="row3 jdays"><label>Ends on <span class="muted">(if it runs several days)</span><input type="date" name="endDate" value="${esc(j.endDate || '')}"></label><label class="switchline jskip"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label></div>
 <label class="switchline"><input type="checkbox" name="anytime" ${j.anytime ? 'checked' : ''}> Anytime that day (no set time)</label>
+<label class="switchline"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day (nothing else can be booked that day)</label>
 ${repeatCard(j, j.date || p.date || ymd(new Date()))}
 <div class="muted qlabel">Assigned team</div><div class="team-pick">${team.map((s) => `<label><input type="checkbox" name="staff" value="${s.id}" ${(j.staffIds || []).includes(s.id) ? 'checked' : ''}>${avatarHtml(s, 24)}${esc(s.name)}</label>`).join('') || '<span class="muted">Add team members on Manage Team first</span>'}</div>
 <label>Instructions<textarea name="description" rows="3" placeholder="What the team needs to know for this visit">${esc(j.description || '')}</textarea></label></div>
@@ -5057,7 +5060,7 @@ ${paid ? `<div class="crow-line"><span>Deposit collected <span class="muted">· 
   // New job → From quote: picking a quote fills in its client, title, address, line items, tax and discount (the date, time, team and notes stay);
   // None, or another client, unlinks it and keeps what's on the page
   const redraw = (qt, cid) => { const fd = new FormData(form); const v = (k) => fd.get(k) || '';
-    const d = { ...j, clientId: cid, title: v('title') || (qt && qt.title) || '', address: qt ? qt.address || '' : v('address'), propertyId: qt ? qt.propertyId || '' : v('propertyId'), status: v('status') || 'scheduled', date: v('date'), endDate: v('endDate'), skipWeekends: !!fd.get('skipWeekends'), startTime: v('startTime'), endTime: v('endTime'), anytime: !!fd.get('anytime'), staffIds: fd.getAll('staff'), description: v('description'), internalNotes: v('internalNotes'), quoteId: qt ? qt.id : '',
+    const d = { ...j, clientId: cid, title: v('title') || (qt && qt.title) || '', address: qt ? qt.address || '' : v('address'), propertyId: qt ? qt.propertyId || '' : v('propertyId'), status: v('status') || 'scheduled', date: v('date'), endDate: v('endDate'), skipWeekends: !!fd.get('skipWeekends'), startTime: v('startTime'), endTime: v('endTime'), anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay'), staffIds: fd.getAll('staff'), description: v('description'), internalNotes: v('internalNotes'), quoteId: qt ? qt.id : '',
       ...(qt ? { items: quoteJobItems(qt), taxRate: qt.taxRate, discountType: qt.discountType, discountValue: qt.discountValue, discountName: qt.discountName || '' } : $('[name=taxRate]', form) ? { items: readItems(form), taxRate: v('taxRate'), discountType: v('discountType'), discountValue: v('discountValue'), discountName: v('discountName') } : {}) };
     jobPage(main, d, p); };
   if (form.quoteId) {
@@ -5066,7 +5069,7 @@ ${paid ? `<div class="crow-line"><span>Deposit collected <span class="muted">· 
   }
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); const fd = new FormData(form);
-    const body = { ...(!j.id && fd.get('quoteId') ? { quoteId: fd.get('quoteId') } : {}), title: fd.get('title'), clientId: fd.get('clientId'), status: fd.get('status'), address: fd.get('address') || (byId(D.clients, fd.get('clientId')) || {}).address || '', propertyId: fd.get('propertyId') || '', date: fd.get('date'), endDate: fd.get('endDate') || '', skipWeekends: !!fd.get('skipWeekends'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), anytime: !!fd.get('anytime'), description: fd.get('description'), staffIds: fd.getAll('staff'), internalNotes: fd.get('internalNotes'), taxRate: fd.get('taxRate'), discountType: fd.get('discountType'), discountValue: fd.get('discountValue'), discountName: fd.get('discountName') || '', items: readItems(form).filter((i) => i.desc) };
+    const body = { ...(!j.id && fd.get('quoteId') ? { quoteId: fd.get('quoteId') } : {}), title: fd.get('title'), clientId: fd.get('clientId'), status: fd.get('status'), address: fd.get('address') || (byId(D.clients, fd.get('clientId')) || {}).address || '', propertyId: fd.get('propertyId') || '', date: fd.get('date'), endDate: fd.get('endDate') || '', skipWeekends: !!fd.get('skipWeekends'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay'), description: fd.get('description'), staffIds: fd.getAll('staff'), internalNotes: fd.get('internalNotes'), taxRate: fd.get('taxRate'), discountType: fd.get('discountType'), discountValue: fd.get('discountValue'), discountName: fd.get('discountName') || '', items: readItems(form).filter((i) => i.desc) };
     if (body.endDate && body.endDate <= body.date) return toast('The end date has to be after the start date', true);
     if (!jobScheduleOk(j.id, body)) return;
     const btn = e.submitter; if (btn) btn.disabled = true;
@@ -5657,7 +5660,7 @@ PAGES['/jobs'] = {
     const th = (k, label, cls = '') => `<th class="${cls}"><button class="th-btn" data-act="jobSort" data-k="${k}">${label} <span class="sort ${v.sort === k ? 'on' : ''}">${v.sort === k ? (v.dir > 0 ? '▲' : '▼') : '⇅'}</span></button></th>`;
     const team = (j) => (j.staffIds || []).map((id) => byId(D.staff, id)).filter(Boolean).map((s) => s.name).join(', ');
     const dash = '<span class="muted">—</span>'; const sub = (s) => (s ? `<div class="muted sm-l">${s}</div>` : '');
-    const when = (j) => (j.status === 'completed' ? 'Completed ' + fmtDate(jobEndDay(j)) : jobDates(j) + (j.anytime || !j.startTime ? ' · Anytime' : ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}`));
+    const when = (j) => (j.status === 'completed' ? 'Completed ' + fmtDate(jobEndDay(j)) : jobDates(j) + (j.allDay ? ' · All day' : j.anytime || !j.startTime ? ' · Anytime' : ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}`));
     const stCell = (j) => { const st = jobStatus(j); const n = st === 'late' ? daysSince(jobEndDay(j)) : 0;
       return `<span class="cstatus ${J_CLASS[st]}">${st === 'late' ? (n === 1 ? '1 day late' : `${n} days late`) : J_STATUS[st]}</span>`; };
     let cols = []; const has = (k) => cols.some((c) => c.k === k);
@@ -5762,3 +5765,7 @@ document.addEventListener('wheel', (e) => {
   if (e.target.closest('.tb-results')) return;
   if (side.scrollHeight <= side.clientHeight + 1) e.preventDefault();
 }, { passive: false });
+
+document.addEventListener('change', (e) => { const t = e.target; const f = t.form; if (!f || !f.elements.allDay || !f.elements.anytime || (t.name !== 'allDay' && t.name !== 'anytime')) return;
+  if (t.name === 'allDay' && t.checked && !f.elements.anytime.checked) { f.elements.anytime.checked = true; f.elements.anytime.dispatchEvent(new Event('change', { bubbles: true })); }
+  if (t.name === 'anytime' && !t.checked) f.elements.allDay.checked = false; });

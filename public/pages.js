@@ -67,15 +67,15 @@ A.homeSetupHide = () => { homeSet('homeSetupHidden', '1'); const n = $('#hmSetup
 // today's jobs and tasks, and who's off
 function homeTodayHtml() {
   const today = ymd(new Date()); const tomorrow = ymd(addDays(new Date(), 1));
-  const items = [...D.jobs.filter((j) => jobOn(j, today) && j.status !== 'cancelled').map((j) => ({ kind: 'job', href: '/jobs/edit?id=' + j.id, title: j.title || 'Job ' + j.number, sub: clientName(j.clientId), start: j.anytime ? '' : j.startTime, staffIds: j.staffIds, done: j.status === 'completed' })),
-    ...(D.tasks || []).filter((t) => t.date === today).map((t) => ({ kind: 'task', href: '/calendar', title: t.title, sub: t.clientId ? clientName(t.clientId) : t.address || '', start: t.anytime ? '' : t.startTime, staffIds: t.staffIds, done: !!t.done }))]
+  const items = [...D.jobs.filter((j) => jobOn(j, today) && j.status !== 'cancelled').map((j) => ({ kind: 'job', href: '/jobs/edit?id=' + j.id, title: j.title || 'Job ' + j.number, sub: clientName(j.clientId), start: j.anytime ? '' : j.startTime, allDay: !!j.allDay, staffIds: j.staffIds, done: j.status === 'completed' })),
+    ...(D.tasks || []).filter((t) => t.date === today).map((t) => ({ kind: 'task', href: '/calendar', title: t.title, sub: t.clientId ? clientName(t.clientId) : t.address || '', start: t.anytime ? '' : t.startTime, allDay: !!t.allDay, staffIds: t.staffIds, done: !!t.done }))]
     .sort((a, b) => (a.start || '99').localeCompare(b.start || '99'));
   const off = D.staff.filter((s) => offOn(s.id, today)).map((s) => s.name.split(' ')[0]);
   const next = D.jobs.filter((j) => jobOn(j, tomorrow) && j.status !== 'cancelled').length;
   const who = (ids) => (ids || []).map((id) => byId(D.staff, id)).filter(Boolean).map((s) => `<i class="hm-dot" style="background:${esc(s.color)}" title="${esc(s.name)}"></i>`).join('');
   const day = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   return `<div class="card hm-today"><div class="hm-h"><h2>Today</h2><span class="muted">${esc(day)}</span><a class="hm-more hm-cal" href="/calendar" data-link title="Calendar" aria-label="Calendar"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span aria-hidden="true">Calendar ›</span></a></div>
-${items.length ? `<div class="hm-list">${items.map((x) => `<a class="hm-row${x.done ? ' done' : ''}" href="${x.href}" data-link><span class="hm-time">${x.start ? esc(fmtTime(x.start)) : x.kind === 'event' ? 'All day' : 'Anytime'}</span><span class="hm-what"><strong>${esc(x.title)}</strong><span class="muted">${esc(x.sub)}</span></span><span class="hm-who">${who(x.staffIds)}</span>${x.done ? '<span class="badge completed">Done</span>' : x.kind === 'task' ? '<span class="badge">Task</span>' : ''}</a>`).join('')}</div>`
+${items.length ? `<div class="hm-list">${items.map((x) => `<a class="hm-row${x.done ? ' done' : ''}" href="${x.href}" data-link><span class="hm-time">${x.start ? esc(fmtTime(x.start)) : x.allDay ? 'All day' : 'Anytime'}</span><span class="hm-what"><strong>${esc(x.title)}</strong><span class="muted">${esc(x.sub)}</span></span><span class="hm-who">${who(x.staffIds)}</span>${x.done ? '<span class="badge completed">Done</span>' : x.kind === 'task' ? '<span class="badge">Task</span>' : ''}</a>`).join('')}</div>`
     : '<p class="muted hm-empty">Nothing scheduled today.</p>'}
 <div class="muted hm-foot">${off.length ? `Off today: ${esc(off.join(', '))} · ` : ''}Tomorrow: ${next ? `${next} job${next === 1 ? '' : 's'}` : 'nothing scheduled yet'}</div></div>`;
 }
@@ -187,9 +187,9 @@ function scShiftJob(el, upd, toDay) {
 function scItems(day) {
   const shownStaff = (ids) => { const list = ids || []; return list.length ? list.some((id) => !scState.hidden.includes(id)) : !scState.hidden.includes('none'); };
   const out = [];
-  for (const j of D.jobs) if (jobOn(j, day) && j.status !== 'cancelled' && shownStaff(j.staffIds)) out.push({ kind: 'job', id: j.id, title: j.title, sub: [clientName(j.clientId), jobDayOf(j, day)].filter(Boolean).join(' · '), start: j.startTime, end: j.endTime, anytime: !!j.anytime, staffIds: j.staffIds || [], done: j.status === 'completed' });
-  for (const t of D.tasks || []) if (t.date === day && shownStaff(t.staffIds)) out.push({ kind: 'task', id: t.id, title: t.title, sub: t.clientId ? clientName(t.clientId) : t.address || '', start: t.startTime, end: t.endTime, anytime: !!t.anytime, staffIds: t.staffIds || [], done: !!t.done });
-  for (const e of D.events || []) if (e.date === day) out.push({ kind: 'event', id: e.id, title: e.title, sub: '', start: e.startTime, end: e.endTime, anytime: !!e.anytime, staffIds: [] });
+  for (const j of D.jobs) if (jobOn(j, day) && j.status !== 'cancelled' && shownStaff(j.staffIds)) out.push({ kind: 'job', id: j.id, title: j.title, sub: [clientName(j.clientId), jobDayOf(j, day)].filter(Boolean).join(' · '), allDay: !!j.allDay, start: j.startTime, end: j.endTime, anytime: !!j.anytime, staffIds: j.staffIds || [], done: j.status === 'completed' });
+  for (const t of D.tasks || []) if (t.date === day && shownStaff(t.staffIds)) out.push({ kind: 'task', id: t.id, title: t.title, sub: t.clientId ? clientName(t.clientId) : t.address || '', start: t.startTime, end: t.endTime, anytime: !!t.anytime, allDay: !!t.allDay, staffIds: t.staffIds || [], done: !!t.done });
+  for (const e of D.events || []) if (e.date === day) out.push({ kind: 'event', id: e.id, title: e.title, sub: '', start: e.startTime, end: e.endTime, anytime: !!e.anytime, allDay: !!e.allDay, staffIds: [] });
   return out;
 }
 const scColor = (it) => { const s = byId(D.staff, it.staffIds[0]); return it.kind === 'event' ? '#7c3aed' : s ? s.color : '#64748b'; };
@@ -446,7 +446,7 @@ function scMonthHtml(first, today, edit) {
     return `<div class="sc-mc${d.getMonth() !== first.getMonth() ? ' out' : ''}${s === today ? ' today' : ''}" data-d="${s}">
 <button type="button" class="sc-mn" data-act="scGo" data-d="${s}" data-day="1" aria-label="Open ${esc(d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))}">${d.getDate() === 1 ? esc(d.toLocaleDateString('en-US', { month: 'short' })) + ' ' : ''}${d.getDate()}</button>
 ${holTag(s)}${off.map((st) => `<span class="sc-off" title="Approved time off">${esc(st.name.split(' ')[0])} off</span>`).join('')}
-${shown.map((x) => { const any = x.anytime || !x.start; return `<div class="sc-mi k-${x.kind}${x.done ? ' done' : ''}${any ? ' any' : ''}" style="--c:${esc(scColor(x))}" data-kind="${x.kind}" data-id="${x.id}" ${edit ? 'data-drag="1"' : ''} title="${esc(`${any ? (x.kind === 'event' ? 'All day' : 'Anytime') : `${fmtTime(x.start)}–${fmtTime(x.end)}`} · ${x.title}${x.sub ? ' · ' + x.sub : ''}`)}">${any ? '' : `<span class="sc-t">${esc(short(x.start))}</span>`}<span class="sc-mt">${esc(x.title)}</span></div>`; }).join('')}
+${shown.map((x) => { const any = x.anytime || !x.start; return `<div class="sc-mi k-${x.kind}${x.done ? ' done' : ''}${any ? ' any' : ''}" style="--c:${esc(scColor(x))}" data-kind="${x.kind}" data-id="${x.id}" ${edit ? 'data-drag="1"' : ''} title="${esc(`${any ? (x.allDay ? 'All day' : 'Anytime') : `${fmtTime(x.start)}–${fmtTime(x.end)}`} · ${x.title}${x.sub ? ' · ' + x.sub : ''}`)}">${any ? '' : `<span class="sc-t">${esc(short(x.start))}</span>`}<span class="sc-mt">${esc(x.title)}</span></div>`; }).join('')}
 ${its.length > shown.length ? `<button type="button" class="sc-more" data-act="scGo" data-d="${s}" data-day="1">+${its.length - shown.length} more</button>` : ''}</div>`; };
   return `<div class="sc-month"><div class="sc-mh">${Array.from({ length: 7 }, (_, i) => `<span>${addDays(start, i).toLocaleDateString('en-US', { weekday: 'short' })}</span>`).join('')}</div>
 <div class="sc-mg">${Array.from({ length: n }, (_, i) => cell(addDays(start, i))).join('')}</div></div>`;
@@ -494,7 +494,7 @@ const loadLeaflet = () => dmLeaflet || (dmLeaflet = new Promise((ok, no) => {
 }));
 const dmAgo = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 6e4)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`; };
 const dmMin = (j) => (j.anytime || !j.startTime ? 1440 : scMin(j.startTime));
-const dmWhen = (j) => (j.anytime || !j.startTime ? 'Anytime' : `${fmtTime(j.startTime)}–${fmtTime(j.endTime)}`);
+const dmWhen = (j) => (j.anytime || !j.startTime ? (j.allDay ? 'All day' : 'Anytime') : `${fmtTime(j.startTime)}–${fmtTime(j.endTime)}`);
 // Google Maps directions through a person's stops in order, starting from where the phone is (Google allows 9 stops between)
 const dmDirections = (stops) => { const a = stops.map((j) => j.address).filter(Boolean).slice(0, 10); if (!a.length) return '';
   return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(a[a.length - 1])}${a.length > 1 ? '&waypoints=' + encodeURIComponent(a.slice(0, -1).join('|')) : ''}`; };
@@ -641,14 +641,15 @@ ${kind === 'job' ? (opened.item ? '<div class="qc-item"><input name="itemDesc" p
 ${kind !== 'event' && kind !== 'survey' ? (opened.assign || (p.staffIds || []).length ? `<div class="qc-team">${team.map((s) => `<label><input type="checkbox" name="staff" value="${s.id}" ${(p.staffIds || []).includes(s.id) ? 'checked' : ''}>${avatarHtml(s, 20)} ${esc(s.name)}</label>`).join('') || '<span class="muted">Add team members first</span>'}</div>` : '<button type="button" class="qc-add" data-open="assign">+ Assign</button>') : ''}
 <div class="qc-when"><label class="fl"><span>Start date</span><input type="date" name="date" required value="${esc(p.date || ymd(new Date()))}"></label>
 <div class="qc-times" ${p.anytime ? 'hidden' : ''}><label class="fl"><span>Start</span><input type="time" name="startTime" value="${esc(p.startTime || '09:00')}"></label><label class="fl"><span>End</span><input type="time" name="endTime" value="${esc(p.endTime || '10:00')}"></label></div></div>
-<label class="qc-any"${kind === 'survey' ? ' hidden' : ''}><input type="checkbox" name="anytime" ${p.anytime && kind !== 'survey' ? 'checked' : ''}> ${kind === 'event' ? 'All day' : 'Anytime'}</label>
+<label class="qc-any"${kind === 'survey' ? ' hidden' : ''}><input type="checkbox" name="anytime" ${p.anytime && kind !== 'survey' ? 'checked' : ''}> Anytime</label>
+<label class="qc-any"${kind === 'survey' ? ' hidden' : ''}><input type="checkbox" name="allDay" ${p.allDay && kind !== 'survey' ? 'checked' : ''}> All day (nothing else can be booked that day)</label>
 ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEmail" ${p.svyEmail === false ? '' : 'checked'}> Email the client the details</label>${planHas('sms') ? `<label class="qc-any"><input type="checkbox" name="svyText" ${p.svyText ? 'checked' : ''}> Text the client the details${phoneTexts() ? ' <span class="muted">(from your phone)</span>' : ''}</label>` : ''}` : ''}
 <div class="qc-foot${!edit && kind !== 'job' ? ' one' : ''}">${edit ? '<button type="button" class="btn danger" data-qc="delete">Delete</button>' : kind === 'job' ? `<button type="button" class="btn alt" data-qc="more">More Options</button>` : ''}<button class="btn">Save</button></div></form>`;
     const f = $('.qc-f', box);
     if (edit && !canCal()) { $$('input, textarea, select', f).forEach((x) => { x.disabled = true; }); $$('.qc-add, .qc-foot', f).forEach((x) => { x.hidden = true; }); } // read-only: who can't change the calendar only looks
     if (f.client) qcClientPick(box, f, () => { keep(); return p; }, draw);
     $$('.qc-tabs button', box).forEach((b) => b.addEventListener('click', () => { keep(); kind = b.dataset.k;
-      if (kind === 'survey') { p.anytime = false; p.startTime = p.startTime || '09:00'; p.endTime = scTime(scMin(p.startTime) + ((company.survey || {}).minutes || 60)); } // a survey's usual length
+      if (kind === 'survey') { p.anytime = false; p.allDay = false; p.startTime = p.startTime || '09:00'; p.endTime = scTime(scMin(p.startTime) + ((company.survey || {}).minutes || 60)); } // a survey's usual length
       draw(); }));
     if (f.svyQuote) f.svyQuote.addEventListener('change', () => { p.svyQuote = f.svyQuote.value; });
     $$('[name=svyStaff]', f).forEach((x) => x.addEventListener('change', () => { p.svyStaff = $$('[name=svyStaff]:checked', f).map((y) => y.value); }));
@@ -674,8 +675,8 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
           if (tr && tr.status === 'failed') return toast(`Site visit added. The text wasn’t sent: ${tr.detail}`, true);
           if (!openText(tr)) toast(tr ? 'Site visit added and texted to the client' : 'Site visit added'); return;
         }
-        if (kind === 'job') await api('POST', '/api/jobs', { title: v.title, clientId: v.clientId, address: (byId(D.clients, v.clientId) || {}).address || '', date: v.date, startTime: v.startTime || '09:00', endTime: v.endTime || '10:00', anytime: v.anytime, staffIds: v.staffIds, description: v.notes, ...(v.items ? { items: v.items } : {}) });
-        else { const doc = { title: v.title, date: v.date, startTime: v.anytime ? '' : v.startTime, endTime: v.anytime ? '' : v.endTime, anytime: v.anytime, ...(kind === 'task' ? { clientId: v.clientId, address: v.clientId ? '' : v.address, description: v.notes, staffIds: v.staffIds } : { details: v.notes }) };
+        if (kind === 'job') await api('POST', '/api/jobs', { title: v.title, clientId: v.clientId, address: (byId(D.clients, v.clientId) || {}).address || '', date: v.date, startTime: v.startTime || '09:00', endTime: v.endTime || '10:00', anytime: v.anytime, allDay: v.allDay, staffIds: v.staffIds, description: v.notes, ...(v.items ? { items: v.items } : {}) });
+        else { const doc = { title: v.title, date: v.date, startTime: v.anytime ? '' : v.startTime, endTime: v.anytime ? '' : v.endTime, anytime: v.anytime, allDay: v.allDay, ...(kind === 'task' ? { clientId: v.clientId, address: v.clientId ? '' : v.address, description: v.notes, staffIds: v.staffIds } : { details: v.notes }) };
           await api(edit ? 'PUT' : 'POST', edit ? `/api/${kind}s/${p.id}` : `/api/${kind}s`, doc); }
         box.remove(); toast(`${kind[0].toUpperCase() + kind.slice(1)} ${edit ? 'saved' : 'added'}`); refresh();
       } catch (x) { btn.disabled = false; toast(x.message, true); }
@@ -685,9 +686,9 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
   const read = () => { const f = $('.qc-f', box); const fd = new FormData(f); const typed = String(fd.get('client') || '').trim(); const picked = byId(D.clients, String(fd.get('clientId') || ''));
     const opt = picked && picked.name === typed ? { dataset: { id: picked.id } } : null;
     const desc = String(fd.get('itemDesc') || '').trim();
-    return { clientId: opt ? opt.dataset.id : '', address: opt ? '' : typed, title: String(fd.get('title') || '').trim(), notes: String(fd.get('notes') || ''), date: fd.get('date'), startTime: fd.get('startTime') || '', endTime: fd.get('endTime') || '', anytime: !!fd.get('anytime'), staffIds: fd.getAll('staff'),
+    return { clientId: opt ? opt.dataset.id : '', address: opt ? '' : typed, title: String(fd.get('title') || '').trim(), notes: String(fd.get('notes') || ''), date: fd.get('date'), startTime: fd.get('startTime') || '', endTime: fd.get('endTime') || '', anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay'), staffIds: fd.getAll('staff'),
       items: desc ? [{ desc, qty: Number(fd.get('itemQty')) || 1, cost: Number(fd.get('itemPrice')) || 0, price: Number(fd.get('itemPrice')) || 0, markup: 0, markupType: 'percent' }] : null }; };
-  const keep = () => { const v = read(); Object.assign(p, { clientId: v.clientId, address: v.address, title: v.title, description: v.notes, details: v.notes, date: v.date, startTime: v.startTime, endTime: v.endTime, anytime: v.anytime, staffIds: v.staffIds }); };
+  const keep = () => { const v = read(); Object.assign(p, { clientId: v.clientId, address: v.address, title: v.title, description: v.notes, details: v.notes, date: v.date, startTime: v.startTime, endTime: v.endTime, anytime: v.anytime, allDay: v.allDay, staffIds: v.staffIds }); };
   draw(); document.body.appendChild(box);
   // place it beside the click, inside the window
   const w = box.offsetWidth; const h = box.offsetHeight; box.style.left = Math.max(8, Math.min(innerWidth - w - 8, x + 12)) + 'px'; box.style.top = Math.max(8, Math.min(innerHeight - h - 8, y - 40)) + 'px';

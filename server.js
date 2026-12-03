@@ -816,7 +816,7 @@ const MONEY_KEYS = ['items', 'subtotal', 'discount', 'discountType', 'discountVa
 const jobForMember = (j) => Object.fromEntries(Object.entries(j).filter(([k]) => !MONEY_KEYS.includes(k)));
 // the portal link opens the client's quotes and invoices with prices, so only logins that can see prices get it (hides Log in as Client)
 const clientForMember = (c) => { const { portalToken, ...rest } = c; return rest; };
-const MEMBER_JOB_FIELDS = ['title', 'clientId', 'address', 'propertyId', 'date', 'startTime', 'endTime', 'anytime', 'staffIds', 'status', 'description', 'internalNotes'];
+const MEMBER_JOB_FIELDS = ['title', 'clientId', 'address', 'propertyId', 'date', 'startTime', 'endTime', 'anytime', 'allDay', 'staffIds', 'status', 'description', 'internalNotes'];
 
 // ---------- team logins (owner/admin only; the /api guard above blocks members) ----------
 const INVITE_DAYS = 7;
@@ -960,6 +960,25 @@ const addDay = (d, n) => new Date(dayMs(d) + n * 864e5).toISOString().slice(0, 1
 const jobEndDay = (j) => (j && j.date && j.endDate && j.endDate > j.date ? j.endDate : (j && j.date) || '');
 const isWeekend = (d) => [0, 6].includes(new Date(dayMs(d)).getUTCDay());
 const jobOn = (j, day) => !!(j && j.date) && day >= j.date && day <= jobEndDay(j) && (day === j.date || !j.skipWeekends || !isWeekend(day));
+// All day (jobs, tasks and events): the day is that item's alone, so nothing else can be booked on it, and it can't go on a day that already has
+// something. Anytime is only "no set time": other things can still go that day. A cancelled or archived job doesn't count.
+const calDays = (x, col) => { if (col !== 'jobs') return x.date ? [x.date] : []; const out = []; for (let d = x.date; d && d <= jobEndDay(x) && out.length < 400; d = addDay(d, 1)) if (jobOn(x, d)) out.push(d); return out; };
+const calLive = (x, col) => !(col === 'jobs' && (x.status === 'cancelled' || x.archived));
+const calName = (x, col) => (col === 'jobs' ? `Job #${x.number}${x.title ? ` (${x.title})` : ''}` : x.survey ? `a site visit (${x.title || ''})` : `the ${col === 'tasks' ? 'task' : 'event'} “${x.title || ''}”`);
+function allDayClash(doc, col) {
+  if (!calLive(doc, col)) return '';
+  const days = new Set(calDays(doc, col)); if (!days.size) return '';
+  for (const c of ['jobs', 'tasks', 'events']) for (const x of db[c] || []) {
+    if (x.id === doc.id || !(doc.allDay || x.allDay) || !calLive(x, c)) continue;
+    const day = calDays(x, c).find((d) => days.has(d)); if (!day) continue;
+    const name = calName(x, c);
+    return x.allDay ? `${niceDate(day)} is blocked: ${name[0].toUpperCase() + name.slice(1)} is all day.` : `${niceDate(day)} already has ${name}. An all-day item needs the day to itself, so move that first or use Anytime.`;
+  }
+  return '';
+}
+const allDayOn = (date) => ['jobs', 'tasks', 'events'].some((c) => (db[c] || []).some((x) => x.allDay && calLive(x, c) && calDays(x, c).includes(date)));
+// All day is also Anytime (no set time); a task's or event's times go
+function cleanAllDay(d, col) { if (d.allDay) { d.allDay = true; d.anytime = true; if (col !== 'jobs') { d.startTime = ''; d.endTime = ''; } } else delete d.allDay; }
 // keeps endDate and skipWeekends tidy on a job about to be saved; was: the job before (a moved start date moves the end date with it)
 function cleanJobDays(doc, was, upd) {
   if (was && was.endDate && upd && upd.date && was.date && upd.date !== was.date && !('endDate' in upd)) doc.endDate = addDay(was.endDate, Math.round((dayMs(upd.date) - dayMs(was.date)) / 864e5));
@@ -1074,7 +1093,7 @@ app.post('/api/time/approve', manageTime((req, res, u, b) => {
 // monthly) and the hourly tick tops them up while the series runs. Deleting one visit skips it; it doesn't come back.
 // db.jobSeries: { id, rule: { freq: day|week|month, every, days (weekly, 0 = Sunday), monthBy (monthly: date|weekday), end: never|count|until, count, until },
 //   start (first visit's date), through (latest visit made), made (visits made), template (job fields copied to new visits), ended, createdAt, createdBy }
-const SERIES_FIELDS = ['title', 'clientId', 'address', 'propertyId', 'startTime', 'endTime', 'anytime', 'staffIds', 'description', 'items', 'taxRate', 'discountType', 'discountValue', 'discountName', 'membershipId'];
+const SERIES_FIELDS = ['title', 'clientId', 'address', 'propertyId', 'startTime', 'endTime', 'anytime', 'allDay', 'staffIds', 'description', 'items', 'taxRate', 'discountType', 'discountValue', 'discountName', 'membershipId'];
 const seriesList = () => (db.jobSeries = db.jobSeries || []);
 const findSeries = (id) => id && seriesList().find((s) => s.id === id);
 const pickSeries = (j, keys = SERIES_FIELDS) => Object.fromEntries(keys.filter((k) => j[k] !== undefined).map((k) => [k, structuredClone(j[k])]));
@@ -2610,6 +2629,7 @@ app.post('/api/:col', (req, res, next) => {
     if (Array.isArray(doc.items)) { if (doc.taxRate === undefined) doc.taxRate = db.company.taxRate; computeTotals(doc); }
     autoForms(doc, (currentUser(req) || {}).name);
   }
+  if (['jobs', 'tasks', 'events'].includes(col)) { cleanAllDay(doc, col); const bad = allDayClash(doc, col); if (bad) return res.status(400).json({ error: bad }); }
   if (col === 'expenses') { doc.amount = Number(b.amount) || 0; doc.bizCat = cleanCat(b.bizCat); }
   if (col === 'services') { doc.price = Number(b.price) || 0; doc.cost = Math.max(0, Number(b.cost) || 0); doc.category = cleanCat(b.category); homeDepot.clean(doc); catMaps.delete(db.services); }
   db[col].push(doc); if (col === 'invoices') attachReferralCredits(doc); save(); if (col === 'clients') optInText(doc).catch(() => {}); if (col === 'jobs') pushScheduleChange(null, doc, currentUser(req));
@@ -2676,6 +2696,10 @@ app.put('/api/:col/:id', (req, res, next) => {
   }
   if (col === 'jobs') { if (db.jobs[i].signature) doc.signature = db.jobs[i].signature; else delete doc.signature; for (const k of ['wo', 'woToken', 'woSentAt']) { if (db.jobs[i][k]) doc[k] = db.jobs[i][k]; else delete doc[k]; } } // signatures only via /signature and /work-order
   if (col === 'jobs') { const bad = cleanJobDays(doc, db.jobs[i], upd); if (bad) return res.status(400).json({ error: bad }); }
+  if (['jobs', 'tasks', 'events'].includes(col)) { // given a time (dragged onto the grid): no longer all day
+    if (upd.anytime === false && !('allDay' in upd)) doc.allDay = false; cleanAllDay(doc, col);
+    if (['date', 'endDate', 'skipWeekends', 'allDay', 'status', 'archived'].some((k) => JSON.stringify(db[col][i][k] ?? null) !== JSON.stringify(doc[k] ?? null))) { const bad = allDayClash(doc, col); if (bad) return res.status(400).json({ error: bad }); }
+  }
   if (col === 'invoices' && upd.referralCreditRemoved === 'yes') detachReferralCredits(db.invoices[i]); if (col === 'invoices') delete doc.referralCreditRemoved;
   if (col === 'invoices') { // payments change only through their own endpoints, never through an invoice edit
     if (db.invoices[i].payments) doc.payments = db.invoices[i].payments; else delete doc.payments;
@@ -3171,8 +3195,9 @@ app.post('/api/quotes/:id/convert-to-job', (req, res) => {
   if (!q) return res.status(404).json({ error: 'Not found' });
   if (hasOptions(q) && !q.chosenOption) return res.status(400).json({ error: 'Mark the quote approved with the option the client picked first' });
   const c = findClient(q.clientId); const qItems = quoteItems(q);
-  const job = { id: uid(), number: nextNumber('jobs'), clientId: q.clientId, title: q.title || 'Job from ' + q.number, description: qItems.map((i, k) => (i.matrix ? '' : `${i.qty} x ${i.mx ? `${(qItems.slice(0, k).reverse().find((h) => h.matrix) || {}).desc || ''} (${i.desc})`.trim() : i.desc}`)).filter(Boolean).join(', '), date: req.body.date || daysFromNow(1), startTime: req.body.startTime || '09:00', endTime: req.body.endTime || '11:00', anytime: !!req.body.anytime, staffIds: req.body.staffIds || [], status: 'scheduled', quoteId: q.id, address: q.address || (c ? c.address : ''), createdAt: iso(new Date()), items: qItems, taxRate: q.taxRate, discountType: q.discountType, discountValue: q.discountValue };
+  const job = { id: uid(), number: nextNumber('jobs'), clientId: q.clientId, title: q.title || 'Job from ' + q.number, description: qItems.map((i, k) => (i.matrix ? '' : `${i.qty} x ${i.mx ? `${(qItems.slice(0, k).reverse().find((h) => h.matrix) || {}).desc || ''} (${i.desc})`.trim() : i.desc}`)).filter(Boolean).join(', '), date: req.body.date || daysFromNow(1), startTime: req.body.startTime || '09:00', endTime: req.body.endTime || '11:00', anytime: !!req.body.anytime, allDay: !!req.body.allDay, staffIds: req.body.staffIds || [], status: 'scheduled', quoteId: q.id, address: q.address || (c ? c.address : ''), createdAt: iso(new Date()), items: qItems, taxRate: q.taxRate, discountType: q.discountType, discountValue: q.discountValue };
   computeTotals(job); autoForms(job, (currentUser(req) || {}).name);
+  cleanAllDay(job, 'jobs'); { const bad = allDayClash(job, 'jobs'); if (bad) return res.status(400).json({ error: bad }); }
   db.jobs.push(job); if (q.status !== 'approved') q.status = 'approved'; save(); pushScheduleChange(null, job, currentUser(req)); res.status(201).json(job);
 });
 
@@ -4812,6 +4837,7 @@ function svyHours(s, date) {
 // what already fills their day: their jobs and tasks, the business's timed events, and approved time off (minutes from midnight)
 function svyBusy(staffId, date, skipTaskId) {
   const out = []; const add = (a, b) => out.push([svyMin(a), Math.max(svyMin(b), svyMin(a) + 15)]);
+  if (allDayOn(date)) out.push([0, 1440]);
   for (const j of db.jobs) if (jobOn(j, date) && j.status !== 'cancelled' && (j.staffIds || []).includes(staffId) && !j.anytime && j.startTime) add(j.startTime, j.endTime || j.startTime);
   for (const t of db.tasks || []) if (t.id !== skipTaskId && t.date === date && (t.staffIds || []).includes(staffId) && !t.anytime && t.startTime) add(t.startTime, t.endTime || t.startTime);
   for (const e of db.events || []) if (e.date === date && !e.anytime && e.startTime) add(e.startTime, e.endTime || e.startTime);
@@ -4821,6 +4847,7 @@ function svyBusy(staffId, date, skipTaskId) {
 // what already fills a time for the business: the other site visits (one at a time, so two clients can't book the same slot) and timed events
 function svyBusyBiz(date, skipTaskId) {
   const out = []; const add = (a, b) => out.push([svyMin(a), Math.max(svyMin(b), svyMin(a) + 15)]);
+  if (allDayOn(date)) out.push([0, 1440]); // an all-day job, task or event: nothing else that day
   for (const t of db.tasks || []) if (t.survey && t.id !== skipTaskId && t.date === date && !t.anytime && t.startTime) add(t.startTime, t.endTime || t.startTime);
   for (const e of db.events || []) if (e.date === date && !e.anytime && e.startTime) add(e.startTime, e.endTime || e.startTime);
   return out;
@@ -4991,6 +5018,7 @@ app.post('/api/surveys', async (req, res) => {
   const tm = (v) => /^\d{2}:\d{2}$/.test(v || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || '') || !tm(b.startTime) || !tm(b.endTime) || b.endTime <= b.startTime) return res.status(400).json({ error: 'Choose a date, and an end time after the start time' });
   let q = null; if (b.quoteId) { q = db.quotes.find((x) => x.id === b.quoteId && x.clientId === c.id); if (!q) return res.status(400).json({ error: 'That quote isn’t this client’s' }); }
+  { const bad = allDayClash({ id: q && q.surveyTaskId, date: b.date }, 'tasks'); if (bad) return res.status(400).json({ error: bad }); }
   const notes = String(b.notes || '').trim().slice(0, 2000); let t;
   if (q) { const moved = !!svyTask(q); t = bookSurvey(q, ids, b.date, b.startTime, b.endTime, u.name || 'the business'); q.survey = true; if (moved) t.remindedAt = null; }
   else { t = { id: uid(), createdAt: iso(new Date()), done: false, title: `Site visit: ${c.name}`, date: b.date, startTime: b.startTime, endTime: b.endTime, anytime: false, staffIds: ids, clientId: c.id, address: c.address || '', propertyId: '', description: `Site visit, booked by ${u.name || 'the business'}.`, survey: { quoteId: null, bookedAt: new Date().toISOString() }, remindedAt: null }; db.tasks = db.tasks || []; db.tasks.push(t); }
