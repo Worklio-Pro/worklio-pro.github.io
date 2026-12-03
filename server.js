@@ -400,7 +400,7 @@ function smtpSend({ host, port, user, pass }, { from, fromName, to, replyTo, sub
     sock.on('data', (d) => {
       buf += d.toString('utf8'); let m;
       while ((m = buf.match(/^(?:\d{3}-[^\r\n]*\r\n)*(\d{3}) [^\r\n]*\r\n/))) { // full (possibly multi-line) reply
-        buf = buf.slice(m[0].length); const r = { code: Number(m[1]), text: m[0].trim().split('\r\n').pop() };
+        buf = buf.slice(m[0].length); const r = { code: Number(m[1]), text: m[0].trim().split('\r\n').map((l, i) => (i ? l.slice(4) : l)).join(' ') }; // every line of a multi-line reply ("550-…" + "550 …"), so an error isn't cut off
         if (waiting) { const w = waiting; waiting = null; w(r); } else ready.push(r);
       }
     });
