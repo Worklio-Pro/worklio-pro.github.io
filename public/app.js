@@ -419,6 +419,10 @@ function sideHtml(path) {
       const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); // Safari re-places fixed bars on a scroll
     }, 120);
   });
+  // iPhones don't report the cursor leaving a box that's taken off the page (closing a pop-up, e.g. Task or Site visit, while typing in it),
+  // which left the tab bar hidden until a reload: check again whenever the page changes, and after each tap
+  new MutationObserver(() => { if (document.body.classList.contains('kb-open') && !typing(document.activeElement)) kbSync(); }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('click', () => setTimeout(() => { if (document.body.classList.contains('kb-open')) kbSync(); }, 400), true);
   if (vv) { let r = 0; vv.addEventListener('resize', () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => { const was = document.body.classList.contains('kb-open'); if (kbSync()) keepInView(); else if (was || !typing(document.activeElement)) { const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); } }); }); }
 })();
 if (window.ResizeObserver && document.getElementById('bnav')) new ResizeObserver(() => document.documentElement.style.setProperty('--bnav-h', document.getElementById('bnav').offsetHeight + 'px')).observe(document.getElementById('bnav'));
