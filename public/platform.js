@@ -747,7 +747,7 @@ let igTab = ''; // '' shows the cards
 const SET_GROUPS = [
   ['Product', [['product', 'Your product'], ['colors', 'Website style'], ['icons', 'Menu'], ['login', 'Login page'], ['home', 'Home page notice'], ['seo', 'SEO'], ['terms', 'Terms and privacy']]],
   ['Team & access', [['team', 'Alpha team'], ['expiry', 'Access end dates'], ['reserved', 'Reserved addresses']]],
-  ['System', [['integrations', 'Integrations'], ['maintenance', 'Maintenance mode']]],
+  ['System', [['integrations', 'Integrations'], ['maintenance', 'Maintenance mode'], ['speed', 'Server speed']]],
 ];
 let setTab = 'product';
 const setKey = () => setTab;
@@ -789,7 +789,7 @@ function settingsView(main) {
 <div class="row"><label>Show a banner in their app (days before)<input name="expiryBannerDays" type="number" min="0" max="60" value="${esc(s.expiryBannerDays ?? 7)}"></label><label>Email the owner a reminder (days before)<input name="expiryReminderDays" type="number" min="0" max="60" value="${esc(s.expiryReminderDays ?? 3)}"></label></div>
 <p class="muted" style="font-size:13px;margin-top:-4px">For accounts you gave a last day of access (e.g. trials). Owners and admins see the banner; owners can choose a plan from it, which removes the end date. The reminder is sent once per end date; edit its wording in Messages → Email templates → Access ending soon. 0 means on the last day itself.</p>
 <div class="card-save"><span class="as-status">Changes save automatically</span></div></div></form>
-<div class="set-pair" id="lpCard" data-set="login"></div><div class="set-pair" id="hnCard" data-set="home"></div><div class="card" id="reserved" data-set="reserved"></div><div class="card" id="seoCard" data-set="seo"></div></div></div>`;
+<div class="set-pair" id="lpCard" data-set="login"></div><div class="set-pair" id="hnCard" data-set="home"></div><div class="card" id="reserved" data-set="reserved"></div><div class="card" id="seoCard" data-set="seo"></div><div class="card" id="spCard" data-set="speed"></div></div></div>`;
   $('.set-pick select', main).addEventListener('change', (e) => A.setTab({ k: e.target.value }));
   $$('[data-set]', main).forEach((c) => { c.hidden = c.dataset.set !== setTab; });
   $$('#sf, #sf2, #sf3', main).forEach((f) => autosave(f, async (b) => {
@@ -797,7 +797,7 @@ function settingsView(main) {
     const name = D.settings.productName; D.settings = await api('PUT', '/api/platform/settings', b);
     if (D.settings.productName !== name) { $('.pf-brand').innerHTML = brandHtml(); logoCard($('#logoCard', main)); iconCard($('#iconCard', main)); } // a new name: the header and previews show it
   }));
-  maintenanceCard($('#mtCard', main)); logoCard($('#logoCard', main)); iconCard($('#iconCard', main)); colorsCard($('#colorsCard', main)); reservedCard($('#reserved', main)); teamCard($('#teamCard', main)); if (setTab === 'icons') iconsCard($('#iconsCard', main)); if (setTab === 'seo') seoCard($('#seoCard', main)); if (setTab === 'login') loginPanelCard($('#lpCard', main)); if (setTab === 'home') homeNoticeCard($('#hnCard', main));
+  maintenanceCard($('#mtCard', main)); logoCard($('#logoCard', main)); iconCard($('#iconCard', main)); colorsCard($('#colorsCard', main)); reservedCard($('#reserved', main)); teamCard($('#teamCard', main)); if (setTab === 'icons') iconsCard($('#iconsCard', main)); if (setTab === 'seo') seoCard($('#seoCard', main)); if (setTab === 'login') loginPanelCard($('#lpCard', main)); if (setTab === 'home') homeNoticeCard($('#hnCard', main)); if (setTab === 'speed') speedCard($('#spCard', main));
   integrationsCard($('#integ', main)); // always, so the list shows which services are set up
 }
 // Settings → Login page (lib/brand.js loginPanel): the panel beside the login form on every business's login and on /sign-in.
@@ -1915,6 +1915,32 @@ function autosave(form, save) {
   form.addEventListener('change', (e) => run(e.target));
   form.addEventListener('submit', (e) => { e.preventDefault(); run(at || $('input,select', form)); }); // Enter in a field saves now
 };
+// Server speed (lib/speed.js): when the server was held up (nobody got an answer), what was running, and each hour at a glance
+function speedCard(box) {
+  box.innerHTML = '<h2>Server speed</h2><p class="muted">Loading…</p>';
+  api('GET', '/api/platform/speed').then((d) => {
+    const t = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    const hr = (ms) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric' });
+    const secs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
+    const up = d.uptime >= 86400 ? `${Math.floor(d.uptime / 86400)} d ${Math.floor((d.uptime % 86400) / 3600)} h` : d.uptime >= 3600 ? `${Math.floor(d.uptime / 3600)} h ${Math.floor((d.uptime % 3600) / 60)} min` : `${Math.floor(d.uptime / 60)} min`;
+    const what = (e) => (e.kind === 'start' ? ['Server started', 'A restart (a deploy, a crash, or the host). The first minute after one is busier: the background jobs all run.']
+      : e.kind === 'stall' ? ['Held up', [e.startup ? 'While the server was starting up (loading its data)' : '', e.reqs && e.reqs.length ? `Open requests: ${e.reqs.map(esc).join('; ')}` : (e.startup ? '' : 'No request open: background work'), e.jobs && e.jobs.length ? `Background jobs just started: ${e.jobs.map(esc).join(', ')}` : ''].filter(Boolean).join('<br>')]
+      : e.kind === 'save' ? ['Slow save', `${esc(e.what)}: ${e.kb.toLocaleString()} KB written`]
+      : ['Slow request', `${esc(e.req)} (${e.status}). Slow for that person only, e.g. waiting on Stripe, email or AI`]);
+    box.innerHTML = `<h2>Server speed</h2>
+<p class="muted" style="font-size:13px;margin-top:0">The server answers one thing at a time. When something heavy runs (a big save, a background job going through every account) nobody gets an answer until it’s done: those moments show here as <strong>Held up</strong>, with what was open and running then. Up ${up} · using ${d.memMb} MB of memory.</p>
+<h3 style="font-size:15px;margin:16px 0 6px">By the hour</h3>
+<div class="tablewrap"><table class="acc"><thead><tr><th>Hour</th><th>Requests</th><th>Held up</th><th>Worst wait</th><th>Saves</th><th>Slowest save</th><th>Biggest file</th></tr></thead><tbody>
+${d.hours.slice(0, 24).map((h) => `<tr><td>${hr(h.start)}${h.current ? ' (now)' : ''}</td><td>${h.requests.toLocaleString()}</td><td>${h.stalls ? `${h.stalls}× · ${secs(h.stallMs)}` : '0'}</td><td>${h.max != null ? secs(h.max) : ''}</td><td>${h.saves.toLocaleString()}</td><td>${h.saves ? secs(h.maxSaveMs) : ''}</td><td>${h.maxSaveKb ? `${h.maxSaveKb.toLocaleString()} KB` : ''}</td></tr>`).join('')}
+</tbody></table></div>
+<h3 style="font-size:15px;margin:18px 0 6px">Slow moments</h3>
+${d.events.length ? `<div class="tablewrap"><table class="acc"><thead><tr><th>When</th><th>What</th><th>How long</th><th>Details</th></tr></thead><tbody>${d.events.map((e) => { const [k, det] = what(e); return `<tr><td style="white-space:nowrap">${t(e.at)}</td><td>${k}</td><td>${e.ms != null ? secs(e.ms) : ''}</td><td style="font-size:13px">${det}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Nothing slow yet.</p>'}
+<div class="acts" style="justify-content:flex-start;margin-top:12px"><button type="button" class="btn alt" data-act="spRefresh">Refresh</button><button type="button" class="btn alt" data-act="spClear">Clear the log</button></div>`;
+  }).catch((x) => { box.innerHTML = `<h2>Server speed</h2><p class="muted">${esc(x.message)}</p>`; });
+}
+A.spRefresh = () => speedCard($('#spCard'));
+A.spClear = async () => { if (!confirm('Clear the Server speed log?')) return; await api('DELETE', '/api/platform/speed'); toast('Cleared'); speedCard($('#spCard')); };
+
 // maintenance mode (lib/maintenance.js): everyone but you sees the maintenance page
 function maintenanceCard(box) {
   const m = D.maintenance || {}; const link = m.secret ? `${location.origin}/?bypass=${m.secret}` : '';

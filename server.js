@@ -24,6 +24,8 @@ const discountsLib = require('./lib/discounts');
 const retention = require('./lib/retention');
 const seo = require('./lib/seo');
 const maintenance = require('./lib/maintenance');
+const speed = require('./lib/speed'); // Alpha → Settings → Server speed: slow moments and what caused them
+speed.init(tenancy.DATA_DIR);
 const stripeLib = require('./lib/stripe');
 const social = require('./lib/social');
 const signInWith = require('./lib/sign-in-with'); // Continue with Google / Apple (lib/platform.js has the routes)
@@ -7562,6 +7564,7 @@ function clientIp(req) {
 // which app answers: the platform's (its own domain, or /alpha… while developing) or an account's
 const PLATFORM_PATHS = /^\/(alpha(\/.*)?|platform(\/.*)?|stripe\/go\/[a-z]+|oauth\/(google|meta|tiktok|linkedin|pinterest|threads|quickbooks|xero|slack)\/callback|home|features(\/[a-z-]+)?|marketing|partners(\/[a-f0-9]+)?|go\/[A-Za-z0-9_-]+|from\/[a-z0-9-]+|quote-from-photos|good-better-best|pricing|signup|sign-in(\/(google|apple)(\/callback)?)?|supporters|guides(\/[a-z0-9-]+|\/review\/[A-Za-z0-9_-]+|\/img\/[A-Za-z0-9_.-]+)?|industries(\/[a-z-]+)?|compare(\/[a-z-]+)?|tools(\/(pricing-calculator|invoice-generator|estimate-template)(\/[a-z-]+)?|\/google-review-qr-code)?|checkout\/.*|checkout\.(js|html)|api\/platform\/.*|api\/site(\/.*)?)$/;
 function dispatch(req, res) {
+  speed.track(req, res); // Alpha → Settings → Server speed
   // a business's own domain, through the edge Worker (cloudflare/edge-worker.js): from here on the request is for the domain the visitor typed
   const edge = cloudflare.fromEdge(req); if (edge) req.headers.host = edge.host;
   req.ip = (edge && edge.ip) || clientIp(req); // who's asking (login limits, spam checks)
@@ -7644,13 +7647,13 @@ if (rts > 0) { // lost the phone and the backup codes: node server.js --reset-pl
   for (const [k, s] of Object.entries(P.sessions)) if (s.adminId === a.id) delete P.sessions[k]; // log out everywhere
   tenancy.savePlatform(); console.log(`Two-step login reset for ${a.email}: the next login scans a new QR code`); process.exit(0);
 }
-setTimeout(remindExpiring, 10e3); setInterval(remindExpiring, 3600e3); // reminder emails before an account's last day of access
-setTimeout(() => bizAuto.runAll().catch((e) => console.error('automations:', e.message)), 30e3); setInterval(() => bizAuto.runAll().catch((e) => console.error('automations:', e.message)), 3600e3); // checks every automation hourly
+setTimeout(speed.job('Access ending reminders', remindExpiring), 10e3); setInterval(speed.job('Access ending reminders', remindExpiring), 3600e3); // reminder emails before an account's last day of access
+setTimeout(speed.job('Automations', () => bizAuto.runAll().catch((e) => console.error('automations:', e.message))), 30e3); setInterval(speed.job('Automations', () => bizAuto.runAll().catch((e) => console.error('automations:', e.message))), 3600e3); // checks every automation hourly
 const jobPostsMonthly = () => { for (const t of tenancy.platform().tenants) if (t.status === 'active') tenancy.run(t, () => { try { jobPosts.monthlyReport(); } catch (e) { console.error('job posts:', e.message); } }); };
 // Marketing → Plan: the Monday batch of suggested posts, and approved posts going out at their time
 let planBusy = false;
 const planTick = async () => { if (planBusy) return; planBusy = true; try { for (const t of tenancy.platform().tenants) if (t.status === 'active') await tenancy.run(t, async () => { try { await mkPlan.tick(); } catch (e) { console.error('marketing plan:', e.message); } }); } finally { planBusy = false; } };
-setTimeout(planTick, 60e3); setInterval(planTick, 60e3);
+setTimeout(speed.job('Marketing plan', planTick), 60e3); setInterval(speed.job('Marketing plan', planTick), 60e3);
 // domains set up through Cloudflare: every 5 minutes, any not working yet is checked, and the owner is emailed once it is (no need to press Check)
 async function syncCfDomains() {
   if (!cfDomains()) return;
@@ -7658,18 +7661,18 @@ async function syncCfDomains() {
     try { if (cloudflare.live(await cloudflare.get(d.cf.id)) && markLive(t, d)) domainLive(t, d); } catch (e) { /* tried again next time */ }
   }
 }
-setTimeout(() => syncCfDomains().catch(() => {}), 20e3); setInterval(() => syncCfDomains().catch(() => {}), 5 * 60e3);
-setTimeout(() => tenancy.checkHttpsAll(domainLive).catch(() => {}), 5e3); setInterval(() => tenancy.checkHttpsAll(domainLive).catch(() => {}), 30 * 60e3); // custom domains: links use one only while its HTTPS works
-setTimeout(jobPostsMonthly, 40e3); setInterval(jobPostsMonthly, 3600e3); // Every job markets itself: last month's results on the 1st
-setTimeout(marketingTrials, 45e3); setInterval(marketingTrials, 3600e3); // Marketing suite add-on: billing starts when its free trial ends
-setTimeout(billMemberships, 35e3); setInterval(billMemberships, 3600e3); // service plans: each billing period's invoice
-setTimeout(clockWatchAll, 50e3); setInterval(clockWatchAll, 5 * 60e3); // forgotten clock-outs: a reminder, then an automatic clock-out (Clock-out rules)
-setTimeout(surveyRemindersAll, 55e3); setInterval(surveyRemindersAll, 15 * 60e3); // site visit reminders, a day ahead
-setTimeout(lateFeesAll, 50e3); setInterval(lateFeesAll, 3600e3); // late fees on past-due invoices (App Settings → Payments → Late fees)
-setTimeout(extendSeries, 25e3); setInterval(extendSeries, 3600e3); // recurring jobs: make visits as the months go by
-setTimeout(pushOverviews, 20e3); setInterval(pushOverviews, 15 * 60e3); // the morning's Today's work overview notifications
-setTimeout(() => keepConnections().catch(() => {}), 90e3); setInterval(() => keepConnections().catch(() => {}), 6 * 3600e3); // social sign-ins: renewed before they run out
-setTimeout(() => syncAllBooks().catch(() => {}), 45e3); setInterval(() => syncAllBooks().catch(() => {}), 15 * 60e3); // QuickBooks & Xero: send what's new
+setTimeout(speed.job('Custom domains (Cloudflare)', () => syncCfDomains().catch(() => {})), 20e3); setInterval(speed.job('Custom domains (Cloudflare)', () => syncCfDomains().catch(() => {})), 5 * 60e3);
+setTimeout(speed.job('Custom domains (HTTPS check)', () => tenancy.checkHttpsAll(domainLive).catch(() => {})), 5e3); setInterval(speed.job('Custom domains (HTTPS check)', () => tenancy.checkHttpsAll(domainLive).catch(() => {})), 30 * 60e3); // custom domains: links use one only while its HTTPS works
+setTimeout(speed.job('Every job markets itself', jobPostsMonthly), 40e3); setInterval(speed.job('Every job markets itself', jobPostsMonthly), 3600e3); // Every job markets itself: last month's results on the 1st
+setTimeout(speed.job('Marketing suite trials', marketingTrials), 45e3); setInterval(speed.job('Marketing suite trials', marketingTrials), 3600e3); // Marketing suite add-on: billing starts when its free trial ends
+setTimeout(speed.job('Service plan billing', billMemberships), 35e3); setInterval(speed.job('Service plan billing', billMemberships), 3600e3); // service plans: each billing period's invoice
+setTimeout(speed.job('Clock-out rules', clockWatchAll), 50e3); setInterval(speed.job('Clock-out rules', clockWatchAll), 5 * 60e3); // forgotten clock-outs: a reminder, then an automatic clock-out (Clock-out rules)
+setTimeout(speed.job('Site visit reminders', surveyRemindersAll), 55e3); setInterval(speed.job('Site visit reminders', surveyRemindersAll), 15 * 60e3); // site visit reminders, a day ahead
+setTimeout(speed.job('Late fees', lateFeesAll), 50e3); setInterval(speed.job('Late fees', lateFeesAll), 3600e3); // late fees on past-due invoices (App Settings → Payments → Late fees)
+setTimeout(speed.job('Recurring job visits', extendSeries), 25e3); setInterval(speed.job('Recurring job visits', extendSeries), 3600e3); // recurring jobs: make visits as the months go by
+setTimeout(speed.job('Today’s work notifications', pushOverviews), 20e3); setInterval(speed.job('Today’s work notifications', pushOverviews), 15 * 60e3); // the morning's Today's work overview notifications
+setTimeout(speed.job('Social sign-in renewals', () => keepConnections().catch(() => {})), 90e3); setInterval(speed.job('Social sign-in renewals', () => keepConnections().catch(() => {})), 6 * 3600e3); // social sign-ins: renewed before they run out
+setTimeout(speed.job('QuickBooks & Xero sync', () => syncAllBooks().catch(() => {})), 45e3); setInterval(speed.job('QuickBooks & Xero sync', () => syncAllBooks().catch(() => {})), 15 * 60e3); // QuickBooks & Xero: send what's new
 require('http').createServer(dispatch).listen(PORT, () => {
   console.log(`App running at ${BASE_URL}`);
   console.log(tenancy.devMode ? `Alpha console: ${BASE_URL}/alpha (set PLATFORM_DOMAIN to host accounts on their own addresses)` : `Platform: ${tenancy.platformUrl()}  ·  accounts at <address>.${tenancy.PLATFORM_DOMAIN}`);
