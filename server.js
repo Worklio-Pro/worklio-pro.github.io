@@ -756,7 +756,7 @@ function gvConfirm(mail) {
   const code = (/\(#(\d{6,12})\)/.exec(mail.subject) || /confirmation code:\s*(\d{6,12})/i.exec(mail.body || '') || [])[1];
   const who = mailAddrs(String(mail.subject).replace(/^.*receive mail from/i, ''))[0] || '';
   if (!code) return false;
-  const t = gvTenant([who]); if (!t) { callBoxLast.note = `A Gmail forwarding code came for ${who || 'an unknown address'}, but no account has Google Voice set up for it`; return false; }
+  const t = gvTenant([who]); if (!t) { callBoxLast.note = `A Gmail forwarding code came for ${who || 'an unknown address'}, but no account has Google Voice set up for it yet (it’s checked again every minute)`; return false; }
   tenancy.run(t, () => { const c = mcCfg(); c.gv.code = code; c.gv.codeAt = new Date().toISOString(); save(); }); callBoxLast.took++; return true;
 }
 let callBoxBusy = false;
@@ -766,7 +766,7 @@ async function checkCallBox() {
   try {
     const at = box.at || {};
     at.mc = await imap.fetchTagged(box, 'missed call', gvMissed, at.mc || {});
-    at.fc = await imap.fetchTagged(box, 'Forwarding Confirmation', gvConfirm, at.fc || {});
+    await imap.fetchUnseen(box, 'Forwarding Confirmation', gvConfirm); // rechecked until an account matches it, in Spam too
     if (P.callBox && JSON.stringify(P.callBox.at || {}) !== JSON.stringify(at)) { P.callBox.at = at; tenancy.savePlatform(); }
   } catch (e) { callBoxLast.error = e.message; console.error('missed-call mailbox:', e.message); } finally { callBoxBusy = false; }
   if (!callBoxLast.note && prev) callBoxLast.note = prev.note;
