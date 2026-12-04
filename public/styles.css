@@ -3323,3 +3323,15 @@ body.p404-only #billingBar{display:none!important}
 
 /* phones, while the keyboard is up: no tab bar (it floats over the box being typed in on iPhones); app.js sets body.kb-open */
 @media (max-width:760px){body.kb-open #bnav{display:none!important}}
+
+/* phones: the tab bar's New button and its menu (Request, Task, Invoice, Quote, Job, Client…) over a dimmed page */
+.ns{position:fixed;inset:0;z-index:49;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:nsIn .16s ease-out}
+.ns-list{position:absolute;right:16px;bottom:calc(var(--bnav-h,72px) + 16px);display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+.ns-i{display:flex;align-items:center;gap:16px;background:none;border:0;padding:0;font:inherit;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;animation:nsUp .2s ease-out both}
+.ns-l{font-size:18px;font-weight:500;text-shadow:0 1px 8px var(--bg)}
+.ns-b{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--c,var(--text));box-shadow:0 4px 14px rgba(0,0,0,.25);transition:transform .1s}
+.ns-b svg{width:26px;height:26px}
+.ns-main .ns-b{width:64px;height:64px;background:var(--text);color:var(--bg);border-color:transparent}
+.ns-i:active .ns-b{transform:scale(.92)}
+@keyframes nsIn{from{opacity:0}}@keyframes nsUp{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){.ns,.ns-i{animation:none}}
