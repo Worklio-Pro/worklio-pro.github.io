@@ -2664,6 +2664,9 @@ app.post('/api/:col', (req, res, next) => {
     doc.number = nextNumber('jobs'); doc.status = b.status || 'scheduled'; doc.staffIds = b.staffIds || [];
     { const bad = cleanJobDays(doc); if (bad) return res.status(400).json({ error: bad }); }
     if (!doc.address && b.clientId) { const c = findClient(b.clientId); if (c) doc.address = c.address; }
+    // Site visit → Create job (no quote in between): the visit and the job point at each other, so the visit shows its job. Only a site visit for the same client
+    { const sv = b.siteVisitId && (db.tasks || []).find((t) => t.id === b.siteVisitId && t.survey && t.clientId === doc.clientId);
+      if (sv) { doc.siteVisitId = sv.id; sv.survey.jobId = doc.id; } else delete doc.siteVisitId; }
     if (b.quoteId) { // New job → From quote: linked like Convert to Job; without line items of its own it gets the quote's, with its tax and discount
       const q = db.quotes.find((x) => x.id === b.quoteId);
       if (!q || q.clientId !== doc.clientId) return res.status(400).json({ error: 'That quote isn’t this client’s' });
@@ -2704,7 +2707,7 @@ app.put('/api/:col/:id', (req, res, next) => {
   if (calLocked(req, res, col)) return;
   const i = db[col].findIndex((x) => x.id === req.params.id);
   if (i < 0) return res.status(404).json({ error: 'Not found' });
-  const protectedKeys = ['id', 'number', 'token', 'portalToken', 'createdAt', 'seriesId', 'repeat', 'membershipId', 'forms']; // checklists change only through /forms
+  const protectedKeys = ['id', 'number', 'token', 'portalToken', 'createdAt', 'seriesId', 'repeat', 'membershipId', 'forms', 'siteVisitId']; // checklists change only through /forms; siteVisitId: set once, by Site visit → Create job
   let upd = { ...req.body }; protectedKeys.forEach((k) => delete upd[k]); delete upd.noteEntries; delete upd.timeStaffIds; // timeStaffIds: kept by the timesheet routes // notes change only through /notes
   if (col === 'invoices') { delete upd.signedAt; delete upd.signedName; delete upd.signature; delete upd.lateFees; delete upd.jobIds; } // signatures only through /signature; the late fees charged and a combined invoice's jobs stay
   (PAYMENT_FIELDS[col] || []).forEach((k) => delete upd[k]);

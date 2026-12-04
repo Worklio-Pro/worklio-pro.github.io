@@ -3838,7 +3838,7 @@ ${newOk ? `<div class="mn-row">${ic.contact}<div class="mn-stack"><input name="f
       if (q) { b.estimate = !!($('input.sw[name=estimate]', f) || {}).checked; b.survey = b.estimate && !!($('input.sw[name=survey]', f) || {}).checked; b.rangePct = Number(($('[name=rangePct]', f) || {}).value) || 0; } // Estimate and Site visit: chosen before the first save
       if (q && e.submitter && e.submitter.dataset.snap) { btn.disabled = false; return A.snapQuote({ clientId: client.id, ...where }); } // Snap to quote: the draft is made from the photos
       if (job) {
-        const saved = await saveJobWithRepeat({}, { ...b, ...(fromQ ? { quoteId: fromQ.id } : {}), date: v('date'), startTime: '09:00', endTime: '11:00', status: 'scheduled', staffIds: [], ...where }, readRepeat(f), f); // with its Repeats settings
+        const saved = await saveJobWithRepeat({}, { ...b, ...(fromQ ? { quoteId: fromQ.id } : {}), date: v('date'), startTime: '09:00', endTime: '11:00', status: 'scheduled', staffIds: [], ...where, ...(preset.jobExtra && client.id === preset.clientId ? preset.jobExtra : {}) }, readRepeat(f), f); // with its Repeats settings; from a site visit: its address, team and notes
         return navigate('/jobs/edit?id=' + saved.id);
       }
       const cp = preset.copy; // Create Similar Quote / Invoice: the original's line items, prices and messages (the address and tax from this client's property)
@@ -5168,7 +5168,7 @@ ${paid ? `<div class="crow-line"><span>Deposit collected <span class="muted">· 
   }
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); const fd = new FormData(form);
-    const body = { ...(!j.id && fd.get('quoteId') ? { quoteId: fd.get('quoteId') } : {}), title: fd.get('title'), clientId: fd.get('clientId'), status: fd.get('status'), address: fd.get('address') || (byId(D.clients, fd.get('clientId')) || {}).address || '', propertyId: fd.get('propertyId') || '', date: fd.get('date'), endDate: fd.get('endDate') || '', skipWeekends: !!fd.get('skipWeekends'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay'), description: fd.get('description'), staffIds: fd.getAll('staff'), internalNotes: fd.get('internalNotes'), taxRate: fd.get('taxRate'), discountType: fd.get('discountType'), discountValue: fd.get('discountValue'), discountName: fd.get('discountName') || '', items: readItems(form).filter((i) => i.desc) };
+    const body = { ...(!j.id && fd.get('quoteId') ? { quoteId: fd.get('quoteId') } : {}), ...(!j.id && j.siteVisitId ? { siteVisitId: j.siteVisitId } : {}), title: fd.get('title'), clientId: fd.get('clientId'), status: fd.get('status'), address: fd.get('address') || (byId(D.clients, fd.get('clientId')) || {}).address || '', propertyId: fd.get('propertyId') || '', date: fd.get('date'), endDate: fd.get('endDate') || '', skipWeekends: !!fd.get('skipWeekends'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay'), description: fd.get('description'), staffIds: fd.getAll('staff'), internalNotes: fd.get('internalNotes'), taxRate: fd.get('taxRate'), discountType: fd.get('discountType'), discountValue: fd.get('discountValue'), discountName: fd.get('discountName') || '', items: readItems(form).filter((i) => i.desc) };
     const days = readVisits(form); if (days) { body.days = days; if (days.length > 1) { body.endDate = ''; body.skipWeekends = false; } } // separate visits
     if (body.endDate && body.endDate <= body.date) return toast('The end date has to be after the start date', true);
     if (!jobScheduleOk(j.id, body)) return;
@@ -5413,7 +5413,9 @@ A.coLink = async (d) => { const c = byId(D.changeOrders, d.id); const url = `${l
 A.coApprove = (d) => { if (confirm('Mark this change order approved without a signature? Do this only if the client agreed in writing or on a call. It’s billed with the job.')) coGo('Change order approved', () => api('POST', `/api/change-orders/${d.id}/approve`, {})); };
 A.coDecline = (d) => coGo('Change order marked declined', () => api('POST', `/api/change-orders/${d.id}/decline`, {}));
 A.coDel = (d) => { if (confirm('Delete this change order?')) coGo('Change order deleted', () => api('DELETE', `/api/change-orders/${d.id}`)); };
-PAGES['/jobs/new'] = { title: 'New job', render: (main) => { const draft = typeof jobDraft !== 'undefined' && jobDraft; if (draft) jobDraft = null; if (!draft && phoneMq.matches) return mobileNew('job', main, { clientId: qp('client'), date: qp('date') }); jobPage(main, draft || null, { clientId: qp('client'), date: qp('date') }); } }; // a draft: Schedules → More Options
+PAGES['/jobs/new'] = { title: 'New job', render: (main) => { const draft = typeof jobDraft !== 'undefined' && jobDraft; if (draft) jobDraft = null;
+  const sv = qp('visit') && (D.tasks || []).find((t) => t.id === qp('visit') && t.survey); // Site visit → Create job
+  if (sv && !draft) { const from = { ...svJobPreset(sv), clientId: sv.clientId }; return phoneMq.matches ? mobileNew('job', main, { clientId: sv.clientId, jobExtra: from }) : jobPage(main, from, { clientId: sv.clientId }); } if (!draft && phoneMq.matches) return mobileNew('job', main, { clientId: qp('client'), date: qp('date') }); jobPage(main, draft || null, { clientId: qp('client'), date: qp('date') }); } }; // a draft: Schedules → More Options
 PAGES['/jobs/edit'] = {
   title: 'Job',
   render(main) {
@@ -5577,6 +5579,12 @@ ${svTeamPick(t)}
 }
 A.svQuoteOpen = (d) => navigate('/quotes/view?id=' + d.id);
 // phones: a site visit with no quote can go straight to a new invoice for its client
+// Create job: straight from the site visit, no quote in between. The new job starts with the visit's client, address and property, who went, and
+// the visit notes in its internal notes; once saved, the visit and the job are linked and the visit shows the job (POST /api/jobs siteVisitId)
+const svNotesText = (t) => (t.visitNotes || []).map((n) => `${fmtDate(n.at.slice(0, 10))}, ${n.by || ''}: ${n.text}`).join('\n\n');
+const svJob = (t) => (t && t.survey && t.survey.jobId && byId(D.jobs, t.survey.jobId)) || null;
+const svJobPreset = (t) => { const notes = svNotesText(t); return { address: t.address || svClient(t).address || '', propertyId: t.propertyId || '', staffIds: [...(t.staffIds || [])], siteVisitId: t.id, ...(notes ? { internalNotes: 'From the site visit:\n\n' + notes } : {}) }; };
+A.svJob = (d) => { const t = byId(D.tasks, d.id); if (!t) return; const j = svJob(t); if (j) return navigate('/jobs/edit?id=' + j.id); navigate(`/jobs/new?client=${encodeURIComponent(t.clientId || '')}&visit=${encodeURIComponent(t.id)}`); };
 A.svInvoice = (d) => { const t = byId(D.tasks, d.id); navigate('/invoices/new' + (t && t.clientId ? '?client=' + encodeURIComponent(t.clientId) + '&visit=' + encodeURIComponent(t.id) : '')); };
 A.svPage = (d) => navigate('/jobs/site-visit?id=' + d.id);
 // New Site Visit: the calendar's quick pop-up, on its Site visit tab
@@ -5703,7 +5711,7 @@ ${sec('Who', withClocked(team, 'visit', t.id).length ? `<span class="md-team">${
 ${sec('Instructions', t.description ? `<span class="md-text">${esc(t.description)}</span>` : '<span class="md-text muted">None</span>')}
 ${sec('Visit notes', `<p class="muted" style="margin:-4px 0 10px">What you saw on site. Clients never see these.</p><textarea id="svNote" rows="3" maxlength="5000" placeholder="Add a note from the visit"></textarea><div class="md-acts" style="padding:10px 0 0"><button type="button" class="btn" data-act="svAddNote" data-id="${t.id}">Add note</button></div>
 ${notes.length ? `<ul class="sv-notes">${notes.map((n) => `<li><div class="sv-n-h"><strong>${esc(n.by || 'Someone')}</strong><span class="muted">${esc(fmtDate(n.at.slice(0, 10)))} ${esc(fmtTime(new Date(n.at).toTimeString().slice(0, 5)))}</span>${canDo('jobs.edit') || (me && n.byId === me.id) ? `<button type="button" class="link-btn" data-act="svDelNote" data-id="${t.id}" data-n="${esc(n.id)}" aria-label="Delete note">Delete</button>` : ''}</div><p class="md-text">${esc(n.text)}</p></li>`).join('')}</ul>` : ''}`)}
-${svQuotes() ? sec('Final quote', qCard) : ''}${canCal() ? `<div class="md-acts"><button type="button" class="btn alt" data-act="svCancel" data-id="${t.id}">${t.done ? 'Delete Site Visit' : 'Cancel Visit'}</button></div>` : ''}</div>`;
+${svQuotes() || canDo('jobs.edit') ? sec(q ? 'Final quote' : svJob(t) ? 'Job' : 'Next step', qCard) : ''}${canCal() ? `<div class="md-acts"><button type="button" class="btn alt" data-act="svCancel" data-id="${t.id}">${t.done ? 'Delete Site Visit' : 'Cancel Visit'}</button></div>` : ''}</div>`;
 }
 // A site visit's own page, laid out like a job's: the client, when and who, instructions, visit notes, and the final quote
 PAGES['/jobs/site-visit'] = {
@@ -5714,8 +5722,12 @@ PAGES['/jobs/site-visit'] = {
     jobView = { ...jobView, kind: 'visits' }; // ← Site visits goes back to the list
     const c = svClient(t); const q = svQuote(t); const st = svStatus(t); const team = svWho(t); const none = (x) => `<span class="muted">${x}</span>`;
     const notes = [...(t.visitNotes || [])].reverse();
-    const qCard = !q && phoneMq.matches ? `<p class="muted" style="margin-top:0">No quote yet. ${t.done ? 'Create the quote from what you saw on site (your visit notes go into its internal notes), or invoice the client straight away.' : 'Once the visit is done, create the quote or invoice from here.'}</p><div class="sv-new"><button type="button" class="btn${t.done ? '' : ' alt'}" data-act="svFinalQuote" data-id="${t.id}">Create quote</button>${planHas('invoices') && canDo('invoices') ? `<button type="button" class="btn alt" data-act="svInvoice" data-id="${t.id}">Create invoice</button>` : ''}</div>`
-      : !q ? `<p class="muted" style="margin-top:0">No quote yet. ${t.done ? 'Create the final quote from what you saw on site: your visit notes go into its internal notes.' : 'Once the visit is done, create the final quote from here.'}</p><button type="button" class="btn${t.done ? '' : ' alt'}" data-act="svFinalQuote" data-id="${t.id}">Create final quote</button>`
+    const sj = svJob(t); const canJob = canDo('jobs.edit');
+    const jobBtn = (main) => (canJob ? `<button type="button" class="btn${main ? '' : ' alt'}" data-act="svJob" data-id="${t.id}">Create job</button>` : '');
+    const qCard = !q && sj ? `<div class="svq"><a href="/jobs/edit?id=${sj.id}" data-link class="svq-n">Job ${esc(sj.number)}</a>${sj.title ? `<span class="svq-t">${esc(sj.title)}</span>` : ''}</div>
+<div class="svq-st"><span class="cstatus ${J_CLASS[jobStatus(sj)]}">${J_STATUS[jobStatus(sj)]}</span><span class="muted">${esc(jobDates(sj))}</span></div><button type="button" class="btn alt svq-btn" data-act="svJob" data-id="${t.id}">Open job</button>`
+      : !q && phoneMq.matches ? `<p class="muted" style="margin-top:0">No quote yet. ${t.done ? 'Create the quote from what you saw on site (your visit notes go into its internal notes), go straight to a job, or invoice the client.' : 'Once the visit is done, create the quote, job or invoice from here.'}</p><div class="sv-new">${svQuotes() ? `<button type="button" class="btn${t.done ? '' : ' alt'}" data-act="svFinalQuote" data-id="${t.id}">Create quote</button>` : ''}${jobBtn(false)}${planHas('invoices') && canDo('invoices') ? `<button type="button" class="btn alt" data-act="svInvoice" data-id="${t.id}">Create invoice</button>` : ''}</div>`
+      : !q ? `<p class="muted" style="margin-top:0">No quote yet. ${t.done ? 'Create the final quote from what you saw on site, or skip the quote and create the job. Your visit notes go into its internal notes.' : 'Once the visit is done, create the final quote, or the job, from here.'}</p><div class="sv-new">${svQuotes() ? `<button type="button" class="btn${t.done ? '' : ' alt'}" data-act="svFinalQuote" data-id="${t.id}">Create final quote</button>` : ''}${jobBtn(false)}</div>`
       : `<div class="svq"><a href="/quotes/view?id=${q.id}" data-link class="svq-n">${esc(q.number)}</a>${q.title ? `<span class="svq-t">${esc(q.title)}</span>` : ''}</div>
 <div class="svq-st"><span class="cstatus ${svQuoteUnsent(q) ? 'q-sent' : q.status === 'sent' ? 'q-approved' : 'q-converted'}">${svQuoteUnsent(q) ? 'Not sent yet' : q.status === 'sent' ? 'Sent, awaiting response' : esc(q.status[0].toUpperCase() + q.status.slice(1))}</span>${svQuoteUnsent(q) && qSvyStage(q) ? '<span class="muted">The client approved the estimate</span>' : ''}</div>
 ${svQuoteUnsent(q) ? `<p class="muted svq-tip">${t.done ? 'Update the prices from what you saw on site, then send it.' : 'After the visit, update it and send it.'}</p><button type="button" class="btn${t.done ? '' : ' alt'} svq-btn" data-act="svFinalQuote" data-id="${t.id}">Update final quote</button>` : `<button type="button" class="btn alt svq-btn" data-act="svQuoteOpen" data-id="${q.id}">Open quote</button>`}`;
@@ -5732,7 +5744,7 @@ ${svEditId === t.id && canCal() ? svVisitForm(t) : `<div class="qcard"><div clas
 <div class="qcard"><div class="qcard-h"><h2>Visit notes</h2></div><p class="muted" style="margin-top:0">What you saw on site: measurements, problems, what the quote needs. Clients never see these.</p>
 <textarea id="svNote" rows="3" maxlength="5000" placeholder="${t.done ? 'Add a note from the visit' : 'Add a note (you can add more after the visit)'}"></textarea><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn" data-act="svAddNote" data-id="${t.id}">Add note</button></div>
 ${notes.length ? `<ul class="sv-notes">${notes.map((n) => `<li><div class="sv-n-h"><strong>${esc(n.by || 'Someone')}</strong><span class="muted">${esc(fmtDate(n.at.slice(0, 10)))} ${esc(fmtTime(new Date(n.at).toTimeString().slice(0, 5)))}</span>${canDo('jobs.edit') || (me && n.byId === me.id) ? `<button type="button" class="link-btn" data-act="svDelNote" data-id="${t.id}" data-n="${esc(n.id)}" aria-label="Delete note">Delete</button>` : ''}</div><p class="vtext">${esc(n.text)}</p></li>`).join('')}</ul>` : ''}</div></div>
-<aside class="qside">${svQuotes() ? `<div class="qcard"><div class="qcard-h"><h2>Final quote</h2></div>${qCard}</div>` : ''}</aside></div></div>`;
+<aside class="qside">${svQuotes() || canJob ? `<div class="qcard"><div class="qcard-h"><h2>${q ? 'Final quote' : sj ? 'Job' : 'Next step'}</h2></div>${qCard}</div>` : ''}</aside></div></div>`;
   },
 };
 PAGES['/jobs'] = {
