@@ -3140,7 +3140,7 @@ PAGES['/notifications'] = {
     const all = await api('GET', '/api/notifications'); window.__notifs = all;
     const list = all.filter((n) => (!notifFilter.kind || n.kind === notifFilter.kind) && (!notifFilter.channel || n.channel === notifFilter.channel));
     const sel = (k, opts) => `<select data-nf="${k}" style="width:auto;margin:0"><option value="">All</option>${opts.map((o) => `<option ${notifFilter[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
-    main.innerHTML = `<div class="head"><div><h1>Notifications Log</h1><p class="sub">Every email and text message sent to clients for quotes, jobs and invoices, and their replies to texts.</p></div><div class="actions nf-filters" style="align-items:center;gap:20px"><label style="display:flex;align-items:center;gap:8px;margin:0">Type ${sel('kind', ['quote', 'job', 'invoice', 'review', 'automation', 'reply', 'optout'])}</label><label style="display:flex;align-items:center;gap:8px;margin:0">Channel ${sel('channel', ['email', 'sms'])}</label></div></div>
+    main.innerHTML = `<div class="head"><div><h1>Notifications Log</h1><p class="sub">Every email and text message sent to clients for quotes, jobs and invoices, and their replies to texts.</p></div><div class="actions nf-filters" style="align-items:center;gap:20px"><label style="display:flex;align-items:center;gap:8px;margin:0">Type ${sel('kind', ['quote', 'job', 'invoice', 'review', 'automation', 'reply', 'optout', 'missedcall'])}</label><label style="display:flex;align-items:center;gap:8px;margin:0">Channel ${sel('channel', ['email', 'sms'])}</label></div></div>
 ${phoneMq.matches ? `<div class="card nf-list">${list.map((n) => `<button type="button" class="ml-row" data-act="viewNotif" data-id="${n.id}"><span class="ml-main"><strong>${esc(n.clientName || n.to || 'Client')}</strong><span class="ml-meta">${n.channel === 'email' ? 'Email' : 'Text'}<i>·</i>${esc(n.kind)}${n.refNumber ? ` ${esc(n.refNumber)}` : ''}</span><span class="ml-meta">${new Date(n.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${n.to ? `<i>·</i>${esc(n.to)}` : ''}</span></span><span class="nf-st">${badge(n.status)}</span></button>`).join('') || '<p class="ml-empty muted">Nothing sent yet. Send a quote or invoice and it will appear here.</p>'}</div>` : `<div class="card"><div class="tablewrap"><table class="m-notif"><tr><th>Sent</th><th>Client</th><th>Channel</th><th>Type</th><th>Ref</th><th>Status</th></tr>${list.map((n) => `<tr class="crow" data-act="viewNotif" data-id="${n.id}" title="View message"><td>${new Date(n.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>${esc(n.clientName)}<div class="muted">${esc(n.to || '')}</div></td><td>${n.channel === 'email' ? 'Email' : 'Text'}</td><td>${esc(n.kind)}</td><td>${esc(n.refNumber)}</td><td>${badge(n.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing sent yet. Send a quote or invoice and it will appear here.</td></tr>'}</table></div></div>`}`;
     $$('[data-nf]').forEach((s) => s.addEventListener('change', (e) => { notifFilter[e.target.dataset.nf] = e.target.value; refresh(); }));
   },
@@ -3156,7 +3156,7 @@ const msgDay = (at) => { const d = new Date(at); const now = new Date(); const y
 const msgInitials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const msgFirst = (n) => String(n || '').trim().split(/\s+/)[0] || 'the client';
 const MSG_STATUS = { delivered: 'Delivered', sent: 'Sent', failed: 'Not delivered', simulated: 'Not sent: texts aren’t set up', device: 'Sent from your phone' };
-const MSG_SYS = { optout: 'Texted STOP: no more texts go to them until they text START', optin: 'Texted START: texts are on again', help: 'Texted HELP: they were sent the help message' };
+const MSG_SYS = { optout: 'Texted STOP: no more texts go to them until they text START', optin: 'Texted START: texts are on again', help: 'Texted HELP: they were sent the help message', call: 'Missed call' };
 function msgThreadsHtml() {
   const q = MSG.q.trim().toLowerCase(); const sel = MSG.cur && MSG.cur.client.id;
   const list = MSG.threads.filter((t) => !q || t.name.toLowerCase().includes(q) || String(t.phone).replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§') || t.last.body.toLowerCase().includes(q));
@@ -3694,10 +3694,39 @@ function wireTeamLoc() {
     try { const saved = await api('PUT', '/api/company', { teamLocation: on }); company = { ...company, ...saved }; toast(on ? 'Team location is on' : 'Team location is off'); } catch (err) { toast(err.message, true); }
   });
 }
+// App Settings → General → Missed-call text-back (server /api/missed-calls, owner/admin): the business forwards calls it doesn't answer
+// to the platform's Twilio number, and the caller gets a text from the business. Loads after the page draws; saves on change.
+const mcCard = () => (!planHas('sms') ? '' : '<div class="card" id="missed-calls" hidden><h2>Missed-call text-back</h2><div class="mc-body"></div></div>');
+async function wireMissedCalls() {
+  const card = $('#missed-calls'); if (!card) return;
+  const m = await api('GET', '/api/missed-calls').catch(() => null); if (!m) return;
+  card.hidden = false;
+  const ST = { sent: 'Texted back', failed: 'Text failed', skipped: 'No text', sending: 'Sending', simulated: 'Not sent: texts aren’t set up' };
+  const fwd = m.forwardTo ? fmtUsPhone(m.forwardTo.replace(/^\+1(?=\d{10}$)/, '')) : '';
+  $('.mc-body', card).innerHTML = `<p class="muted" style="margin-top:0">When you can’t pick up, the caller gets a text from you right away, and their reply shows in Messages. A new caller is added as a client with a Missed call request.</p>
+<form id="mcf">${switchRow('on', 'Text callers back when I miss a call', m.on)}
+<div class="mc-fields"${m.on ? '' : ' hidden'}>
+<label>Text to send<textarea name="message" rows="3" maxlength="300" placeholder="${esc(m.defaultMessage)}">${esc(m.message)}</textarea></label>
+<p class="muted sm" style="margin:2px 0 10px">Leave it empty to send the text shown. “Reply STOP to opt out” is added at the end.</p>
+${planHas('onlineBooking') ? switchRow('bookLink', 'Add my online booking link', m.bookLink, 'So they can book without waiting for a reply') : ''}
+<label>Phone numbers that forward your calls<input name="numbers" value="${esc(m.numbers.join(', '))}" placeholder="${esc(m.companyPhone || '(555) 555-0100')}" inputmode="tel"></label>
+<p class="muted sm" style="margin:2px 0 10px">${m.companyPhone ? `Your Company Profile number, ${esc(m.companyPhone)}, is always included. Add others here, such as your cell, separated by commas.` : 'Add your business phone number. Separate more than one with commas.'}</p>
+<div class="mc-how"><strong>Set up call forwarding</strong><p class="muted sm" style="margin:4px 0 0">${fwd ? `On your business phone, forward calls you don’t answer to <strong>${esc(fwd)}</strong>. On AT&amp;T or T-Mobile, dial <strong>**004*1${esc(m.forwardTo.replace(/\D/g, '').slice(-10))}#</strong> and press call. On Verizon, dial <strong>*71${esc(m.forwardTo.replace(/\D/g, '').slice(-10))}</strong>. With another carrier, ask them for “conditional call forwarding” (forward when busy or no answer). On a VoIP phone, set it in the phone service’s settings. Then call your number from another phone and let it ring.` : 'Text messages aren’t set up on this service yet, so there’s no number to forward to.'}</p></div></div></form>
+<h3 style="margin:16px 0 6px;font-size:15px">Recent missed calls</h3>${m.calls.length ? `<div class="tablewrap"><table><tr><th>When</th><th>Caller</th><th>Text</th></tr>${m.calls.map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</td><td>${x.clientId && x.client ? `<a href="/clients/view?id=${esc(x.clientId)}" data-link>${esc(x.client)}</a>` : esc(x.from)}</td><td title="${esc(x.detail)}">${esc(ST[x.status] || x.status)}${x.status === 'skipped' && x.detail ? `<div class="muted sm">${esc(x.detail)}</div>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:0">No missed calls yet.</p>'}`;
+  const f = $('#mcf', card);
+  f.addEventListener('submit', (e) => e.preventDefault());
+  f.addEventListener('change', async () => {
+    const fd = new FormData(f); const on = (k) => fd.getAll(k).includes('on');
+    const b = { on: on('on'), message: fd.get('message') || '', bookLink: on('bookLink'), numbers: fd.get('numbers') || '' };
+    $('.mc-fields', f).hidden = !b.on;
+    try { await api('PUT', '/api/missed-calls', b); toast(b.on ? 'Missed-call text-back saved' : 'Missed-call text-back is off'); }
+    catch (err) { toast(err.message, true); if (b.on && /number/i.test(err.message)) { $('[name=numbers]', f).focus(); } }
+  });
+}
 // App Settings tabs; the hash keeps the tab (links to #payments, #deposits, #zelle, #pay-apps, #late-fees, #saved-discounts or #tax-settings open Payments; #logo-colors and the old #white-label open Branding). Every card stays in the page so form="cf" fields still save.
 const AS_TABS = [['general', 'General'], ['branding', 'Branding'], ['payments', 'Payments']];
 function wireAsTabs(main) {
-  const tabOf = (h) => (['team-location'].includes(h) ? 'general' : ['deposits', 'zelle', 'pay-apps', 'late-fees', 'saved-discounts', 'tax-settings'].includes(h) ? 'payments' : ['white-label', 'logo-colors'].includes(h) ? 'branding' : AS_TABS.some(([t]) => t === h) ? h : 'general');
+  const tabOf = (h) => (['team-location', 'missed-calls'].includes(h) ? 'general' : ['deposits', 'zelle', 'pay-apps', 'late-fees', 'saved-discounts', 'tax-settings'].includes(h) ? 'payments' : ['white-label', 'logo-colors'].includes(h) ? 'branding' : AS_TABS.some(([t]) => t === h) ? h : 'general');
   const show = (t, keep) => {
     $$('[data-as-tab]', main).forEach((b) => { const on = b.dataset.asTab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     $$('.as-panel', main).forEach((p) => { p.hidden = p.id !== 'as-' + t; });
@@ -3724,11 +3753,11 @@ async function companyPage(main, full) {
 <div class="row3"><label>Venmo username<input form="cf" name="venmoHandle" value="${esc(c.venmoHandle ? '@' + c.venmoHandle : '')}" placeholder="@YourBusiness" autocomplete="off"></label><label>Cash App $Cashtag<input form="cf" name="cashappTag" value="${esc(c.cashappTag ? '$' + c.cashappTag : '')}" placeholder="$YourBusiness" autocomplete="off"></label><label>PayPal.me name<input form="cf" name="paypalHandle" value="${esc(c.paypalHandle ? 'paypal.me/' + c.paypalHandle : '')}" placeholder="paypal.me/YourBusiness" autocomplete="off"></label></div></div>` : '';
   main.innerHTML = `<div class="head"><div><h1>${full ? 'App Settings' : 'Company settings'}</h1>${full ? '<p class="sub">Defaults, branding and payments for every quote and invoice. Business details and social media are on <a href="/settings/company" data-link>Company Profile</a>.</p>' : ''}</div></div>
 ${full ? `<div class="as-tabs" role="tablist">${AS_TABS.map(([t, n]) => `<button type="button" role="tab" data-as-tab="${t}" aria-controls="as-${t}">${n}</button>`).join('')}</div>
-<div class="as-panel" id="as-general" role="tabpanel"><div class="as-cols"><div class="as-col">${regionalBox(c)}${languagesBox(c)}${referralCard(c)}${mxCard()}</div><div class="as-col">${defaultsBox}${surveyCard(c)}${prefixBox}${teamLocCard(c)}</div></div></div>
+<div class="as-panel" id="as-general" role="tabpanel"><div class="as-cols"><div class="as-col">${regionalBox(c)}${languagesBox(c)}${referralCard(c)}${mxCard()}</div><div class="as-col">${defaultsBox}${surveyCard(c)}${prefixBox}${teamLocCard(c)}${mcCard()}</div></div></div>
 <div class="as-panel" id="as-branding" role="tabpanel"><div class="as-cols"><div class="as-col">${brandBox || `<div class="card" id="logo-colors"><h2>Logo and colors</h2><p class="muted" style="margin:0">Your own logo and brand and accent colors on quotes, invoices, emails and the client portal come with a plan that includes Branding.</p></div>`}</div><div class="as-col">${webAddressCard(c.account)}</div></div></div>
 <div class="as-panel" id="as-payments" role="tabpanel"><div class="as-cols"><div class="as-col">${payCard(integ)}${depositCard(c)}${taxCard(c)}${zelleBox}</div><div class="as-col">${savedDiscCard()}${appsBox}${lateFeeCard(c)}</div></div></div>
 <form id="cf"></form>` :`<form id="cf" class="cs-form">${companySettingsHtml(c)}</form>`}`;
-  if (full) { wireLateFees(); wireMx(); wireTeamLoc(); wireReferrals(); wireAsTabs(main); }
+  if (full) { wireLateFees(); wireMx(); wireTeamLoc(); wireReferrals(); wireMissedCalls(); wireAsTabs(main); }
   $$('.prefix-row input').forEach((i) => i.addEventListener('input', () => { i.nextElementSibling.textContent = 'e.g. ' + i.value.trim() + i.dataset.sample; }));
   const ind = $('#cf select[name=industry]', main); if (ind) ind.addEventListener('change', () => { $('#cf [data-other]', main).hidden = ind.value !== 'other'; });
   if (!full) { // Company Profile saves on its own: a field as soon as it changes, the business hours with their pencil

@@ -659,9 +659,79 @@ function twilioHook(req, res, p) {
     if (big) { res.writeHead(413); return res.end(); }
     const fields = Object.fromEntries(new URLSearchParams(raw));
     if (!twilioSigned(req, fields)) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('Signature check failed'); }
+    if (p === '/twilio/voice') { let say = ''; try { say = callInbound(fields); } catch (e) { console.error('twilio call:', e.message); } res.writeHead(200, { 'Content-Type': 'text/xml' }); return res.end(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${xmlEsc(say || 'Sorry, nobody can take your call right now. Please try again later.')}</Say><Hangup/></Response>`); }
     try { if (p === '/twilio/sms') smsInbound(fields); else smsStatus(new URL(req.url, 'http://x').searchParams, fields); } catch (e) { console.error('twilio webhook:', e.message); }
     res.writeHead(200, { 'Content-Type': 'text/xml' }); res.end('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
   });
+}
+// ---------- Missed-call text-back (App Settings → General → Missed-call text-back, db.company.missedCall) ----------
+// The business sets its phone to forward calls it doesn't answer to the platform's Twilio number, whose "A call comes in" webhook is
+// POST <platform address>/twilio/voice. Twilio's ForwardedFrom (the number that forwarded the call, when the caller's carrier passes it on)
+// says which business it was: the account with Missed-call text-back on whose Company phone or forwarding numbers match.
+// The caller hears a short message and gets a text from the business; a new caller becomes a client (tag Missed call) with a request.
+// One text per caller every 24 hours. Calls nobody can be matched to are kept in Alpha → Settings → Integrations → Text messages (Twilio).
+const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const MC_DEFAULT = (name) => `Hi, this is ${name}. Sorry we missed your call! How can we help? Reply to this text and we'll get right back to you.`;
+const mcCfg = () => (tenancy.has('sms') && db.company.missedCall && db.company.missedCall.on ? db.company.missedCall : null);
+const mcNumbers = (cfg) => [...new Set([last10(db.company.phone), ...((cfg && cfg.numbers) || [])].filter((n) => n.length === 10))];
+const mcPhone = (key) => `(${key.slice(0, 3)}) ${key.slice(3, 6)}-${key.slice(6)}`;
+const MC_DAY = 24 * 3600 * 1000;
+function callMiss(f, why) { // a call that couldn't be matched to a business, for Alpha
+  const P = tenancy.platform(); P.callMisses = [{ at: new Date().toISOString(), from: String(f.From || ''), forwardedFrom: String(f.ForwardedFrom || ''), why }, ...(P.callMisses || [])].slice(0, 30); tenancy.savePlatform();
+}
+function callInbound(f) {
+  const caller = last10(f.From); const fwd = last10(f.ForwardedFrom);
+  if (!fwd) { callMiss(f, 'No forwarding number came with the call (someone called the number directly, or their carrier doesn’t pass it on)'); return ''; }
+  const t = tenancy.platform().tenants.find((x) => x.status === 'active' && tenancy.run(x, () => { const c = mcCfg(); return !!c && mcNumbers(c).includes(fwd); }));
+  if (!t) { callMiss(f, `No account has Missed-call text-back on for ${mcPhone(fwd)}`); return ''; }
+  return tenancy.run(t, () => {
+    const cfg = mcCfg(); const now = new Date(); const at = now.toISOString(); const name = db.company.name || t.name;
+    db.missedCalls = db.missedCalls || [];
+    const call = { id: uid(), at, from: caller ? mcPhone(caller) : 'Hidden number', forwardedFrom: mcPhone(fwd), clientId: '', status: '', detail: '' };
+    db.missedCalls.unshift(call); if (db.missedCalls.length > 200) db.missedCalls.length = 200;
+    if (!caller) { call.status = 'skipped'; call.detail = 'The caller’s number was hidden'; save(); return `Thanks for calling ${name}. Sorry we missed you. Please call back or leave us a message another way.`; }
+    let c = db.clients.find((x) => !x.archived && last10(x.phone) === caller) || db.clients.find((x) => hasNumber(x, caller)); let isNew = false;
+    if (!c) {
+      const cn = String(f.CallerName || '').trim(); const nice = cn && !/^(unknown|wireless caller|unavailable|private)/i.test(cn) ? cn.toLowerCase().replace(/\b\w/g, (m) => m.toUpperCase()).slice(0, 100) : '';
+      c = { id: uid(), name: nice || `Caller ${mcPhone(caller)}`, email: '', phone: mcPhone(caller), address: '', company: '', tags: ['Missed call'], notes: 'Called and nobody answered; got a text back', portalToken: token(), createdAt: iso(now), smsConsent: { at, source: 'missed call' } };
+      db.clients.push(c); isNew = true;
+      db.requests = db.requests || [];
+      const r = { id: uid(), clientId: c.id, title: 'Missed call', details: `Called ${mcPhone(fwd)} and nobody answered. They were texted back.`, address: '', preferredDate: '', preferredTime: 'any', status: 'new', source: 'missed call', createdAt: at };
+      db.requests.push(r);
+    }
+    call.clientId = c.id;
+    db.notifications.unshift(smsInEntry(c, 'call', f.From, '', `Called ${mcPhone(fwd)} and nobody answered`));
+    const recent = db.missedCalls.find((x) => x !== call && x.from === call.from && (x.status === 'sent' || x.status === 'sending') && now - new Date(x.at) < MC_DAY);
+    const skip = c.smsStoppedAt ? 'They texted STOP, so no text was sent' : recent ? 'Already texted back in the last 24 hours' : '';
+    const pushIt = (texted) => pushTo(usersWhoCan('clients.view'), 'request', { title: `Missed call from ${c.name}`, body: texted ? 'They were texted back. Their reply shows in Messages.' : `No text sent: ${skip.charAt(0).toLowerCase() + skip.slice(1)}`, url: messagesOn() ? `/messages?c=${c.id}` : `/clients/view?id=${c.id}` });
+    if (skip) { call.status = 'skipped'; call.detail = skip; save(); pushIt(false); return `Thanks for calling ${name}. Sorry we missed your call.${c.smsStoppedAt ? ' Please try again later.' : ' We sent you a text earlier, so you can reply there.'}`; }
+    let body = String(cfg.message || '').trim() || MC_DEFAULT(name);
+    if (cfg.bookLink && tenancy.has('onlineBooking')) body += ` Or book online: ${baseUrl()}/book`;
+    body = smsBranded(`${body} Reply STOP to opt out.`);
+    call.status = 'sending'; save();
+    sendSms(c.phone, body).then((res) => {
+      tenancy.run(t, () => {
+        const e = { id: uid(), at: new Date().toISOString(), clientId: c.id, clientName: c.name, channel: 'sms', kind: 'missedcall', refId: call.id, refNumber: '', to: c.phone, subject: '', body, status: res.status, detail: res.detail, ...(res.sid ? { sid: res.sid } : {}) };
+        db.notifications.unshift(e); if (db.notifications.length > 5000) db.notifications.length = 5000;
+        call.status = res.status === 'failed' ? 'failed' : 'sent'; call.detail = res.detail || '';
+        save(); smsWarnings(); pushIt(res.status !== 'failed');
+        if (isNew) slackSend('request', `*Missed call* from ${slack.esc(c.name)}: texted back`, { label: 'Open client', url: `${baseUrl()}/clients/view?id=${c.id}` });
+      });
+    }).catch((e) => console.error('missed-call text:', e.message));
+    return `Thanks for calling ${name}. Sorry we missed you. We've just sent you a text, so you can reply there.`;
+  });
+}
+// the number businesses forward their calls to: Send from if it's a number, else the first number on the Twilio account (looked up once)
+let mcVoiceNo = null;
+async function voiceNumber() {
+  const tw = envTwilio(); if (!tw) return '';
+  if (/^\+/.test(tw.from)) return tw.from;
+  if (mcVoiceNo && mcVoiceNo.sid === tw.sid) return mcVoiceNo.n;
+  try {
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${tw.sid}/IncomingPhoneNumbers.json?PageSize=1`, { headers: { Authorization: 'Basic ' + Buffer.from(`${tw.sid}:${tw.token}`).toString('base64') } });
+    const j = await r.json().catch(() => ({})); const n = (((j.incoming_phone_numbers || [])[0]) || {}).phone_number || '';
+    if (r.ok) mcVoiceNo = { sid: tw.sid, n }; return n;
+  } catch { return ''; }
 }
 
 // ---------- app ----------
@@ -2281,6 +2351,28 @@ app.get('/api/notifications', (req, res) => res.json(db.notifications));
 // ---------- Messages: text conversations with clients. Every text to or from a client is in the Notifications Log (replies come in
 // through smsInbound); a conversation is the client's texts, oldest first. Answers go out through Twilio, never the sender's phone ----------
 const smsLog = () => (db.notifications || []).filter((n) => n.channel === 'sms' && n.clientId); // newest first
+// App Settings → General → Missed-call text-back: the settings, the number to forward to, and the last calls
+app.get('/api/missed-calls', async (req, res) => {
+  const cfg = db.company.missedCall || {};
+  res.json({ on: !!cfg.on, message: cfg.message || '', bookLink: !!cfg.bookLink, numbers: (cfg.numbers || []).map(mcPhone), companyPhone: last10(db.company.phone).length === 10 ? mcPhone(last10(db.company.phone)) : '',
+    defaultMessage: MC_DEFAULT(db.company.name || tenancy.current().name), forwardTo: await voiceNumber(), ready: smsReady(), calls: (db.missedCalls || []).slice(0, 10).map((x) => ({ ...x, client: (findClient(x.clientId) || {}).name || '' })) });
+});
+app.put('/api/missed-calls', (req, res) => {
+  if (!tenancy.has('sms')) return res.status(403).json({ error: 'Text messages aren’t included in your plan' });
+  const b = req.body || {}; const on = b.on === true;
+  const raw = String(b.numbers || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
+  const bad = raw.find((s) => last10(s).length !== 10); if (bad) return res.status(400).json({ error: `“${bad}” isn’t a 10-digit phone number` });
+  const numbers = [...new Set(raw.map(last10))].slice(0, 5);
+  const message = String(b.message || '').trim().slice(0, 300);
+  const cfg = { on, message, bookLink: b.bookLink === true, numbers };
+  if (on) {
+    const mine = mcNumbers(cfg); const me = tenancy.current();
+    if (!mine.length) return res.status(400).json({ error: 'Add the phone number that forwards your calls (or a phone number in Company Profile)' });
+    const taken = tenancy.platform().tenants.find((x) => x.id !== me.id && x.status === 'active' && tenancy.run(x, () => { const c = mcCfg(); return !!c && mcNumbers(c).some((n) => mine.includes(n)); }));
+    if (taken) return res.status(400).json({ error: 'Another business already uses one of these numbers for missed calls. Contact support if it’s yours.' });
+  }
+  db.company.missedCall = cfg; save(); res.json({ ok: true });
+});
 app.use('/api/messages', (req, res, next) => (messagesOn() ? next() : res.status(403).json({ error: 'Messages is turned off for now' })));
 // a text as the conversation shows it: without the STOP line and "Message sent by …" that every Twilio text ends with
 const msgView = (n) => ({ id: n.id, at: n.at, dir: n.direction === 'in' ? 'in' : 'out', body: String(n.body || '').replace(/\s*(Replies to this number aren't monitored\. )?(Reply STOP to opt out\.?)?\s*(Message sent by [^\n]*)?$/, '').trim(), status: n.status, detail: n.detail || '', kind: n.kind, by: n.by || '' });
@@ -7645,7 +7737,7 @@ function dispatch(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(notice('QuickBooks disconnected', `QuickBooks is no longer connected to ${esc(name)}, and nothing more will be sent to it. Clients, invoices and payments already sent stay in QuickBooks.<br><br>To connect again, sign in to ${esc(name)} and go to Settings → QuickBooks &amp; Xero.<br><br><a href="${tenancy.platformUrl()}/oauth/quickbooks/connect">Sign in to reconnect</a>`));
   }
-  if (req.method === 'POST' && (p === '/twilio/sms' || p === '/twilio/status')) return twilioHook(req, res, p); // replies and delivery reports (Twilio webhooks), on any address
+  if (req.method === 'POST' && (p === '/twilio/sms' || p === '/twilio/status' || p === '/twilio/voice')) return twilioHook(req, res, p); // replies, delivery reports and forwarded calls (Twilio webhooks), on any address
   const sl = /^\/s\/([a-z0-9]{7})$/.exec(p); const slTo = sl && shortLinks()[sl[1]]; // a short link from a text
   if (slTo) { res.writeHead(302, { Location: slTo }); return res.end(); }
   if (sl) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(notice('Link not found', 'This link isn’t valid. Check the text you were sent, or contact the business that sent it.')); }
