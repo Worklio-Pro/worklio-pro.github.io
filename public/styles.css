@@ -3332,3 +3332,6 @@ body.p404-only #billingBar{display:none!important}
 .ns-i .nav-ic svg{width:19px;height:19px}
 @keyframes nsIn{from{opacity:0}}@keyframes nsUp{from{opacity:0;transform:translateY(8px)}}
 @media (prefers-reduced-motion:reduce){.ns,.ns-i{animation:none}}
+
+/* phones: the tab bar stays above pop-ups (e.g. Log expense), and a pop-up leaves room for it at the bottom */
+@media (max-width:760px){#bnav{z-index:51}.overlay{padding-bottom:calc(var(--bnav-space,0px) + 12px)}}

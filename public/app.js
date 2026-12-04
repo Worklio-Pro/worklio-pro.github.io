@@ -425,7 +425,11 @@ function sideHtml(path) {
   document.addEventListener('click', () => setTimeout(() => { if (document.body.classList.contains('kb-open')) kbSync(); }, 400), true);
   if (vv) { let r = 0; vv.addEventListener('resize', () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => { const was = document.body.classList.contains('kb-open'); if (kbSync()) keepInView(); else if (was || !typing(document.activeElement)) { const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); } }); }); }
 })();
-if (window.ResizeObserver && document.getElementById('bnav')) new ResizeObserver(() => document.documentElement.style.setProperty('--bnav-h', document.getElementById('bnav').offsetHeight + 'px')).observe(document.getElementById('bnav'));
+// and --bnav-space: how much of the bottom of the screen it takes while it shows (0 when hidden), so pop-ups leave room for it
+if (window.ResizeObserver && document.getElementById('bnav')) new ResizeObserver(() => { const b = document.getElementById('bnav'); const r = b.getBoundingClientRect();
+  document.documentElement.style.setProperty('--bnav-h', b.offsetHeight + 'px'); document.documentElement.style.setProperty('--bnav-space', (r.height ? Math.max(0, Math.round(window.innerHeight - r.top)) : 0) + 'px'); }).observe(document.getElementById('bnav'));
+// a tap on the tab bar while a pop-up is open closes the pop-up (it would stay over the next page)
+if (document.getElementById('bnav')) document.getElementById('bnav').addEventListener('click', () => closeModal(), true);
 const bico = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const BNAV = [
   ['/business-overview', 'Home', '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>'],
