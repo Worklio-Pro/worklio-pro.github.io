@@ -211,6 +211,10 @@ const invForOpts = (sel) => { const today = ymd(new Date()); const past = (t) =>
   return `<option value="">No job</option>${svs ? `<optgroup label="Jobs">${jobs}</optgroup><optgroup label="Site visits">${svs}</optgroup>` : jobs}`; };
 const invForSel = (d) => (d.visitId ? 'v:' + d.visitId : d.jobId || '');
 const invForBody = (b) => { const v = String(b.jobId || ''); if (v.startsWith('v:')) { b.visitId = v.slice(2); b.jobId = ''; } else if ('jobId' in b) b.visitId = ''; return b; };
+// a new invoice's Client message starts with the Notes of the job or site visit it's for (sel as invForSel: a job id or "v:<visit id>")
+const invForNotes = (sel) => { const v = String(sel || ''); if (!v) return '';
+  if (v.startsWith('v:')) { const t = byId(D.tasks || [], v.slice(2)); return t ? (t.visitNotes || []).map((n) => String(n.text || '').trim()).filter(Boolean).join('\n\n') : ''; }
+  const j = byId(D.jobs, v); return j ? String(j.internalNotes || '').trim() : ''; };
 const invVisit = (d) => (d && d.visitId && (D.tasks || []).find((t) => t.id === d.visitId && t.survey)) || null;
 const holidayOn = (date) => ((company && company.holidays) || []).find((h) => h.from <= date && h.to >= date);
 const holHours = (h) => (h.closed ? 'Closed' : `${fmtTime(h.start)} – ${fmtTime(h.end)}`);
@@ -2743,7 +2747,7 @@ function invoiceForm(main, doc, preset) {
 <dt>Payment terms</dt><dd><select name="paymentTerms" aria-label="Payment terms">${TERMS.map(([k, l]) => `<option value="${k}" ${terms === k ? 'selected' : ''}>${l}</option>`).join('')}</select></dd>
 <dt>Due date</dt><dd><input type="date" name="dueDate" value="${esc(due)}" aria-label="Due date"></dd>${sentMeta(d)}</dl></div>
 ${itemsCard(items, `<input type="hidden" name="depositCreditRemoved" value="${d.depositCreditRemoved ? 'yes' : ''}"><input type="hidden" name="referralCreditRemoved" value=""><div class="icredit"></div>`, d)}
-<div class="qcard"><h2>Client message</h2><div class="ai-box"><textarea name="notes" rows="3" placeholder="A message to your client, shown on the invoice">${esc(d.notes || '')}</textarea>${aiTextBar('invoice', 'notes')}</div></div>
+<div class="qcard"><h2>Client message</h2><div class="ai-box"><textarea name="notes" rows="3" placeholder="A message to your client, shown on the invoice">${esc(d.id || d.notes ? d.notes || '' : invForNotes(p.visitId ? 'v:' + p.visitId : p.jobId))}</textarea>${aiTextBar('invoice', 'notes')}</div></div>
 ${discCard('invoice', d.id || 'disclaimer' in d ? d.disclaimer || '' : company.invoiceDisclaimer ?? '')}
 </div>
 <aside class="qside"><div class="qcard pay-c"><h3>Client payments</h3><p class="muted">How the client can pay this invoice.</p>
@@ -2782,7 +2786,9 @@ ${d.id && d.status !== 'paid' && balance > 0 ? `<div class="collect-row"><button
   // a new invoice takes its client's payment terms (Edit client → Payment terms)
   const clientTerms = () => { const t = !d.id && (byId(D.clients, form.clientId.value) || {}).paymentTerms; if (t) { form.paymentTerms.value = t; setDue(); } };
   const setDue = () => { const t = $('[name=paymentTerms]', form).value; if (t !== 'custom') $('[name=dueDate]', form).value = ymd(addDays(parseD($('[name=issueDate]', form).value || ymd(new Date())), Number(t))); };
+  let autoNotes = d.id ? null : form.notes.value; // a new invoice: the Client message follows "Invoice for" until it's edited
   form.addEventListener('change', (e) => {
+    if (e.target.name === 'jobId' && autoNotes !== null && form.notes.value === autoNotes) form.notes.value = autoNotes = invForNotes(e.target.value);
     if (e.target.name === 'clientId') form.address.value = ''; // a new client: their address (or the job's)
     if (e.target.name === 'clientId') clientTerms();
     if (e.target.name === 'clientId' || e.target.name === 'jobId' || e.target.name === 'address') { clientBox(); recalc(form); }
@@ -3985,7 +3991,7 @@ ${newOk ? `<div class="mn-row">${ic.contact}<div class="mn-stack"><input name="f
         return navigate('/jobs/edit?id=' + saved.id);
       }
       const cp = preset.copy; // Create Similar Quote / Invoice: the original's line items, prices and messages (the address and tax from this client's property)
-      const saved = await api('POST', `/api/${kind}s`, { items: [], disclaimer: q ? company.quoteDisclaimer ?? DEFAULT_DISCLAIMER : company.invoiceDisclaimer ?? '', ...(cp || {}), ...b, ...where, ...(q ? {} : { paymentTerms: client.paymentTerms || '0', dueDate: ymd(addDays(new Date(), Number(client.paymentTerms) || 0)), ...(preset.visitId ? { visitId: preset.visitId } : {}) }) });
+      const saved = await api('POST', `/api/${kind}s`, { items: [], disclaimer: q ? company.quoteDisclaimer ?? DEFAULT_DISCLAIMER : company.invoiceDisclaimer ?? '', ...(cp || {}), ...b, ...where, ...(q ? {} : { paymentTerms: client.paymentTerms || '0', dueDate: ymd(addDays(new Date(), Number(client.paymentTerms) || 0)), ...(preset.visitId ? { visitId: preset.visitId, ...(cp && cp.notes ? {} : { notes: invForNotes('v:' + preset.visitId) }) } : {}) }) });
       await navigate(`/${kind}s/view?id=${saved.id}`);
       if (!cp) A.mEdit({ kind, id: saved.id, sec: 'item', i: '' });
     } catch (x) { toast(x.message, true); btn.disabled = false; }

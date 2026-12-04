@@ -3424,7 +3424,8 @@ app.post('/api/jobs/:id/create-invoice', (req, res) => {
   const { l, invs, billed, left } = jobBilling(j); const nums = invs.map((i) => i.number).join(', ');
   // already invoiced in full: no second invoice for the same work. Partly invoiced (or the job grew since): an invoice for what's left
   if (invs.length && left <= 0.004) return res.status(400).json({ error: `This job is already invoiced in full (${nums}). Open ${invs.length > 1 ? 'those invoices' : 'that invoice'} instead.` });
-  const base = { id: uid(), number: nextNumber('invoices'), clientId: j.clientId, jobId: j.id, subject: j.title, status: 'draft', issueDate: iso(new Date()), dueDate: iso(new Date()), paymentTerms: '0', paidAt: null, token: token(), createdAt: iso(new Date()), notes: '' };
+  // the job's Notes (if any) start the invoice's Client message; it's a draft, so they can be edited before it's sent
+  const base = { id: uid(), number: nextNumber('invoices'), clientId: j.clientId, jobId: j.id, subject: j.title, status: 'draft', issueDate: iso(new Date()), dueDate: iso(new Date()), paymentTerms: '0', paidAt: null, token: token(), createdAt: iso(new Date()), notes: String(j.internalNotes || '').trim() };
   let inv;
   if (invs.length) { // one line for the rest, before tax, at the job's tax rate (a discount is already taken off the job's value)
     const rate = Number(l.taxRate) || 0; const pre = round2(left / (1 + rate / 100));
