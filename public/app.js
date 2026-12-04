@@ -3370,6 +3370,7 @@ const mField = (label, input) => `<label class="mf"><span>${label}</span>${input
 // a signed quote with a paid deposit: confirmed once (signature dialog) before its first change on this page
 let mUnsign = '';
 async function mSave(kind, d, patch, msg) {
+  if (d._local) { d._local(patch); mClose(); if (msg) toast(msg); return; } // not saved yet (New job on a phone): kept on the page
   if (d._fromQuote) patch = { items: d.items, taxRate: d.taxRate, discountType: d.discountType, discountValue: d.discountValue, discountName: d.discountName || '', ...patch };
   if (kind === 'job' && d.seriesId) { // a repeating job's visit: this visit only, or this and the following ones
     if (!(await saveJobWithRepeat(d, patch, repeatFromHere(d), null, msg || 'Saved'))) { const b = $('#msheet .ms-save'); if (b) b.disabled = false; return; }
@@ -3632,7 +3633,7 @@ ${switchRow('showAccountBalance', 'Account balance', on('showAccountBalance'))}$
 };
 A.mRmItem = async (x, el) => {
   const { kind, d, i } = el.closest('form')._ctx;
-  if ((d.items || []).length < 2) return toast('A ' + kind + ' needs at least one line item', true);
+  if ((d.items || []).length < 2 && !d._local) return toast('A ' + kind + ' needs at least one line item', true);
   if (!confirm(`Delete “${d.items[i].desc}”?`)) return;
   await mSave(kind, d, { items: d.items.filter((_, j) => j !== i) }, 'Line item deleted');
 };
@@ -3771,6 +3772,88 @@ function clientSheet({ onPick, onNew, current = '' }) {
 }
 // phones: a new quote, job or invoice starts with who it's for (Service for): Select Existing Client, or a new client typed in
 // right here (first and last name, property address, phone and email), saved together with it
+/* phones: New job, all on one page like the job page. Overview (title, instructions), Product / Service (line items, discount and tax
+   kept here until the job is saved), Schedule (Schedule later, or days picked on the calendar: one day can repeat, more days are
+   separate visits at the same times), and the team. Save is pinned at the bottom. */
+const TEAM_ICO = () => QI('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>');
+const mnJobHtml = (preset) => { const x = preset.jobExtra || {}; const d0 = preset.date || ymd(new Date());
+  return `${mField('Instructions', `<textarea name="description" rows="3" placeholder="What the team needs to know for this job">${esc(x.description || '')}</textarea>`)}${canDo('jobs.edit') ? '<div class="mn-fq"></div>' : ''}
+${canDo('jobs.prices') ? '<h2 class="mn-sh">Product / Service</h2><div class="mn-items"></div>' : ''}
+<h2 class="mn-sh">Schedule</h2><label class="sw-row mn-later"><span>Schedule later</span><input type="checkbox" class="sw" name="later"><i></i></label>
+<div class="mn-when"><div class="jv-cal mn-cal" aria-label="Days of the visits"></div><input type="hidden" name="date" value="">
+<div class="mn-times" hidden><div class="m-two">${mField('Start time', '<input type="time" name="startTime" value="09:00">')}${mField('End time', '<input type="time" name="endTime" value="11:00">')}</div>
+<label class="m-chk"><input type="checkbox" name="anytime"> Anytime${anytimeInfo()}</label><p class="muted mn-many" hidden></p></div>
+<div class="mn-rep" hidden>${repeatCard({}, d0)}</div></div>
+<button type="button" class="mn-row mn-tap mn-team">${TEAM_ICO()}<div class="mn-c"><strong>Team</strong><span class="mn-tnames"></span></div>${CHEV('M9 6l6 6-6 6')}</button>`; };
+// a month calendar where any number of days can be picked (picked: a Set of yyyy-mm-dd)
+function dayPicker(cal, picked, onChange, month) {
+  const render = () => { const today = ymd(new Date()); const first = parseD(month + '-01'); const start = addDays(first, -first.getDay()); const cells = [];
+    for (let n = 0; n < 42; n++) { const d = addDays(start, n); const k = ymd(d); if (n >= 35 && k.slice(0, 7) !== month) break; const on = picked.has(k);
+      cells.push(`<button type="button" data-d="${k}" class="${on ? 'on' : ''}${k === today ? ' today' : ''}${k.slice(0, 7) !== month ? ' out' : ''}" aria-pressed="${on}" aria-label="${visitDay(k)}">${d.getDate()}</button>`); }
+    cal.innerHTML = `<div class="jvc-top"><strong>${first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</strong><span><button type="button" class="jvc-nav" data-m="-1" aria-label="Previous month">‹</button><button type="button" class="jvc-nav" data-m="1" aria-label="Next month">›</button></span></div>
+<div class="jvc-grid">${JV_DOW.map((x) => `<span class="jvc-dow">${x}</span>`).join('')}${cells.join('')}</div>`; };
+  cal.addEventListener('click', (e) => {
+    const nav = e.target.closest('.jvc-nav'); if (nav) { const d = parseD(month + '-01'); d.setMonth(d.getMonth() + Number(nav.dataset.m)); month = ymd(d).slice(0, 7); return render(); }
+    const b = e.target.closest('[data-d]'); if (!b) return; const k = b.dataset.d;
+    if (picked.has(k)) picked.delete(k); else { if (picked.size >= 60) return toast('A job can have up to 60 visits. For more, make one job per phase.', true); picked.add(k); }
+    render(); onChange();
+  });
+  render();
+}
+function mnJobWire(f, preset, propOf) {
+  const x = preset.jobExtra || {};
+  const picked = new Set(preset.date ? [preset.date] : []);
+  let team = x.staffIds ? [...x.staffIds] : me && me.staffId && byId(D.staff, me.staffId) ? [me.staffId] : [];
+  // line items until the job is saved: the phone's line item, discount and tax pages save into this (mSave sees _local)
+  const draft = { items: [], discountType: 'flat', discountValue: 0, discountName: '', _local: (patch) => { if ('taxRate' in patch) draft._taxSet = true; Object.assign(draft, patch); drawItems(); } };
+  const rateNow = () => { if (draft._taxSet) return Number(draft.taxRate) || 0; const p = propOf(); return Number(p && p.taxRate != null && p.taxRate !== '' ? p.taxRate : company.taxRate) || 0; };
+  const sums = () => { const sub = round2(draft.items.filter((i) => !i.matrix).reduce((t, i) => t + (Number(i.qty) || 0) * (Number(i.price) || 0), 0)); const dv = Math.max(0, Number(draft.discountValue) || 0);
+    const disc = Math.min(sub, round2(draft.discountType === 'percent' ? sub * dv / 100 : dv)); const rate = rateNow(); const tax = round2((sub - disc) * rate / 100); return { sub, disc, rate, tax, total: round2(sub - disc + tax) }; };
+  const box = $('.mn-items', f);
+  const drawItems = () => { if (!box) return; const its = draft.items; const t = sums();
+    box.innerHTML = `<div class="md-lh"><strong>Line items</strong><button type="button" class="md-plus" data-mi="add" aria-label="Add line item">${CHEV('M12 5v14M5 12h14')}</button></div>
+${its.map((it, i) => (it.mx ? mxLineHtml(its, it, i) : `<button type="button" class="md-tap md-item${it.sub ? ' sub' : ''}" data-mi="${i}">${mItemInner(its, it, i)}</button>`)).join('')}
+<div class="md-totals">${mRow('Subtotal', money(t.sub), 'b')}<button type="button" class="md-tap md-tr" data-mi="discount"><span>${t.disc ? esc(discLabel(draft)) : 'Discount'}</span><span class="md-v">${t.disc ? '−' + money(t.disc) : money(0)}</span></button>
+<button type="button" class="md-tap md-tr" data-mi="tax"><span>Tax${t.rate ? ` (${t.rate}%)` : ''}</span><span class="md-v">${money(t.tax)}</span></button>${mRow('Total', money(t.total), 'grand')}</div>`; };
+  if (box) box.addEventListener('click', (e) => { const b = e.target.closest('[data-mi]'); if (!b) return; const k = b.dataset.mi;
+    if (k === 'add') return M_EDIT.item('job', draft, { i: '' });
+    if (k === 'discount') return M_EDIT.discount('job', draft);
+    if (k === 'tax') { draft.taxRate = rateNow(); return M_EDIT.tax('job', draft); }
+    M_EDIT.item('job', draft, { i: k }); });
+  // the schedule: Schedule later hides it; one day shows Repeats, two or more are separate visits at the same times
+  const when = $('.mn-when', f); const times = $('.mn-times', f); const repBox = $('.mn-rep', f); const many = $('.mn-many', f);
+  const sync = () => { const n = picked.size; when.hidden = f.later.checked; times.hidden = !n; repBox.hidden = n !== 1;
+    f.date.value = [...picked].sort()[0] || '';
+    if (n !== 1 && f.rpFreq && f.rpFreq.value) { f.rpFreq.value = ''; f.rpFreq.dispatchEvent(new Event('change', { bubbles: true })); }
+    many.hidden = n < 2; many.textContent = `${n} visits, each at these times. You can change a visit’s times on the job afterwards.`;
+    const any = f.anytime.checked; f.startTime.disabled = f.endTime.disabled = any; };
+  dayPicker($('.mn-cal', f), picked, () => { sync(); f.date.dispatchEvent(new Event('change', { bubbles: true })); }, (preset.date || ymd(new Date())).slice(0, 7));
+  f.later.addEventListener('change', sync); f.anytime.addEventListener('change', sync); sync();
+  const drawTeam = () => { $('.mn-tnames', f).textContent = team.map((id) => (byId(D.staff, id) || {}).name).filter(Boolean).join(', ') || 'Assign team members'; };
+  $('.mn-team', f).addEventListener('click', () => {
+    const list = D.staff.filter((s) => s.status !== 'deactivated');
+    const g = mSheet('Assigned team', `<div class="m-team">${list.map((s) => `<label class="m-chk"><input type="checkbox" name="staff" value="${s.id}" ${team.includes(s.id) ? 'checked' : ''}>${avatarHtml(s, 32)}<span>${esc(s.name)}</span></label>`).join('') || '<p class="muted">Add team members on Manage Team first.</p>'}</div>`, { foot: list.length ? mSaveBtn('Done') : '' });
+    onSubmit(g, (fd) => { team = fd.getAll('staff'); mClose(); drawTeam(); });
+  });
+  drawTeam(); drawItems();
+  return {
+    drawItems,
+    fromQuote: (qt) => { Object.assign(draft, { items: quoteJobItems(qt), taxRate: qt.taxRate, discountType: qt.discountType || 'flat', discountValue: qt.discountValue || 0, discountName: qt.discountName || '' }); draft._taxSet = true; drawItems(); },
+    // the line items, tax and discount (nothing when there are none: a job from a quote then gets the quote's)
+    priced: () => (draft.items.length ? { items: draft.items, taxRate: rateNow(), discountType: draft.discountType, discountValue: Number(draft.discountValue) || 0, discountName: draft.discountName || '' } : {}),
+    // the days and times as the server takes them, and the Repeats rule; null (with a message) when something's missing
+    schedule: () => {
+      const desc = f.description.value.trim(); const staffIds = [...team];
+      if (f.later.checked) return { body: { date: '', startTime: '', endTime: '', anytime: false, staffIds, description: desc }, rule: null };
+      const days = [...picked].sort(); if (!days.length) { toast('Pick a day on the calendar, or turn on Schedule later', true); return null; }
+      const any = f.anytime.checked; const st = any ? '' : f.startTime.value; const et = any ? '' : f.endTime.value;
+      if (!any && !(st && et)) { toast('Enter a start and end time, or tick Anytime', true); return null; }
+      const body = { date: days[0], startTime: st, endTime: et, anytime: any, staffIds, description: desc, ...(days.length > 1 ? { days: days.map((d) => ({ date: d, startTime: st, endTime: et, anytime: any })) } : {}) };
+      if (!jobScheduleOk('', body)) return null; // end before start, overlaps, time off, holidays, working hours
+      return { body, rule: days.length === 1 ? readRepeat(f) : null };
+    },
+  };
+}
 function mobileNew(kind, main, preset) {
   const q = kind === 'quote'; const job = kind === 'job'; const newOk = canDo('clients.edit');
   const ic = { contact: cvIcons().contact, pin: PI.pin, mail: cvIcons().mail, search: svgIcon(ICONS.search, 22),
@@ -3778,19 +3861,20 @@ function mobileNew(kind, main, preset) {
   let client = byId(D.clients, preset.clientId) || null; let prop = null;
   const onlyProp = () => { const ps = clientProps(client); prop = ps.find((p) => p.id === qp('property')) || (ps.length === 1 ? ps[0] : null); };
   if (client) onlyProp();
-  main.innerHTML = `<div class="mdoc mnew"><div class="mn-top"><a href="/${kind}s" data-link class="mn-x" aria-label="Close">${X_ICO}</a><h1>New ${kind}</h1><span></span></div>
+  main.innerHTML = `<div class="mdoc mnew${job ? ' mnjob' : ''}"><div class="mn-top"><a href="/${kind}s" data-link class="mn-x" aria-label="Close">${X_ICO}</a><h1>New ${kind}</h1><span></span></div>
 <form class="mnew-f" novalidate><h2 class="mn-sh">Service for</h2><div class="mn-who"></div><h2 class="mn-sh">Overview</h2>
 ${mField(kind === 'invoice' ? 'Subject' : 'Title', `<input name="${kind === 'invoice' ? 'subject' : 'title'}" maxlength="120" placeholder="${q ? 'e.g. Backyard cleanup' : job ? 'e.g. Streamer Install' : 'e.g. Camera System Install'}" value="${esc((preset.copy || {})[kind === 'invoice' ? 'subject' : 'title'] || '')}">`)}
-${job && canDo('jobs.edit') ? '<div class="mn-fq"></div>' : ''}${job ? mField('Date', `<input type="date" name="date" value="${esc(preset.date || ymd(new Date()))}">`) + repeatCard({}, preset.date || ymd(new Date())) : ''}${q ? estCard(preset.copy || {}) : ''}
-<button class="btn ms-save">Save</button>${q && (planHas('snapQuote') || canDo('quotes')) ? `<button class="btn alt ms-snap" data-snap="1">${svgIcon(SNAP_CAM, 20)}<span>Snap to quote: draft from photos</span></button>` : ''}<p class="muted mn-next">${job ? 'You’ll set the time and team next.' : 'You’ll add line items next.'}</p></form></div>`;
+${job ? mnJobHtml(preset) : ''}${q ? estCard(preset.copy || {}) : ''}
+<button class="btn ms-save${job ? ' mn-pin' : ''}">Save</button>${q && (planHas('snapQuote') || canDo('quotes')) ? `<button class="btn alt ms-snap" data-snap="1">${svgIcon(SNAP_CAM, 20)}<span>Snap to quote: draft from photos</span></button>` : ''}${job ? '' : '<p class="muted mn-next">You’ll add line items next.</p>'}</form></div>`;
   const f = $('form', main); const who = $('.mn-who', f); if (job) wireRepeat(f);
+  const J = job ? mnJobWire(f, preset, () => prop) : null; // New job: line items, schedule and team before the first save
   let fromQ = null; const fq = $('.mn-fq', f); // New job → From quote: the job gets the quote's line items, tax and discount when saved
   const drawQ = () => { if (!fq) return; if (fromQ && client && fromQ.clientId !== client.id) fromQ = null; const l = jobFromQuotes(client && client.id, fromQ && fromQ.id);
     fq.innerHTML = l.length ? mField('From quote', `<select name="quoteId">${jobQuoteOpts(client && client.id, fromQ && fromQ.id)}</select>`) : ''; };
   if (fq) fq.addEventListener('change', (e) => { if (e.target.name !== 'quoteId') return; fromQ = byId(D.quotes, e.target.value);
-    if (fromQ) { client = byId(D.clients, fromQ.clientId) || client; onlyProp(); const qp2 = clientProps(client).find((x) => x.id === fromQ.propertyId); if (qp2) prop = qp2; if (!f.title.value.trim()) f.title.value = fromQ.title || ''; } draw(); });
+    if (fromQ) { client = byId(D.clients, fromQ.clientId) || client; onlyProp(); const qp2 = clientProps(client).find((x) => x.id === fromQ.propertyId); if (qp2) prop = qp2; if (!f.title.value.trim()) f.title.value = fromQ.title || ''; if (J) J.fromQuote(fromQ); } draw(); });
   const draw = () => {
-    drawQ();
+    drawQ(); if (J) J.drawItems(); // a property's own tax rate
     if (client) {
       const ps = clientProps(client);
       who.innerHTML = `<div class="mn-card"><div class="mn-row">${ic.contact}<div class="mn-c"><strong>${esc(client.name)}</strong>${client.company && client.company !== client.name ? `<span>${esc(client.company)}</span>` : ''}</div><button type="button" class="mf-clear" data-mn="clear" aria-label="Choose a different client">${X_ICO}</button></div>
@@ -3823,6 +3907,7 @@ ${newOk ? `<div class="mn-row">${ic.contact}<div class="mn-stack"><input name="f
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const v = (n) => (f[n] ? f[n].value.trim() : '');
     if (job && !v('title')) return toast('Enter the job title', true);
+    const sched = J ? J.schedule() : null; if (J && !sched) return; // the days, times and team, checked before a new client is made
     if (!client && !(v('firstName') || v('lastName'))) return toast('Select an existing client, or enter the new client’s name', true);
     if (client && !prop && clientProps(client).length > 1) { toast('Choose the property this is for', true); return propSheet(); }
     if (v('email') && !f.email.checkValidity()) return toast('Check the email address', true);
@@ -3838,7 +3923,8 @@ ${newOk ? `<div class="mn-row">${ic.contact}<div class="mn-stack"><input name="f
       if (q) { b.estimate = !!($('input.sw[name=estimate]', f) || {}).checked; b.survey = b.estimate && !!($('input.sw[name=survey]', f) || {}).checked; b.rangePct = Number(($('[name=rangePct]', f) || {}).value) || 0; } // Estimate and Site visit: chosen before the first save
       if (q && e.submitter && e.submitter.dataset.snap) { btn.disabled = false; return A.snapQuote({ clientId: client.id, ...where }); } // Snap to quote: the draft is made from the photos
       if (job) {
-        const saved = await saveJobWithRepeat({}, { ...b, ...(fromQ ? { quoteId: fromQ.id } : {}), date: v('date'), startTime: '09:00', endTime: '11:00', status: 'scheduled', staffIds: [], ...where, ...(preset.jobExtra && client.id === preset.clientId ? preset.jobExtra : {}) }, readRepeat(f), f); // with its Repeats settings; from a site visit: its address, team and notes
+        const extra = preset.jobExtra && client.id === preset.clientId ? preset.jobExtra : {}; // from a site visit: its address and notes (its team is already on the form)
+        const saved = await saveJobWithRepeat({}, { ...where, ...extra, ...b, ...(fromQ ? { quoteId: fromQ.id } : {}), ...sched.body, ...J.priced(where), status: 'scheduled' }, sched.rule, f); // with its Repeats settings
         return navigate('/jobs/edit?id=' + saved.id);
       }
       const cp = preset.copy; // Create Similar Quote / Invoice: the original's line items, prices and messages (the address and tax from this client's property)
@@ -5524,8 +5610,8 @@ A.jobRemind = async (d) => {
   textPage({ title: 'Text reminder', c, start: p.text, send: async (text, phones) => (await api('POST', `/api/jobs/${d.id}/remind`, { channels: ['sms'], text, phones })).results });
 };
 // Job status as shown on the Jobs page, derived from the stored status (scheduled/completed/cancelled), the date and invoices
-const J_STATUS = { late: 'Late', today: 'Today', upcoming: 'Upcoming', invoice: 'Requires invoicing', archived: 'Archived', cancelled: 'Cancelled' };
-const J_CLASS = { late: 'q-declined', today: 'q-converted', upcoming: 'q-approved', invoice: 'q-sent', archived: 'q-draft', cancelled: 'q-draft' };
+const J_STATUS = { late: 'Late', today: 'Today', upcoming: 'Upcoming', unscheduled: 'Unscheduled', invoice: 'Requires invoicing', archived: 'Archived', cancelled: 'Cancelled' };
+const J_CLASS = { late: 'q-declined', today: 'q-converted', upcoming: 'q-approved', unscheduled: 'q-draft', invoice: 'q-sent', archived: 'q-draft', cancelled: 'q-draft' };
 const jobInvoices = (j) => D.invoices.filter((i) => i.jobId === j.id || (i.jobIds || []).includes(j.id)); // a batch invoice can cover several jobs
 // Create invoice shows until the job is invoiced in full (the server sends unbilled, what's left, on a job with invoices); a job paid in full
 // gets no reminder to the client
@@ -5539,19 +5625,20 @@ function jobStatus(j) {
   if (j.status === 'cancelled') return 'cancelled';
   if (j.archived) return 'archived'; // archived from the Jobs list (ticked rows → Archive)
   if (j.status === 'completed') return jobInvoices(j).length || j.membershipId ? 'archived' : 'invoice'; // a service plan's visits are billed by the plan
+  if (!j.date) return 'unscheduled'; // Schedule later
   return jobEndDay(j) < today ? 'late' : j.date <= today ? 'today' : 'upcoming'; // a multi-day job is Today from its first day to its last
 }
 // value of a job: its invoices, or the quote it came from when not invoiced yet
 const jobTotal = (j) => { const inv = jobInvoices(j); if (inv.length) return inv.reduce((s, i) => s + (i.total || 0), 0); const add = coAdded(j); if (j.items && j.items.length) return (j.total || 0) + add; const q = byId(D.quotes, j.quoteId); return q ? (q.total || 0) + add : add || null; }; // approved change orders count
 // The Jobs page opens on All. Needs action: late visits and completed jobs that need an invoice. Same layout as Invoices and Quotes.
 let jobView = { status: 'all', staff: '', q: '', sort: 'urgent', dir: 1 }; const jobSel = new Set();
-const jobNeedsAction = (j) => ['late', 'invoice'].includes(jobStatus(j));
+const jobNeedsAction = (j) => ['late', 'invoice', 'unscheduled'].includes(jobStatus(j));
 const jobInTab = (j, s) => s === 'all' || (s === 'action' ? jobNeedsAction(j) : jobStatus(j) === s);
 // most urgent first: late (oldest first), requires invoicing, today, upcoming (soonest first), then archived and cancelled (newest first)
 const jobUrgency = (a, b) => {
-  const rank = { late: 0, invoice: 1, today: 2, upcoming: 3, archived: 4, cancelled: 5 }; const ra = rank[jobStatus(a)] ?? 6; const rb = rank[jobStatus(b)] ?? 6;
+  const rank = { late: 0, invoice: 1, unscheduled: 2, today: 3, upcoming: 4, archived: 5, cancelled: 6 }; const ra = rank[jobStatus(a)] ?? 7; const rb = rank[jobStatus(b)] ?? 7;
   const when = (j) => (j.date || '') + (j.startTime || '');
-  return ra - rb || (ra >= 4 ? when(b).localeCompare(when(a)) : when(a).localeCompare(when(b)));
+  return ra - rb || (ra >= 5 ? when(b).localeCompare(when(a)) : when(a).localeCompare(when(b)));
 };
 // Site visits on the Jobs page (Jobs | Site visits switch): the same list as jobs, without money. A site visit is a calendar task with a
 // survey (booked by the client after approving an estimate, or added on the calendar). Like a job it's marked complete: a past visit that

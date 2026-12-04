@@ -1666,6 +1666,15 @@ body.ms-open{overflow:hidden}
 .mn-opt{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .mn-opt.on{border-color:var(--link)}.mn-opt>span{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}.mn-opt .mi-ic{color:var(--muted)}
 .mn-next{text-align:center;margin:-6px 0 0}
+/* phones: New job on one page (Schedule, Team, line items); no tab bar, Save pinned at the bottom */
+body:has(.mnjob) #bnav{display:none!important}
+.mnjob .mnew-f{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.mnjob .ms-save.mn-pin{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.mnjob .mn-items{margin:0 -14px}.mnjob .mn-items .md-lh{padding:6px 14px}.mnjob .mn-items .md-item{padding:12px 14px;border-top:1px solid var(--line)}
+.mnjob .mn-items .md-totals{border-top:1px solid var(--line)}
+.mn-later{margin:0}.mn-when{display:flex;flex-direction:column;gap:14px}.mn-when .jv-cal{margin:0}
+.mn-times{display:flex;flex-direction:column;gap:10px}.mn-times input:disabled{opacity:.45}.mn-many{margin:0;font-size:14px}
+.mn-team{padding:14px 0;border-top:1px solid var(--line)}.mn-team .mi-ic{color:var(--muted)}.mn-team>svg:last-child{color:var(--link)}
 /* phones: Add client chooser (new quote / job / invoice, and the client field in phone edit sheets) */
 .mcs{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:var(--bg);padding-top:calc(10px + env(safe-area-inset-top));font-size:16px}
 .mcs .mn-top{padding:0 14px 14px}
