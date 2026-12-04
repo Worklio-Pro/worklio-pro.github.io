@@ -451,28 +451,26 @@ const navIcon = (p) => (iconOf(p) ? `<span class="nav-ic">${bico(iconOf(p))}</sp
 // Anyone can open Search: it only lists what their other pages let them see
 const BNAV_SEARCH = ['/search', 'Search', '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'];
 // the tab bar's New button (before Search): a menu over the page to start a task, site visit, invoice, quote, job, client or expense.
-// Each shows only when this person may make one; the closest to the thumb (Client) is drawn bright, like the button it opens from
+// Each shows only when this person may make one. Laid out like the More menu: a full-screen list, icon then name
 const NEW_PLUS = '<path d="M12 5v14M5 12h14"/>'; const NEW_X = '<path d="M6 6l12 12M18 6 6 18"/>';
 const NEW_BTN = (open) => `<button type="button" class="bn-new" data-act="newSheet" aria-label="${open ? 'Close' : 'Create new'}" aria-expanded="${open}" aria-haspopup="dialog">${bico(open ? NEW_X : NEW_PLUS)}<span>${open ? 'Close' : 'New'}</span></button>`;
 const NEW_ICONS = {
-  expense: '<rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',
   task: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="m9 13 2 2 4-4"/>',
-  invoice: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M14 11.5c-.4-.6-1.1-1-2-1-1.1 0-2 .6-2 1.5s.9 1.3 2 1.5 2 .6 2 1.5-.9 1.5-2 1.5c-.9 0-1.6-.4-2-1M12 9.5v1M12 16.5v1"/>',
   survey: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
-  quote: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   job: '<path d="M9.5 3.5h5l4.5 4.5-3 3-3.5-3.5H9.5z"/><path d="m11.5 8.5-8 8a1.6 1.6 0 0 0 2.3 2.3l8-8"/>',
-  client: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/>',
 };
-// [key, label, colour, allowed?] top to bottom
+// [key, label, allowed?] top to bottom, in the More menu's order
 const newItems = () => (typeof D === 'undefined' || !me ? [] : [
-  ['expense', 'Expense', '#a78bfa', memberCan('/expenses') && !planLocked('/expenses') && typeof expenseForm === 'function'],
-  ['task', 'Task', '#94a3b8', typeof canCal === 'function' && canCal()],
-  ['survey', 'Site visit', '#2dd4bf', typeof canSurvey === 'function' && canSurvey() && !planLocked('/jobs')],
-  ['invoice', 'Invoice', '#3b82f6', canDo('invoices') && !planLocked('/invoices')],
-  ['quote', 'Quote', '#f2879b', canDo('quotes') && !planLocked('/quotes')],
-  ['job', 'Job', '#4ade80', canDo('jobs.edit') && !planLocked('/jobs')],
-  ['client', 'Client', '', canDo('clients.edit')],
-].filter((x) => x[3]));
+  ['client', 'Client', canDo('clients.edit')],
+  ['quote', 'Quote', canDo('quotes') && !planLocked('/quotes')],
+  ['job', 'Job', canDo('jobs.edit') && !planLocked('/jobs')],
+  ['invoice', 'Invoice', canDo('invoices') && !planLocked('/invoices')],
+  ['survey', 'Site visit', typeof canSurvey === 'function' && canSurvey() && !planLocked('/jobs')],
+  ['task', 'Task', typeof canCal === 'function' && canCal()],
+  ['expense', 'Expense', memberCan('/expenses') && !planLocked('/expenses') && typeof expenseForm === 'function'],
+].filter((x) => x[2]));
+// each row's icon: the More menu's own for that page (so both match), drawn here for Site visit and Task
+const newIcon = (k) => ({ client: iconOf('/clients'), quote: iconOf('/quotes'), job: iconOf('/jobs'), invoice: iconOf('/invoices'), expense: iconOf('/expenses') }[k] || NEW_ICONS[k]);
 function closeNewSheet() { const el = $('#newSheet'); if (el) el.remove(); const b = $('#bnav .bn-new'); if (b) b.outerHTML = NEW_BTN(false); }
 function renderBottomNav(path) {
   const items = [...BNAV.filter(([p]) => !['/quotes', '/jobs'].includes(p) && memberCan(p) && !planLocked(p)).slice(0, 2), BNAV_SEARCH];
@@ -884,8 +882,9 @@ const A = {}; // click actions
 A.newSheet = () => {
   if ($('#newSheet')) return closeNewSheet();
   const list = newItems(); if (!list.length) return;
-  document.body.insertAdjacentHTML('beforeend', `<div id="newSheet" class="ns" role="dialog" aria-label="Create new"><div class="ns-list">${list.map(([k, l, c]) => `<button type="button" class="ns-i${k === 'client' ? ' ns-main' : ''}" data-act="newGo" data-k="${k}"><span class="ns-l">${l}</span><span class="ns-b"${c ? ` style="--c:${c}"` : ''}>${bico(NEW_ICONS[k])}</span></button>`).join('')}</div></div>`);
-  const sh = $('#newSheet'); sh.addEventListener('click', (e) => { if (e.target === sh || e.target.classList.contains('ns-list')) closeNewSheet(); });
+  const side = $('#side'); if (side.classList.contains('open')) { side.classList.remove('open'); const m = $('#bnav [data-act="toggleSide"]'); if (m) m.setAttribute('aria-expanded', 'false'); }
+  document.body.insertAdjacentHTML('beforeend', `<div id="newSheet" class="ns" role="dialog" aria-label="Create new"><div class="ns-h">New</div><div class="ns-list">${list.map(([k, l]) => `<button type="button" class="ns-i" data-act="newGo" data-k="${k}"><span class="nav-ic">${bico(newIcon(k))}</span><span>${l}</span></button>`).join('')}</div></div>`);
+  const sh = $('#newSheet'); sh.addEventListener('click', (e) => { if (e.target === sh) closeNewSheet(); });
   const b = $('#bnav .bn-new'); if (b) b.outerHTML = NEW_BTN(true);
   const first = $('.ns-i', sh); if (first) first.focus({ preventScroll: true });
 };
@@ -975,7 +974,7 @@ addEventListener('resize', () => bcClose()); document.addEventListener('scroll',
 $('#menuBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
 A.installLater = installHide;
 A.installApp = async () => { const e = installEvt; installEvt = null; if (!e) return; e.prompt(); const r = await e.userChoice.catch(() => null); installHide(); const c = document.getElementById('installCard'); if (c) c.innerHTML = installCard(false); if (r && r.outcome === 'accepted') toast('Installed. Open it from your Home Screen.'); };
-A.toggleSide = (d, el) => { const open = $('#side').classList.toggle('open'); el.setAttribute('aria-expanded', open); };
+A.toggleSide = (d, el) => { closeNewSheet(); const open = $('#side').classList.toggle('open'); el.setAttribute('aria-expanded', open); };
 // tapping outside the open menu drawer closes it (not a tap on Settings or Go Back, whose button the redrawn menu has already replaced)
 document.addEventListener('click', (e) => { const side = $('#side'); if (side.classList.contains('open') && e.target.isConnected && !e.target.closest('#side, #menuBtn, [data-act="toggleSide"]')) { side.classList.remove('open'); const b = $('#bnav [data-act="toggleSide"]'); if (b) b.setAttribute('aria-expanded', 'false'); } });
 // form submit handlers are async: show any save error (e.g. "Another invoice already uses number …") instead of failing silently
