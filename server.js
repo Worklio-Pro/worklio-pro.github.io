@@ -754,7 +754,7 @@ function gvMissed(mail) {
 function gvConfirm(mail) {
   if (mail.from !== 'forwarding-noreply@google.com') return false;
   // Gmail sends a link to click (https://mail-settings.google.com/mail/vf-…); older emails had a number in the subject instead
-  const link = (/https:\/\/mail-settings\.google\.com\/mail\/vf-[^\s<>"')]+/.exec(String(mail.body || '').replace(/=\r?\n/g, '')) || [])[0] || '';
+  const link = (/https:\/\/mail(-settings)?\.google\.com\/mail\/vf-[^\s<>"')]+/.exec(String(mail.body || '').replace(/=\r?\n/g, '')) || [])[0] || '';
   const code = (/\(#(\d{6,12})\)/.exec(mail.subject) || /confirmation code:\s*(\d{6,12})/i.exec(mail.body || '') || [])[1] || '';
   const who = mailAddrs(String(mail.subject).replace(/^.*receive mail from/i, ''))[0] || '';
   if (!code && !link) { callBoxLast.note = 'A Gmail forwarding email came without a link or code Worklio could read'; return false; }
