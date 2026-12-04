@@ -450,15 +450,15 @@ const navIcon = (p) => (iconOf(p) ? `<span class="nav-ic">${bico(iconOf(p))}</sp
 // Quotes and Jobs are under More; Search (recent activity, and a search across clients, quotes, jobs and invoices) takes their place.
 // Anyone can open Search: it only lists what their other pages let them see
 const BNAV_SEARCH = ['/search', 'Search', '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'];
-// the tab bar's New button (before Search): a menu over the page to start a request, task, invoice, quote, job, client or expense.
+// the tab bar's New button (before Search): a menu over the page to start a task, site visit, invoice, quote, job, client or expense.
 // Each shows only when this person may make one; the closest to the thumb (Client) is drawn bright, like the button it opens from
 const NEW_PLUS = '<path d="M12 5v14M5 12h14"/>'; const NEW_X = '<path d="M6 6l12 12M18 6 6 18"/>';
 const NEW_BTN = (open) => `<button type="button" class="bn-new" data-act="newSheet" aria-label="${open ? 'Close' : 'Create new'}" aria-expanded="${open}" aria-haspopup="dialog">${bico(open ? NEW_X : NEW_PLUS)}<span>${open ? 'Close' : 'New'}</span></button>`;
 const NEW_ICONS = {
   expense: '<rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',
-  request: '<path d="M12 3v8M8.5 7.5 12 11l3.5-3.5"/><path d="M4 13h4l1.5 2.5h5L16 13h4"/><path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5l-2-7h-2M6 6H8M4 13l2-7"/>',
   task: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="m9 13 2 2 4-4"/>',
   invoice: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M14 11.5c-.4-.6-1.1-1-2-1-1.1 0-2 .6-2 1.5s.9 1.3 2 1.5 2 .6 2 1.5-.9 1.5-2 1.5c-.9 0-1.6-.4-2-1M12 9.5v1M12 16.5v1"/>',
+  survey: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   quote: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   job: '<path d="M9.5 3.5h5l4.5 4.5-3 3-3.5-3.5H9.5z"/><path d="m11.5 8.5-8 8a1.6 1.6 0 0 0 2.3 2.3l8-8"/>',
   client: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/>',
@@ -466,8 +466,8 @@ const NEW_ICONS = {
 // [key, label, colour, allowed?] top to bottom
 const newItems = () => (typeof D === 'undefined' || !me ? [] : [
   ['expense', 'Expense', '#a78bfa', memberCan('/expenses') && !planLocked('/expenses') && typeof expenseForm === 'function'],
-  ['request', 'Request', '#f59e0b', canDo('clients.edit') && (D.clients || []).length > 0],
-  ['task', 'Task', '#94a3b8', typeof canCal === 'function' && canCal() && (D.clients || []).length > 0],
+  ['task', 'Task', '#94a3b8', typeof canCal === 'function' && canCal()],
+  ['survey', 'Site visit', '#2dd4bf', typeof canSurvey === 'function' && canSurvey() && !planLocked('/jobs')],
   ['invoice', 'Invoice', '#3b82f6', canDo('invoices') && !planLocked('/invoices')],
   ['quote', 'Quote', '#f2879b', canDo('quotes') && !planLocked('/quotes')],
   ['job', 'Job', '#4ade80', canDo('jobs.edit') && !planLocked('/jobs')],
@@ -890,20 +890,13 @@ A.newSheet = () => {
   const first = $('.ns-i', sh); if (first) first.focus({ preventScroll: true });
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#newSheet')) closeNewSheet(); });
-// Request and Task belong to a client: pick one first, then the client page's own form opens
-function pickClientThen(title, go) {
-  const cl = [...(D.clients || [])].filter((c) => !c.archived).sort((a, b) => String(a.name || a.company || '').localeCompare(String(b.name || b.company || '')));
-  const mb = modal(title, `<form><label>Client<select name="client" required>${cl.map((c) => `<option value="${c.id}">${esc(c.name || c.company)}${c.name && c.company ? ` (${esc(c.company)})` : ''}</option>`).join('')}</select></label>
-<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Next</button></div></form>`);
-  $('form', mb).addEventListener('submit', (e) => { e.preventDefault(); const id = e.target.client.value; closeModal(); go(id); });
-}
 A.newGo = (d) => {
   closeNewSheet();
   const to = { invoice: '/invoices/new', quote: '/quotes/new', job: '/jobs/new', client: '/clients/new' }[d.k];
   if (to) return navigate(to);
   if (d.k === 'expense') return expenseForm();
-  if (d.k === 'request') return pickClientThen('New request', (id) => A.propRequest({ client: id }));
-  if (d.k === 'task') return pickClientThen('New task', (id) => A.propTask({ client: id }));
+  // Task and Site visit: the calendar's quick pop-up (date, time, client, team), on that tab
+  if (d.k === 'task' || d.k === 'survey') { scQuick({ date: ymd(new Date()), startTime: '09:00', endTime: '10:00' }, 8, 60); const t = $(`.qc-tabs [data-k="${d.k}"]`); if (t) t.click(); }
 };
 A.p404Back = () => (history.length > 1 ? history.back() : navigate('/business-overview'));
 document.addEventListener('click', (e) => {
