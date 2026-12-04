@@ -4058,12 +4058,12 @@ const jobTeam = (j) => D.staff.filter((s) => s.status !== 'deactivated' || (j.st
 const visitDay = (d) => parseD(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 // separate visits: one line each ("Mon, Dec 7, 2026 · 8:00 AM – 12:00 PM")
 const visitsText = (j) => j.days.map((v) => `${visitDay(v.date)}${j.allDay ? ' · All day' : v.anytime ? ' · Anytime' : ` · ${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}`}`);
-/* Separate visits (job form and the phone's Scheduled visit sheet): the date and times at the top are visit 1; "+ Add another visit" adds
+/* Separate visits (job form and the phone's Scheduled visit sheet): the first picked day and the times are visit 1; days tapped on the calendar add
    visits on other days, each with its own times. With more than one visit, Ends on / Skip weekends and Repeats are hidden (a job is one or the other). */
 const jvRow = (v) => `<div class="jv-row"><label>Date<input type="date" data-v="date" value="${esc(v.date || '')}" required></label><label>Start<input type="time" data-v="startTime" value="${esc(v.startTime || '09:00')}"></label><label>End<input type="time" data-v="endTime" value="${esc(v.endTime || '11:00')}"></label>
 <label class="switchline jv-any"><input type="checkbox" data-v="anytime" ${v.anytime ? 'checked' : ''}> Anytime</label><button type="button" class="jv-del" aria-label="Remove this visit" title="Remove this visit">✕</button></div>`;
 const visitsEditor = (j) => (j.seriesId ? '' : `<div class="jvisits"><div class="jv-head" ${hasVisits(j) ? '' : 'hidden'}><strong>Visit 1</strong> is the first day, at the start and end above. The other days:</div><div class="jv-list">${hasVisits(j) ? j.days.slice(1).map(jvRow).join('') : ''}</div>
-<button type="button" class="linkish jv-add">+ Add another visit</button> <span class="muted jv-hint">or tap more days on the calendar</span></div>`);
+</div>`);
 // the visits calendar: tap a day to add a visit there (same times as visit 1), tap it again to take it off. Tapping visit 1's day with other
 // visits picked moves visit 1 to the next one. Days come from the form, so typing a date in a row shows on the calendar too.
 const JV_DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -4112,18 +4112,12 @@ function wireVisits(form) {
   const list = $('.jv-list', box); let cal = () => {};
   const draw = () => {
     cal();
-    const many = !!$('.jv-row', list); $('.jv-head', box).hidden = !many; $('.jv-hint', box).hidden = many;
+    const many = !!$('.jv-row', list); $('.jv-head', box).hidden = !many;
     $$('.jdays', form).forEach((x) => { x.hidden = many; }); const rj = $('.rj', form); if (rj) rj.hidden = many; // separate visits replace Ends on and Repeats
     if (many && $('[name=rpFreq]', form)) $('[name=rpFreq]', form).value = '';
     const allDay = $('[name=allDay]', form) && $('[name=allDay]', form).checked;
     $$('.jv-row', list).forEach((r) => { const any = allDay || $('[data-v=anytime]', r).checked; $$('[data-v=startTime], [data-v=endTime]', r).forEach((t) => { t.disabled = any; }); $('.jv-any', r).hidden = !!allDay; });
   };
-  $('.jv-add', box).addEventListener('click', () => {
-    const rows = $$('.jv-row', list); const last = rows.length ? rows[rows.length - 1] : null; const val = (el, k) => (el ? $(`[data-v=${k}]`, el).value : $(`[name=${k}]`, form).value);
-    const prevDate = val(last, 'date') || ($('[name=date]', form).value || ymd(new Date()));
-    list.insertAdjacentHTML('beforeend', jvRow({ date: ymd(addDays(parseD(prevDate), 1)), startTime: val(last, 'startTime') || '09:00', endTime: val(last, 'endTime') || '11:00', anytime: last ? $('[data-v=anytime]', last).checked : !!($('[name=anytime]', form) || {}).checked }));
-    draw(); const added = $$('.jv-row', list).pop(); $('[data-v=date]', added).focus();
-  });
   list.addEventListener('click', (e) => { const b = e.target.closest('.jv-del'); if (!b) return; b.closest('.jv-row').remove(); draw(); });
   form.addEventListener('change', (e) => { if (e.target.name === 'allDay' || e.target.dataset.v === 'anytime' || e.target.dataset.v === 'date') draw(); });
   box.addEventListener('jv-redraw', draw);
