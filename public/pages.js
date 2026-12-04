@@ -5168,10 +5168,20 @@ function payStripeState() {
   return { connected: true, loading: !payStripe.error, failed: !!payStripe.error, error: payStripe.error, charges: {}, payouts: [], disputes: { open: 0 }, upcoming: [] };
 }
 A.payStripeRetry = () => { payStripe.at = 0; PAGES['/payments'].render($('#main')); };
-// Payouts tab → Email CSV: every payout, as a spreadsheet
+// Payouts tab filters and sort
+let poView = { method: 'all', date: 'all', sort: 'date', dir: -1 };
+function poRange(k) {
+  const d = new Date(); const ago = (n) => ymd(addDays(d, -n));
+  if (k === 'week') { const w = addDays(d, -((d.getDay() + 6) % 7)); return { from: ymd(w), to: ymd(addDays(w, 6)) }; }
+  if (k === 'month') return { from: ymd(new Date(d.getFullYear(), d.getMonth(), 1)), to: ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)) };
+  if (k === '30' || k === '90') return { from: ago(Number(k)), to: '' };
+  if (k === 'year') return { from: d.getFullYear() + '-01-01', to: '' };
+  return { from: '', to: '' };
+}
+A.poSort = (d) => { poView = { ...poView, sort: d.k, dir: poView.sort === d.k ? -poView.dir : -1 }; PAGES['/payments'].render($('#main')); };
 A.poEmail = async (d, el) => {
-  el.disabled = true; el.textContent = 'Sending…';
-  try { const r = await api('POST', '/api/payments/payouts/email', { method: 'all' }); toast(r.status === 'sent' ? `Emailed ${r.count} payout${r.count === 1 ? '' : 's'} to ${r.to}` : 'Email isn’t set up on this service yet, so the CSV couldn’t be sent', r.status !== 'sent'); }
+  el.disabled = true; el.textContent = 'Sending…'; const r0 = d.all ? {} : poRange(poView.date);
+  try { const r = await api('POST', '/api/payments/payouts/email', { method: d.all ? 'all' : poView.method, from: r0.from, to: r0.to }); toast(r.status === 'sent' ? `Emailed ${r.count} payout${r.count === 1 ? '' : 's'} to ${r.to}` : 'Email isn’t set up on this service yet, so the CSV couldn’t be sent', r.status !== 'sent'); }
   catch (x) { toast(x.message, true); }
   el.disabled = false; el.textContent = 'Email CSV';
 };
@@ -5226,23 +5236,41 @@ PAGES['/payments'] = {
 ${list.map((r) => `<tr class="crow" data-id="${esc(r.id)}" title="See this payment"><td><div class="cl-who"><span class="av av${avHue(cname(r))}" aria-hidden="true">${esc(clientInitials(cname(r)))}</span><div class="cl-txt"><strong>${esc(cname(r))}</strong><div class="pay-ref">${docLink(r.doc)}</div></div></div></td><td style="white-space:nowrap">${fmtDate(r.date)}</td>
 <td><span class="badge ${PAY_STATUS[r.status][1]}">${PAY_STATUS[r.status][0]}</span></td><td>${r.method === 'stripe' ? '💳 ' : ''}${esc(r.methodLabel)}</td><td style="white-space:nowrap">${esc(r.payout)}</td><td class="r"><strong>${money(r.amount)}</strong></td></tr>`).join('')
   || `<tr><td colspan="6" class="empty">${rows.length ? 'No payments match these filters' : 'No payments yet. Payments show up here when clients pay online or you record a payment on an invoice.'}</td></tr>`}</table></div></div>`;
-    // Payouts tab, kept simple: the upcoming total (tap for the dates), then every payout, newest first, with its date, type, status and amount
+    // Payouts tab: upcoming (same box as Overview), what reached the bank this week and month, and every payout with filters
     const PO_STATUS = { paid: ['Paid', 'paid'], pending: ['Pending', 'sent'], in_transit: ['In transit', 'sent'], canceled: ['Canceled', 'failed'], failed: ['Failed', 'failed'] };
-    const pl = [...(S.payouts || [])].sort((a, b) => b.arrival.localeCompare(a.arrival));
-    const upSum = `<button type="button" class="po-sum" data-act="viewPayouts" ${UP.length ? '' : 'disabled'}><span class="po-sum-l">Upcoming payouts (${UP.length})</span><span class="po-sum-v">${money(upcoming)}</span></button>`;
+    const d0 = new Date(); const wk = addDays(d0, -((d0.getDay() + 6) % 7)); const wkEnd = addDays(wk, 6); const mo = new Date(d0.getFullYear(), d0.getMonth(), 1); const moEnd = new Date(d0.getFullYear(), d0.getMonth() + 1, 0);
+    const short = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const deposited = (from, to) => (S.payouts || []).filter((p) => p.status === 'paid' && p.arrival >= ymd(from) && p.arrival <= ymd(to)).reduce((s, p) => s + p.amount, 0);
+    const pv = poView; const range = poRange(pv.date);
+    const pl = (S.payouts || []).filter((p) => (pv.method === 'all' || p.method === pv.method) && (!range.from || p.arrival >= range.from) && (!range.to || p.arrival <= range.to))
+      .sort((a, b) => (pv.sort === 'amount' ? a.amount - b.amount : a.arrival.localeCompare(b.arrival)) * pv.dir);
+    const poTh = (k, label, cls = '') => `<th class="${cls}"><button class="th-btn" data-act="poSort" data-k="${k}">${label} <span class="sort ${pv.sort === k ? 'on' : ''}">${pv.sort === k ? (pv.dir > 0 ? '▲' : '▼') : '⇅'}</span></button></th>`;
+    // on a phone, kept simple: the upcoming total (tap for the dates), then every payout, newest first, with its date, type, status and amount
+    const all = [...(S.payouts || [])].sort((a, b) => b.arrival.localeCompare(a.arrival));
+    const poPhone = `<button type="button" class="po-sum" data-act="viewPayouts" ${UP.length ? '' : 'disabled'}><span class="po-sum-l">Upcoming payouts (${UP.length})</span><span class="po-sum-v">${money(upcoming)}</span></button>
+<div class="po-list">${all.map((p) => { const st = PO_STATUS[p.status] || [p.status, 'sent'];
+  return `<div class="po-row"><div class="po-l"><strong>${fmtDate(p.arrival)}</strong><span>${p.method === 'instant' ? 'Instant' : 'Standard'}</span></div><div class="po-r"><span class="badge ${st[1]}">${esc(st[0])}</span><strong>${money(p.amount)}</strong></div></div>`; }).join('')
+  || '<p class="po-empty muted">No payouts yet. Stripe pays out after your first online payments clear.</p>'}</div>
+${all.length ? '<div class="po-foot"><button type="button" class="link-btn" data-act="poEmail" data-all="1">Email CSV</button></div>' : ''}`;
     const payouts = S.loading || S.failed ? `<div class="card"><h2>Payouts</h2><p class="muted">${S.failed ? 'Payouts didn’t load from Stripe. Try again in a moment.' : 'Loading payouts from Stripe…'}</p></div>`
       : !S.connected ? `<div class="card"><h2>Payouts</h2><p class="muted">When clients pay online, Stripe sends the money to your bank account. ${admin ? '<a href="/settings#payments" data-link>Set up card payments</a> in App Settings to start taking online payments.' : 'Ask the account owner to set up card payments.'}</p></div>`
-      : `${upSum}
-<div class="po-list">${pl.map((p) => { const st = PO_STATUS[p.status] || [p.status, 'sent'];
-  return `<div class="po-row" title="${esc(p.id)}"><div class="po-l"><strong>${fmtDate(p.arrival)}</strong><span>${p.method === 'instant' ? 'Instant' : 'Standard'}</span></div><div class="po-r"><span class="badge ${st[1]}">${esc(st[0])}</span><strong>${money(p.amount)}</strong></div></div>`; }).join('')
-  || '<p class="po-empty muted">No payouts yet. Stripe pays out after your first online payments clear.</p>'}</div>
-${pl.length ? '<div class="po-foot"><button type="button" class="link-btn" data-act="poEmail">Email CSV</button></div>' : ''}`;
+      : `<div class="m-hide"><div class="lstrip">${upStrip}<span title="Payouts that have reached your bank account">Deposited this week <strong>${money(deposited(wk, wkEnd))}</strong> <span class="muted">(${short(wk)} – ${short(wkEnd)})</span></span>
+<span>This month <strong>${money(deposited(mo, moEnd))}</strong> <span class="muted">(${short(mo)} – ${short(moEnd)})</span></span></div>
+<h2 class="ftitle">All payouts <span class="muted">(${pl.length} result${pl.length === 1 ? '' : 's'})</span></h2>
+<div class="cfilters"><label class="pill">Method<select data-po="method">${[['all', 'All'], ['standard', 'Standard'], ['instant', 'Instant']].map(([k, l]) => `<option value="${k}" ${pv.method === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+<label class="pill">📅 Date<select data-po="date">${[['all', 'All'], ['week', 'This week'], ['month', 'This month'], ['30', 'Past 30 days'], ['90', 'Past 90 days'], ['year', 'This year']].map(([k, l]) => `<option value="${k}" ${pv.date === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+<button type="button" class="btn alt" data-act="poEmail" ${pl.length ? '' : 'disabled'}>Email CSV</button></div>
+<div class="card ctable"><div class="tablewrap"><table class="po-table"><tr>${poTh('date', 'Date')}<th>Type</th><th>Payout status</th>${poTh('amount', 'Amount', 'r')}</tr>
+${pl.map((p) => `<tr><td><strong>${fmtDate(p.arrival)}</strong><div class="po-id">${esc(p.id)}</div></td><td>${p.method === 'instant' ? 'Instant' : 'Standard'}</td><td><span class="badge ${(PO_STATUS[p.status] || ['', 'sent'])[1]}">${esc((PO_STATUS[p.status] || [p.status])[0])}</span></td><td class="r"><strong>${money(p.amount)}</strong></td></tr>`).join('')
+  || `<tr><td colspan="4" class="empty">${(S.payouts || []).length ? 'No payouts match these filters' : 'No payouts yet. Stripe pays out after your first online payments clear.'}</td></tr>`}</table></div></div></div>
+<div class="m-only">${poPhone}</div>`;
     main.innerHTML = `<div class="head"><h1>Payments${S.connected && !S.loading && !S.failed ? ' <span class="badge paid pay-active">Active</span>' : ''}</h1><div class="actions">${admin ? '<a class="btn alt" href="/payments/settings" data-link>Settings</a>' : ''}${S.connected ? `<a class="btn alt" href="https://dashboard.stripe.com/disputes" target="_blank" rel="noopener">Disputes${S.disputes.open ? ` (${S.disputes.open})` : ''}</a>` : ''}</div></div>
 ${S.error ? `<div class="notice pay-note">Stripe’s details didn’t load (${esc(S.error)}). The list below is from your records. <button type="button" class="link-btn" data-act="payStripeRetry">Try again</button></div>` : S.partial ? '<div class="notice pay-note">Some details from Stripe didn’t load, so a few statuses or payout dates may be missing. <button type="button" class="link-btn" data-act="payStripeRetry">Try again</button></div>' : ''}
 <nav class="ptabs">${[['overview', 'Overview'], ['payouts', 'Payouts']].map(([k, l]) => `<button type="button" class="${v.tab === k ? 'on' : ''}" data-act="payTab" data-t="${k}">${l}</button>`).join('')}</nav>
 ${v.tab === 'payouts' ? payouts : overview}`;
     $$('.crow', main).forEach((r) => r.addEventListener('click', (e) => { if (!e.target.closest('a')) navigate('/payments/view?id=' + encodeURIComponent(r.dataset.id)); }));
     $$('[data-pv]', main).forEach((s) => s.addEventListener('change', (e) => { payView[e.target.dataset.pv] = e.target.value; refresh(); }));
+    $$('[data-po]', main).forEach((s) => s.addEventListener('change', (e) => { poView[e.target.dataset.po] = e.target.value; PAGES['/payments'].render(main); }));
     let t; const q = $('#pq', main); if (q) q.addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(async () => { payView.q = e.target.value; await refresh(); const n = $('#pq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
   },
 };
