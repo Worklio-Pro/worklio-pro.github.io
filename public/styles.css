@@ -1668,9 +1668,12 @@ body.ms-open{overflow:hidden}
 .mn-next{text-align:center;margin:-6px 0 0}
 /* phones: New job on one page (Schedule, Team, line items); no tab bar, Save pinned at the bottom */
 body:has(.mnjob) #bnav{display:none!important}
-/* phones: a visit's own page (Visit 2 of 3) */
-.mv-head{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.mv-h{font-size:22px;line-height:1.2}.mv-t{font-size:16px}.mv-addr{margin-top:6px}.mv-when{font-size:17px;margin:4px 0 6px}
-.mv-head .btn{height:52px;font-size:17px;border-radius:12px;justify-content:center}.mv-at{font-size:13px}
+/* phones: a visit's own page, like the job page */
+.mvisit .md-st{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mv-date{display:flex;align-items:center;gap:12px;padding:6px 14px 4px;font-size:17px}.mv-date .mi-ic{color:var(--muted)}
+.mv-acts{display:flex;gap:10px}.mv-acts .btn:first-child{flex:1;height:52px;font-size:17px;border-radius:12px}.mv-acts .mv-more{width:60px;height:52px;border-radius:12px;font-size:20px;padding:0}
+.mv-at{margin:4px 14px 0;font-size:13px}.mv-from{font-size:13px;margin-top:4px}
+.mv-sched{display:flex;flex-direction:column}.mv-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:14px 0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.mv-row+.mv-row{border-top:1px solid var(--line)}.mv-row .mi-ic{color:var(--muted)}.mv-team{display:flex;flex-direction:column;gap:2px}
 .mnjob .mnew-f{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .mnjob .ms-save.mn-pin{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .mnjob .mn-items{margin:0 -14px}.mnjob .mn-items .md-lh{padding:6px 14px}.mnjob .mn-items .md-item{padding:12px 14px;border-top:1px solid var(--line)}
