@@ -4062,13 +4062,16 @@ const visitsText = (j) => j.days.map((v) => `${visitDay(v.date)}${j.allDay ? ' �
    visits on other days, each with its own times. With more than one visit, Ends on / Skip weekends and Repeats are hidden (a job is one or the other). */
 const jvRow = (v) => `<div class="jv-row"><label>Date<input type="date" data-v="date" value="${esc(v.date || '')}" required></label><label>Start<input type="time" data-v="startTime" value="${esc(v.startTime || '09:00')}"></label><label>End<input type="time" data-v="endTime" value="${esc(v.endTime || '11:00')}"></label>
 <label class="switchline jv-any"><input type="checkbox" data-v="anytime" ${v.anytime ? 'checked' : ''}> Anytime</label><button type="button" class="jv-del" aria-label="Remove this visit" title="Remove this visit">✕</button></div>`;
-const visitsEditor = (j) => (j.seriesId ? '' : `<div class="jvisits"><div class="jv-cal" aria-label="Visit days"></div><div class="jv-head" ${hasVisits(j) ? '' : 'hidden'}><strong>Visit 1</strong> is the date and time above. More visits:</div><div class="jv-list">${hasVisits(j) ? j.days.slice(1).map(jvRow).join('') : ''}</div>
-<button type="button" class="linkish jv-add">+ Add another visit</button> <span class="muted jv-hint">or tap more days on the calendar, for work done on different days</span></div>`);
+const visitsEditor = (j) => (j.seriesId ? '' : `<div class="jvisits"><div class="jv-head" ${hasVisits(j) ? '' : 'hidden'}><strong>Visit 1</strong> is the first day, at the start and end above. The other days:</div><div class="jv-list">${hasVisits(j) ? j.days.slice(1).map(jvRow).join('') : ''}</div>
+<button type="button" class="linkish jv-add">+ Add another visit</button> <span class="muted jv-hint">or tap more days on the calendar</span></div>`);
 // the visits calendar: tap a day to add a visit there (same times as visit 1), tap it again to take it off. Tapping visit 1's day with other
 // visits picked moves visit 1 to the next one. Days come from the form, so typing a date in a row shows on the calendar too.
 const JV_DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+// the calendar at the top of the schedule (it stands in for the Date field; a repeating job's series keeps the Date field)
+const jvCalBox = (j) => (j.seriesId ? '' : '<div class="jv-cal" aria-label="Visit days"></div>');
 function jvCal(form, box) {
-  const cal = $('.jv-cal', box); const top = $('[name=date]', form); if (!cal || !top) return () => {};
+  const cal = $('.jv-cal', form); const top = $('[name=date]', form); if (!cal || !top) return () => {};
+  const lab = top.closest('label'); if (lab) lab.hidden = true; // the calendar picks the days
   let month = (top.value || ymd(new Date())).slice(0, 7);
   const rowsOf = () => $$('.jv-row', box);
   const render = () => {
@@ -4149,7 +4152,7 @@ ${mField('Status', `<select name="status">${[['scheduled', 'Scheduled'], ['compl
     });
   },
   visit(kind, j) {
-    const f = mSheet('Scheduled visit', `${mField('Date', `<input type="date" name="date" value="${esc(j.date || ymd(new Date()))}">`)}
+    const f = mSheet('Scheduled visit', `${jvCalBox(j)}${mField('Date', `<input type="date" name="date" value="${esc(j.date || ymd(new Date()))}">`)}
 <div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}">`)}</div>
 <div class="jdays">${mField('Ends on (if it runs several days)', `<input type="date" name="endDate" value="${esc(hasVisits(j) ? '' : j.endDate || '')}">`)}<label class="m-chk"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label></div>
 ${visitsEditor(j)}
@@ -5169,7 +5172,7 @@ ${j.status === 'scheduled' ? `<button type="button" class="btn alt need-jobs-edi
 <dt>Created</dt><dd>${fmtDate((j.createdAt || ymd(new Date())).slice(0, 10))}</dd>
 <dt>From quote</dt><dd>${!j.id && canDo('jobs.edit') ? `<select name="quoteId" class="jquote" aria-label="From quote">${jobQuoteOpts(j.clientId || p.clientId, j.quoteId)}</select>` : q ? `<a href="/quotes/view?id=${q.id}" data-link>${esc(q.number)}</a>` : '<span class="muted">—</span>'}</dd>${sentMeta(j)}</dl></div>
 ${!canDo('jobs.prices') ? '' : itemsCard(items, '<div class="jdeposit"></div>', j.taxRate !== undefined ? j : q || j)}
-<div class="qcard"><h2>Scheduled visit</h2><div class="row3"><label>Date<input type="date" name="date" required value="${esc(j.date || p.date || ymd(new Date()))}"></label>
+<div class="qcard"><h2>Scheduled visit</h2>${jvCalBox(j)}<div class="row3 jv-times"><label>Date<input type="date" name="date" required value="${esc(j.date || p.date || ymd(new Date()))}"></label>
 <label>Start<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}"></label><label>End<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}"></label></div>
 <div class="row3 jdays"><label>Ends on <span class="muted">(if it runs several days)</span><input type="date" name="endDate" value="${esc(hasVisits(j) ? '' : j.endDate || '')}"></label><label class="switchline jskip"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label></div>
 ${visitsEditor(j)}
