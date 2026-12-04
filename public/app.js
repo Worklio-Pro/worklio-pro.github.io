@@ -896,6 +896,8 @@ const A = {}; // click actions
 A.newSheet = () => {
   if ($('#newSheet')) return closeNewSheet();
   const list = newItems(); if (!list.length) return;
+  // starting something new: an open pop-up (Log expense, the Task / Site visit quick pop-up) closes so it isn't left over the menu
+  closeModal(); $$('.qc .qc-x').forEach((x) => x.click());
   const side = $('#side'); if (side.classList.contains('open')) { side.classList.remove('open'); const m = $('#bnav [data-act="toggleSide"]'); if (m) m.setAttribute('aria-expanded', 'false'); }
   document.body.insertAdjacentHTML('beforeend', `<div id="newSheet" class="ns" role="dialog" aria-label="Create new"><div class="ns-list">${list.map(([k, l]) => `<button type="button" class="ns-i" data-act="newGo" data-k="${k}"><span>${l}</span><span class="nav-ic">${bico(newIcon(k))}</span></button>`).join('')}</div></div>`);
   const sh = $('#newSheet'); sh.addEventListener('click', (e) => { if (e.target === sh || e.target.classList.contains('ns-list')) closeNewSheet(); });
