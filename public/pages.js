@@ -242,6 +242,14 @@ const scWaitItem = (w) => `<div class="sc-w" data-wk="${w.kind}" data-id="${esc(
 // the page title, as on every other page; the date range is a smaller heading in the calendar’s own bar
 // the page title, with New (Job / Task / Event / Site visit) for those who can change the calendar: the same pop-up as clicking an empty time
 const calHead = () => `<div class="head"><h1>Calendar</h1>${canCal() ? `<div class="actions"><details class="menu"><summary class="btn">New</summary><div class="menu-list">${[['job', 'Job'], ['task', 'Task'], ['event', 'Event'], ...(canSurvey() ? [['survey', 'Site visit']] : [])].map(([k, l]) => `<button type="button" data-act="calNew" data-k="${k}">${l}</button>`).join('')}</div></details></div>` : ''}</div>`;
+// New task / New site visit as pages (phones: the tab bar's New menu): the calendar's quick form, full screen, for today 9–10
+const newSchedPage = (kind) => ({ title: kind === 'survey' ? 'New site visit' : 'New task', render(main) {
+  const ok = kind === 'survey' ? canSurvey() : canCal();
+  if (!ok) { main.innerHTML = '<div class="card"><h1>You can’t add to the calendar</h1><p class="muted">Only owners, admins and managers can.</p></div>'; return; }
+  const start = '09:00'; const end = kind === 'survey' ? scTime(scMin(start) + ((company.survey || {}).minutes || 60)) : '10:00';
+  scQuick({ date: ymd(new Date()), startTime: start, endTime: end }, 0, 0, null, { main, kind });
+} });
+PAGES['/tasks/new'] = newSchedPage('task'); PAGES['/jobs/site-visits/new'] = newSchedPage('survey');
 A.calNew = (d) => {
   const sum = $('.head .menu summary'); const r = sum ? sum.getBoundingClientRect() : { left: innerWidth / 2, bottom: 120 };
   scQuick({ date: ymd(new Date()), startTime: '09:00', endTime: '10:00' }, r.left - 340, r.bottom + 40);
@@ -631,15 +639,17 @@ function qcSurveyFields(p, team) {
 <label class="fl"><span>For quote</span><select name="svyQuote"><option value="new" ${qv === 'new' ? 'selected' : ''}>New quote (draft)</option>${open.map((q) => `<option value="${esc(q.id)}" ${qv === q.id ? 'selected' : ''}>${esc(q.number)}${q.title ? ' · ' + esc(q.title) : ''}${q.surveyTaskId ? ' (moves its visit)' : ''}</option>`).join('')}<option value="" ${qv === '' ? 'selected' : ''}>No quote</option></select></label>`;
 }
 // the quick pop-up: Job / Task / Event with the date and time filled in; drag it by its top bar
-function scQuick(p, x, y, editKind) {
+// pg (phones, from the New menu): the same form as its own page instead of a pop-up: { main, kind }. Closing or saving goes back
+function scQuick(p, x, y, editKind, pg) {
   $$('.qc').forEach((el) => el.remove());
-  let kind = editKind || 'job'; const edit = !!editKind && p.id;
-  const box = document.createElement('div'); box.className = 'qc'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', edit ? 'Edit' : 'Add to the schedule');
+  let kind = editKind || (pg && pg.kind) || 'job'; const edit = !!editKind && p.id;
+  const finish = () => { if (!pg) return box.remove(); if (history.length > 1) history.back(); else navigate('/calendar'); }; // a page goes back, and the page it goes back to loads afresh
+  const box = document.createElement('div'); box.className = pg ? 'qc qc-page' : 'qc'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', edit ? 'Edit' : 'Add to the schedule');
   const draw = () => {
     const team = D.staff.filter(staffActive);
     const opened = box._open || {};
-    box.innerHTML = `<div class="qc-bar" title="Drag to move"><span class="qc-grip" aria-hidden="true">⠿</span><span class="qc-h">${edit ? (canCal() ? `Edit ${kind}` : kind[0].toUpperCase() + kind.slice(1)) : ''}</span><button type="button" class="qc-x" aria-label="Close">×</button></div>
-${edit ? '' : `<div class="qc-tabs" role="tablist">${[['job', 'Job'], ['task', 'Task'], ['event', 'Event'], ...(canSurvey() ? [['survey', 'Site visit']] : [])].map(([k, l]) => `<button type="button" role="tab" aria-selected="${kind === k}" class="${kind === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>`}
+    box.innerHTML = `<div class="qc-bar" title="Drag to move"><span class="qc-grip" aria-hidden="true">⠿</span><span class="qc-h">${edit ? (canCal() ? `Edit ${kind}` : kind[0].toUpperCase() + kind.slice(1)) : pg ? (kind === 'survey' ? 'New site visit' : `New ${kind}`) : ''}</span><button type="button" class="qc-x" aria-label="${pg ? 'Back' : 'Close'}">${pg ? CHEV('M15 18l-6-6 6-6') : '×'}</button></div>
+${edit || pg ? '' : `<div class="qc-tabs" role="tablist">${[['job', 'Job'], ['task', 'Task'], ['event', 'Event'], ...(canSurvey() ? [['survey', 'Site visit']] : [])].map(([k, l]) => `<button type="button" role="tab" aria-selected="${kind === k}" class="${kind === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>`}
 <form class="qc-f">${kind !== 'event' ? `<div class="qc-cl"><input name="client" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Search client or address" autocomplete="off" value="${esc(p.clientId ? (byId(D.clients, p.clientId) || {}).name || '' : p.address || '')}" ${kind === 'job' ? 'required' : ''}><input type="hidden" name="clientId" value="${esc(p.clientId || '')}"><div class="qc-cl-pop" role="listbox" hidden></div></div>` : ''}
 ${kind === 'survey' ? qcSurveyFields(p, team) : `<input name="title" placeholder="Title" required maxlength="120" value="${esc(p.title || '')}">`}
 ${opened.notes || p.description || p.details ? `<textarea name="notes" rows="2" placeholder="${kind === 'event' ? 'Details' : 'Instructions'}">${esc(p.description || p.details || '')}</textarea>` : `<button type="button" class="qc-add" data-open="notes">+ ${kind === 'event' ? 'Add Details' : 'Add Instructions'}</button>`}
@@ -661,10 +671,10 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
     if (f.svyEmail) f.svyEmail.addEventListener('change', () => { p.svyEmail = f.svyEmail.checked; });
     if (f.svyText) f.svyText.addEventListener('change', () => { p.svyText = f.svyText.checked; });
     $$('.qc-add', box).forEach((b) => b.addEventListener('click', () => { keep(); box._open = { ...(box._open || {}), [b.dataset.open]: true }; draw(); const t = $(`[name=${b.dataset.open === 'notes' ? 'notes' : b.dataset.open === 'item' ? 'itemDesc' : 'staff'}]`, box); if (t) t.focus(); }));
-    $('.qc-x', box).addEventListener('click', () => box.remove());
+    $('.qc-x', box).addEventListener('click', finish);
     const noTime = () => { $('.qc-times', box).hidden = f.anytime.checked || f.allDay.checked; }; f.anytime.addEventListener('change', noTime); f.allDay.addEventListener('change', noTime);
     const more = $('[data-qc=more]', box); if (more) more.addEventListener('click', () => { const v = read(); if (kind === 'job') { jobDraft = { title: v.title, clientId: v.clientId, date: v.date, startTime: v.startTime || '09:00', endTime: v.endTime || '10:00', staffIds: v.staffIds, description: v.notes, items: v.items }; box.remove(); navigate('/jobs/new'); } else { toast('Tasks and events have everything right here'); } });
-    const del = $('[data-qc=delete]', box); if (del) del.addEventListener('click', async () => { if (!confirm(`Delete this ${kind}?`)) return; try { await api('DELETE', `/api/${kind}s/${p.id}`); box.remove(); toast(`${kind === 'task' ? 'Task' : 'Event'} deleted`); refresh(); } catch (x) { toast(x.message, true); } });
+    const del = $('[data-qc=delete]', box); if (del) del.addEventListener('click', async () => { if (!confirm(`Delete this ${kind}?`)) return; try { await api('DELETE', `/api/${kind}s/${p.id}`); finish(); toast(`${kind === 'task' ? 'Task' : 'Event'} deleted`); if (!pg) refresh(); } catch (x) { toast(x.message, true); } });
     f.addEventListener('submit', async (e) => {
       e.preventDefault(); const v = read();
       if ((kind === 'job' || kind === 'survey') && !v.clientId) return toast('Choose a client from the list', true);
@@ -675,7 +685,7 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
           let quoteId = f.svyQuote.value; const c = byId(D.clients, v.clientId) || {};
           if (quoteId === 'new') quoteId = (await api('POST', '/api/quotes', { clientId: v.clientId, address: c.address || '', items: [], disclaimer: company.quoteDisclaimer ?? DEFAULT_DISCLAIMER, estimate: false })).id;
           const sv = await api('POST', '/api/surveys', { clientId: v.clientId, staffIds: $$('[name=svyStaff]:checked', f).map((y) => y.value), date: v.date, startTime: v.startTime, endTime: v.endTime, quoteId, notes: v.notes, email: f.svyEmail.checked, text: !!(f.svyText && f.svyText.checked) });
-          box.remove(); const tr = sv.textResult; refresh();
+          const tr = sv.textResult; if (!pg) { box.remove(); refresh(); } else if (!sv.textDraft) finish(); // a text to send opens its own page in this one's place
           if (sv.textDraft) { toast('Site visit added'); return textPage({ title: 'Text site visit', c, start: sv.textDraft, send: async (text, phones) => (await api('POST', `/api/site-visits/${sv.id}/text`, { text, phones })).results }); } // the text page first, to change the wording
           if (tr && tr.status === 'failed') return toast(`Site visit added. The text wasn’t sent: ${tr.detail}`, true);
           if (!openText(tr)) toast(tr ? 'Site visit added and texted to the client' : 'Site visit added'); return;
@@ -683,7 +693,7 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
         if (kind === 'job') await api('POST', '/api/jobs', { title: v.title, clientId: v.clientId, address: (byId(D.clients, v.clientId) || {}).address || '', date: v.date, startTime: v.startTime || '09:00', endTime: v.endTime || '10:00', anytime: v.anytime, allDay: v.allDay, staffIds: v.staffIds, description: v.notes, ...(v.items ? { items: v.items } : {}) });
         else { const doc = { title: v.title, date: v.date, startTime: v.anytime ? '' : v.startTime, endTime: v.anytime ? '' : v.endTime, anytime: v.anytime, allDay: v.allDay, ...(kind === 'task' ? { clientId: v.clientId, address: v.clientId ? '' : v.address, description: v.notes, staffIds: v.staffIds } : { details: v.notes }) };
           await api(edit ? 'PUT' : 'POST', edit ? `/api/${kind}s/${p.id}` : `/api/${kind}s`, doc); }
-        box.remove(); toast(`${kind[0].toUpperCase() + kind.slice(1)} ${edit ? 'saved' : 'added'}`); refresh();
+        finish(); toast(`${kind[0].toUpperCase() + kind.slice(1)} ${edit ? 'saved' : 'added'}`); if (!pg) refresh();
       } catch (x) { btn.disabled = false; toast(x.message, true); }
     });
   };
@@ -694,7 +704,7 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
     return { clientId: opt ? opt.dataset.id : '', address: opt ? '' : typed, title: String(fd.get('title') || '').trim(), notes: String(fd.get('notes') || ''), date: fd.get('date'), startTime: fd.get('startTime') || '', endTime: fd.get('endTime') || '', anytime: !!fd.get('anytime') || !!fd.get('allDay'), allDay: !!fd.get('allDay'), staffIds: fd.getAll('staff'),
       items: desc ? [{ desc, qty: Number(fd.get('itemQty')) || 1, cost: Number(fd.get('itemPrice')) || 0, price: Number(fd.get('itemPrice')) || 0, markup: 0, markupType: 'percent' }] : null }; };
   const keep = () => { const v = read(); Object.assign(p, { clientId: v.clientId, address: v.address, title: v.title, description: v.notes, details: v.notes, date: v.date, startTime: v.startTime, endTime: v.endTime, anytime: v.anytime, allDay: v.allDay, staffIds: v.staffIds }); };
-  draw(); document.body.appendChild(box);
+  draw(); if (pg) { pg.main.replaceChildren(box); return; } document.body.appendChild(box);
   // place it beside the click, inside the window
   const w = box.offsetWidth; const h = box.offsetHeight; box.style.left = Math.max(8, Math.min(innerWidth - w - 8, x + 12)) + 'px'; box.style.top = Math.max(8, Math.min(innerHeight - h - 8, y - 40)) + 'px';
   const t = $('[name=client]', box) || $('[name=title]', box); t.focus();

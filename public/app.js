@@ -897,7 +897,7 @@ A.newSheet = () => {
   if ($('#newSheet')) return closeNewSheet();
   const list = newItems(); if (!list.length) return;
   // starting something new: an open pop-up (Log expense, the Task / Site visit quick pop-up) closes so it isn't left over the menu
-  closeModal(); $$('.qc .qc-x').forEach((x) => x.click());
+  closeModal(); $$('.qc:not(.qc-page) .qc-x').forEach((x) => x.click());
   const side = $('#side'); if (side.classList.contains('open')) { side.classList.remove('open'); const m = $('#bnav [data-act="toggleSide"]'); if (m) m.setAttribute('aria-expanded', 'false'); }
   document.body.insertAdjacentHTML('beforeend', `<div id="newSheet" class="ns" role="dialog" aria-label="Create new"><div class="ns-list">${list.map(([k, l]) => `<button type="button" class="ns-i" data-act="newGo" data-k="${k}"><span>${l}</span><span class="nav-ic">${bico(newIcon(k))}</span></button>`).join('')}</div></div>`);
   const sh = $('#newSheet'); sh.addEventListener('click', (e) => { if (e.target === sh || e.target.classList.contains('ns-list')) closeNewSheet(); });
@@ -907,11 +907,10 @@ A.newSheet = () => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#newSheet')) closeNewSheet(); });
 A.newGo = (d) => {
   closeNewSheet();
-  const to = { invoice: '/invoices/new', quote: '/quotes/new', job: '/jobs/new', client: '/clients/new' }[d.k];
+  const to = { invoice: '/invoices/new', quote: '/quotes/new', job: '/jobs/new', client: '/clients/new', task: '/tasks/new', survey: '/jobs/site-visits/new' }[d.k];
   if (to) return navigate(to);
   if (d.k === 'expense') return expenseForm();
-  // Task and Site visit: the calendar's quick pop-up (date, time, client, team), on that tab
-  if (d.k === 'task' || d.k === 'survey') { scQuick({ date: ymd(new Date()), startTime: '09:00', endTime: '10:00' }, 8, 60); const t = $(`.qc-tabs [data-k="${d.k}"]`); if (t) t.click(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } // no keyboard until a box is tapped, so the tab bar stays
+  // Task and Site visit: the calendar's quick form (date, time, client, team) as its own page
 };
 A.p404Back = () => (history.length > 1 ? history.back() : navigate('/business-overview'));
 document.addEventListener('click', (e) => {

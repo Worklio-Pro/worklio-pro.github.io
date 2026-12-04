@@ -3335,3 +3335,10 @@ body.p404-only #billingBar{display:none!important}
 
 /* phones: the tab bar stays above pop-ups (e.g. Log expense), and a pop-up leaves room for it at the bottom */
 @media (max-width:760px){#bnav{z-index:51}.overlay{padding-bottom:calc(var(--bnav-space,0px) + 12px)}}
+
+/* New task / New site visit as a page (phones, from the New menu): the quick form full width, a back arrow and the title on top */
+.qc.qc-page{position:static;z-index:auto;width:auto;max-width:none;max-height:none;overflow:visible;background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+.qc-page .qc-bar{margin:0 0 14px;padding:0;cursor:default;touch-action:auto;gap:12px}
+.qc-page .qc-grip{display:none}.qc-page .qc-x{order:-1;width:40px;height:40px;border-radius:50%;background:var(--surface-2,var(--card));font-size:0;display:grid;place-items:center}
+.qc-page .qc-x svg{width:22px;height:22px}
+.qc-page .qc-h{font-size:24px;text-transform:none}
