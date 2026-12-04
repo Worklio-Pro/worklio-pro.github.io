@@ -676,6 +676,9 @@ const MC_DEFAULT = (name) => `Hi, this is ${name}. Sorry we missed your call! Ho
 // Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call text-back: off unless turned on (Dec 4 2026: parked until businesses ask for it).
 // Off: the App Settings card is hidden, no missed call is texted back, and the Google Voice mailbox isn't checked. Saved settings are kept
 const mcOn = () => tenancy.platform().missedCallsOn === true;
+// Alpha → … → Missed-call text-back → Allow Google Voice numbers: off unless turned on (Dec 4 2026: its setup is too complex for now).
+// Off: the Google Voice option is hidden, no Google Voice email is texted back and the mailbox isn't checked; businesses use call forwarding only
+const gvAllowed = () => mcOn() && tenancy.platform().missedCallsGvOn === true;
 const mcCfg = () => (mcOn() && tenancy.has('sms') && db.company.missedCall && db.company.missedCall.on ? db.company.missedCall : null);
 const mcNumbers = (cfg) => [...new Set([last10(db.company.phone), ...((cfg && cfg.numbers) || [])].filter((n) => n.length === 10))];
 const mcPhone = (key) => `(${key.slice(0, 3)}) ${key.slice(3, 6)}-${key.slice(6)}`;
@@ -738,7 +741,7 @@ function missedCall(t, caller, { to, callerName = '', from = '' }) {
 // Gmail asks the mailbox to confirm a new forwarding address first: that email's code is shown on the business's card.
 const callBox = () => { const b = tenancy.platform().callBox; return b && b.address && b.host && b.user && b.pass ? b : null; };
 const mailAddrs = (v) => (String(v || '').toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []);
-const gvTenant = (emails) => tenancy.platform().tenants.find((x) => x.status === 'active' && tenancy.run(x, () => { const c = mcCfg(); return !!(c && c.gv && c.gv.on && c.gv.gmail && emails.includes(c.gv.gmail)); }));
+const gvTenant = (emails) => gvAllowed() && tenancy.platform().tenants.find((x) => x.status === 'active' && tenancy.run(x, () => { const c = mcCfg(); return !!(c && c.gv && c.gv.on && c.gv.gmail && emails.includes(c.gv.gmail)); }));
 let callBoxLast = null; // { at, took, note, error } from the last check, for Alpha (not saved)
 function gvMissed(mail) {
   const h = mail.headers || {}; const note = (n) => { callBoxLast.note = `${n} (“${String(mail.subject).slice(0, 80)}”)`; return false; };
@@ -766,7 +769,7 @@ function gvConfirm(mail) {
 }
 let callBoxBusy = false;
 async function checkCallBox() {
-  const box = callBox(); if (!box || callBoxBusy || !mcOn()) return; callBoxBusy = true; const P = tenancy.platform();
+  const box = callBox(); if (!box || callBoxBusy || !gvAllowed()) return; callBoxBusy = true; const P = tenancy.platform();
   const prev = callBoxLast; callBoxLast = { at: new Date().toISOString(), took: 0, note: '', error: '' };
   try {
     const at = box.at || {};
@@ -2412,8 +2415,8 @@ app.use('/api/missed-calls', (req, res, next) => (mcOn() ? next() : res.status(4
 app.get('/api/missed-calls', async (req, res) => {
   const cfg = db.company.missedCall || {};
   res.json({ on: !!cfg.on, message: cfg.message || '', bookLink: !!cfg.bookLink, numbers: (cfg.numbers || []).map(mcPhone), companyPhone: last10(db.company.phone).length === 10 ? mcPhone(last10(db.company.phone)) : '',
-    defaultMessage: MC_DEFAULT(db.company.name || tenancy.current().name), forwardTo: await voiceNumber(), ready: smsReady(),
-    gv: { on: !!(cfg.gv && cfg.gv.on), gmail: (cfg.gv && cfg.gv.gmail) || '', address: (callBox() || {}).address || '', ...(cfg.gv && cfg.gv.codeAt && Date.now() - Date.parse(cfg.gv.codeAt) < 7 * 86400e3 ? { code: cfg.gv.code || '', link: cfg.gv.link || '' } : { code: '', link: '' }), lastAt: (cfg.gv && cfg.gv.lastAt) || '' }, calls: (db.missedCalls || []).slice(0, 10).map((x) => ({ ...x, client: (findClient(x.clientId) || {}).name || '' })) });
+    defaultMessage: MC_DEFAULT(db.company.name || tenancy.current().name), forwardTo: await voiceNumber(), ready: smsReady(), gvAllowed: gvAllowed(),
+    gv: { on: !!(gvAllowed() && cfg.gv && cfg.gv.on), gmail: (cfg.gv && cfg.gv.gmail) || '', address: (callBox() || {}).address || '', ...(cfg.gv && cfg.gv.codeAt && Date.now() - Date.parse(cfg.gv.codeAt) < 7 * 86400e3 ? { code: cfg.gv.code || '', link: cfg.gv.link || '' } : { code: '', link: '' }), lastAt: (cfg.gv && cfg.gv.lastAt) || '' }, calls: (db.missedCalls || []).slice(0, 10).map((x) => ({ ...x, client: (findClient(x.clientId) || {}).name || '' })) });
 });
 app.put('/api/missed-calls', (req, res) => {
   if (!tenancy.has('sms')) return res.status(403).json({ error: 'Text messages aren’t included in your plan' });
@@ -2422,7 +2425,7 @@ app.put('/api/missed-calls', (req, res) => {
   const bad = raw.find((s) => last10(s).length !== 10); if (bad) return res.status(400).json({ error: `“${bad}” isn’t a 10-digit phone number` });
   const numbers = [...new Set(raw.map(last10))].slice(0, 5);
   const message = String(b.message || '').trim().slice(0, 300);
-  const old = (db.company.missedCall && db.company.missedCall.gv) || {}; const g = b.gv || {};
+  const old = (db.company.missedCall && db.company.missedCall.gv) || {}; const g = gvAllowed() ? b.gv || {} : { ...old, on: false }; // Google Voice not allowed: its saved account is kept, turned off
   const gmail = String(g.gmail || '').trim().toLowerCase().slice(0, 200);
   if (g.on && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail)) return res.status(400).json({ error: 'Enter the email address of the Google account your Google Voice number is on' });
   const gv = { on: g.on === true, gmail, ...(old.gmail === gmail ? { code: old.code, link: old.link, codeAt: old.codeAt, lastAt: old.lastAt } : {}) }; // a new address waits for its own code
@@ -7747,7 +7750,7 @@ const platformApp = require('./lib/platform')({
   planProduct, // the Stripe product for a plan (Alpha → an account → Subscription → Change plan)
   planItem, seatItem, seatParams, extraCount, extraLines, matrixItem, addonItem, syncSeats, // a subscription’s plan line, extra logins line and add-on lines
   dataImport, // Alpha → an account → Import data
-  callBoxView, checkCallBox, mcOn, // Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call mailbox (Google Voice)
+  callBoxView, checkCallBox, mcOn, gvAllowed, // Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call mailbox (Google Voice)
 });
 // the visitor's own address. On SiteGround (and most hosts) the app sits behind the host's proxy, so every request arrives from the proxy's
 // address and login limits would lump all visitors together. When the request comes from this machine or a private network (the proxy),
