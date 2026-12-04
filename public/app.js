@@ -4062,12 +4062,53 @@ const visitsText = (j) => j.days.map((v) => `${visitDay(v.date)}${j.allDay ? ' �
    visits on other days, each with its own times. With more than one visit, Ends on / Skip weekends and Repeats are hidden (a job is one or the other). */
 const jvRow = (v) => `<div class="jv-row"><label>Date<input type="date" data-v="date" value="${esc(v.date || '')}" required></label><label>Start<input type="time" data-v="startTime" value="${esc(v.startTime || '09:00')}"></label><label>End<input type="time" data-v="endTime" value="${esc(v.endTime || '11:00')}"></label>
 <label class="switchline jv-any"><input type="checkbox" data-v="anytime" ${v.anytime ? 'checked' : ''}> Anytime</label><button type="button" class="jv-del" aria-label="Remove this visit" title="Remove this visit">✕</button></div>`;
-const visitsEditor = (j) => (j.seriesId ? '' : `<div class="jvisits"><div class="jv-head" ${hasVisits(j) ? '' : 'hidden'}><strong>Visit 1</strong> is the date and time above. More visits:</div><div class="jv-list">${hasVisits(j) ? j.days.slice(1).map(jvRow).join('') : ''}</div>
-<button type="button" class="linkish jv-add">+ Add another visit</button> <span class="muted jv-hint">for work done on different days at different times</span></div>`);
+const visitsEditor = (j) => (j.seriesId ? '' : `<div class="jvisits"><div class="jv-cal" aria-label="Visit days"></div><div class="jv-head" ${hasVisits(j) ? '' : 'hidden'}><strong>Visit 1</strong> is the date and time above. More visits:</div><div class="jv-list">${hasVisits(j) ? j.days.slice(1).map(jvRow).join('') : ''}</div>
+<button type="button" class="linkish jv-add">+ Add another visit</button> <span class="muted jv-hint">or tap more days on the calendar, for work done on different days</span></div>`);
+// the visits calendar: tap a day to add a visit there (same times as visit 1), tap it again to take it off. Tapping visit 1's day with other
+// visits picked moves visit 1 to the next one. Days come from the form, so typing a date in a row shows on the calendar too.
+const JV_DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+function jvCal(form, box) {
+  const cal = $('.jv-cal', box); const top = $('[name=date]', form); if (!cal || !top) return () => {};
+  let month = (top.value || ymd(new Date())).slice(0, 7);
+  const rowsOf = () => $$('.jv-row', box);
+  const render = () => {
+    const picked = new Set(rowsOf().map((r) => $('[data-v=date]', r).value).filter(Boolean)); const v1 = top.value; const today = ymd(new Date());
+    const first = parseD(month + '-01'); const start = addDays(first, -first.getDay()); const cells = [];
+    for (let n = 0; n < 42; n++) { const d = addDays(start, n); const k = ymd(d); if (n >= 35 && k.slice(0, 7) !== month) break;
+      const on = k === v1 || picked.has(k);
+      cells.push(`<button type="button" data-d="${k}" class="${on ? 'on' : ''}${k === v1 ? ' v1' : ''}${k === today ? ' today' : ''}${k.slice(0, 7) !== month ? ' out' : ''}" aria-pressed="${on}" aria-label="${visitDay(k)}${k === v1 ? ', visit 1' : on ? ', visit' : ''}">${d.getDate()}</button>`); }
+    cal.innerHTML = `<div class="jvc-top"><strong>${first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</strong><span><button type="button" class="jvc-nav" data-m="-1" aria-label="Previous month">‹</button><button type="button" class="jvc-nav" data-m="1" aria-label="Next month">›</button></span></div>
+<div class="jvc-grid">${JV_DOW.map((x) => `<span class="jvc-dow">${x}</span>`).join('')}${cells.join('')}</div>`;
+  };
+  cal.addEventListener('click', (e) => {
+    const nav = e.target.closest('.jvc-nav'); if (nav) { const d = parseD(month + '-01'); d.setMonth(d.getMonth() + Number(nav.dataset.m)); month = ymd(d).slice(0, 7); render(); return; }
+    const b = e.target.closest('[data-d]'); if (!b) return; const k = b.dataset.d; const rows = rowsOf();
+    const val = (name) => ($(`[name=${name}]`, form) || {}).value || '';
+    if (k === top.value) { // visit 1's day: the next visit becomes visit 1
+      const next = rows.filter((r) => $('[data-v=date]', r).value).sort((a, c) => $('[data-v=date]', a).value.localeCompare($('[data-v=date]', c).value))[0]; if (!next) return;
+      top.value = $('[data-v=date]', next).value; ['startTime', 'endTime'].forEach((t) => { if ($(`[name=${t}]`, form)) $(`[name=${t}]`, form).value = $(`[data-v=${t}]`, next).value; });
+      const any = $('[name=anytime]', form); const ad = $('[name=allDay]', form); if (any && !(ad && ad.checked)) any.checked = $('[data-v=anytime]', next).checked;
+      next.remove(); top.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+      const have = rows.find((r) => $('[data-v=date]', r).value === k);
+      if (have) have.remove();
+      else {
+        const html = jvRow({ date: k, startTime: val('startTime') || '09:00', endTime: val('endTime') || '11:00', anytime: !!($('[name=anytime]', form) || {}).checked });
+        const after = rows.filter((r) => ($('[data-v=date]', r).value || '') < k).pop(); // keep the rows in date order
+        if (after) after.insertAdjacentHTML('afterend', html); else $('.jv-list', box).insertAdjacentHTML('afterbegin', html);
+        const end = $('[name=endDate]', form); if (end) end.value = ''; // separate visits replace Ends on
+      }
+    }
+    box.dispatchEvent(new Event('jv-redraw'));
+  });
+  top.addEventListener('change', () => { if (top.value) month = top.value.slice(0, 7); render(); });
+  render(); return render;
+}
 function wireVisits(form) {
   const box = $('.jvisits', form); if (!box) return;
-  const list = $('.jv-list', box);
+  const list = $('.jv-list', box); let cal = () => {};
   const draw = () => {
+    cal();
     const many = !!$('.jv-row', list); $('.jv-head', box).hidden = !many; $('.jv-hint', box).hidden = many;
     $$('.jdays', form).forEach((x) => { x.hidden = many; }); const rj = $('.rj', form); if (rj) rj.hidden = many; // separate visits replace Ends on and Repeats
     if (many && $('[name=rpFreq]', form)) $('[name=rpFreq]', form).value = '';
@@ -4081,8 +4122,9 @@ function wireVisits(form) {
     draw(); const added = $$('.jv-row', list).pop(); $('[data-v=date]', added).focus();
   });
   list.addEventListener('click', (e) => { const b = e.target.closest('.jv-del'); if (!b) return; b.closest('.jv-row').remove(); draw(); });
-  form.addEventListener('change', (e) => { if (e.target.name === 'allDay' || e.target.dataset.v === 'anytime') draw(); });
-  draw();
+  form.addEventListener('change', (e) => { if (e.target.name === 'allDay' || e.target.dataset.v === 'anytime' || e.target.dataset.v === 'date') draw(); });
+  box.addEventListener('jv-redraw', draw);
+  cal = jvCal(form, box); draw();
 }
 // the visits as the server takes them: visit 1 from the form's own fields, then the rows ([] = one day, or a run of days with Ends on)
 function readVisits(form) {
