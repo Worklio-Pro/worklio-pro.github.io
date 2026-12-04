@@ -463,10 +463,10 @@ const NEW_ICONS = {
 const newItems = () => (typeof D === 'undefined' || !me ? [] : [
   ['expense', 'Expense', memberCan('/expenses') && !planLocked('/expenses') && typeof expenseForm === 'function'],
   ['task', 'Task', typeof canCal === 'function' && canCal()],
-  ['survey', 'Site visit', typeof canSurvey === 'function' && canSurvey() && !planLocked('/jobs')],
-  ['invoice', 'Invoice', canDo('invoices') && !planLocked('/invoices')],
   ['quote', 'Quote', canDo('quotes') && !planLocked('/quotes')],
+  ['survey', 'Site visit', typeof canSurvey === 'function' && canSurvey() && !planLocked('/jobs')],
   ['job', 'Job', canDo('jobs.edit') && !planLocked('/jobs')],
+  ['invoice', 'Invoice', canDo('invoices') && !planLocked('/invoices')],
   ['client', 'Client', canDo('clients.edit')],
 ].filter((x) => x[2]));
 // each row's icon: the More menu's own for that page (so both match), drawn here for Site visit and Task
