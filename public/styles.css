@@ -1668,6 +1668,9 @@ body.ms-open{overflow:hidden}
 .mn-next{text-align:center;margin:-6px 0 0}
 /* phones: New job on one page (Schedule, Team, line items); no tab bar, Save pinned at the bottom */
 body:has(.mnjob) #bnav{display:none!important}
+/* phones: a visit's own page (Visit 2 of 3) */
+.mv-head{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.mv-h{font-size:22px;line-height:1.2}.mv-t{font-size:16px}.mv-addr{margin-top:6px}.mv-when{font-size:17px;margin:4px 0 6px}
+.mv-head .btn{height:52px;font-size:17px;border-radius:12px;justify-content:center}.mv-at{font-size:13px}
 .mnjob .mnew-f{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .mnjob .ms-save.mn-pin{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .mnjob .mn-items{margin:0 -14px}.mnjob .mn-items .md-lh{padding:6px 14px}.mnjob .mn-items .md-item{padding:12px 14px;border-top:1px solid var(--line)}

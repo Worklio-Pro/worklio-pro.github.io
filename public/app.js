@@ -16,7 +16,7 @@ const jobEndDay = (j) => (j && j.date && j.endDate && j.endDate > j.date ? j.end
 const hasVisits = (j) => !!(j && Array.isArray(j.days) && j.days.length > 1);
 const jobOn = (j, day) => (hasVisits(j) ? j.days.some((v) => v.date === day) : !!(j && j.date) && day >= j.date && day <= jobEndDay(j) && (day === j.date || !j.skipWeekends || ![0, 6].includes(parseD(day).getDay())));
 // the job as it runs on one day: that visit's times, otherwise the job's own
-const jobAt = (j, day) => { const v = hasVisits(j) && j.days.find((x) => x.date === day); return v ? { ...j, startTime: v.startTime, endTime: v.endTime, anytime: !!(v.anytime || j.allDay) } : j; };
+const jobAt = (j, day) => { const v = hasVisits(j) && j.days.find((x) => x.date === day); return v ? { ...j, startTime: v.startTime, endTime: v.endTime, anytime: !!(v.anytime || j.allDay), ...(v.staffIds && v.staffIds.length ? { staffIds: v.staffIds } : {}) } : j; }; // a visit with its own team
 const jobDayList = (j) => { if (hasVisits(j)) return j.days.map((v) => v.date); const out = []; if (!j || !j.date) return out; for (let d = parseD(j.date); out.length < 62; d = addDays(d, 1)) { const k = ymd(d); if (k > jobEndDay(j)) break; if (jobOn(j, k)) out.push(k); } return out; };
 const jobDayOf = (j, day) => { const L = jobDayList(j); return L.length > 1 && L.includes(day) ? `${hasVisits(j) ? 'Visit' : 'Day'} ${L.indexOf(day) + 1} of ${L.length}` : ''; };
 const jobDates = (j) => (!j.date ? 'No date' : hasVisits(j) ? `${j.days.length} visits · ${fmtDate(j.date)} – ${fmtDate(jobEndDay(j))}` : jobEndDay(j) > j.date ? `${fmtDate(j.date)} – ${fmtDate(jobEndDay(j))}` : fmtDate(j.date));
@@ -4217,12 +4217,51 @@ function readVisits(form) {
 }
 // the job page's Visits: one row per visit (or per day of a run of days): the date, its times, and where it stands. A past day of a job
 // that's still going is Past; Late only once the whole job is behind.
-const visitRowStatus = (j, d, today) => (j.status === 'cancelled' ? ['Cancelled', 'q-draft'] : j.status === 'completed' ? ['Completed', 'q-draft']
+const visitOf = (j, d) => (hasVisits(j) ? j.days.find((v) => v.date === d) : null) || {};
+const visitRowStatus = (j, d, today) => (j.status === 'cancelled' ? ['Cancelled', 'q-draft'] : j.status === 'completed' || visitOf(j, d).doneAt ? ['Completed', 'q-draft']
   : d < today ? (jobEndDay(j) < today ? ['Late', 'q-declined'] : ['Past', 'q-draft']) : d === today ? ['Today', 'q-converted'] : ['Upcoming', 'q-approved']);
 const visitRows = (j, wrap = (inner) => `<div class="vrow">${inner}</div>`) => { const today = ymd(new Date());
   return jobDayList(j).map((d) => { const v = jobAt(j, d); const [l, cls] = visitRowStatus(j, d, today);
     const when = j.allDay ? 'All day' : v.anytime ? 'Anytime' : v.startTime ? `${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}` : '';
-    return wrap(`<span class="vrow-d"><strong>${visitDay(d)}</strong>${when ? `<small>${when}</small>` : ''}</span><span class="cstatus ${cls}">${l}</span>`); }).join(''); };
+    return wrap(`<span class="vrow-d"><strong>${visitDay(d)}</strong>${when ? `<small>${when}</small>` : ''}</span><span class="cstatus ${cls}">${l}</span>`, d); }).join(''); };
+/* a visit of a job with several (phones): its own page under the same job number. Complete Visit, and its own date, times,
+   instructions and team (no team of its own: the job's). The job's line items, total and invoice stay on the job. */
+A.mVisit = (x) => {
+  const j = byId(D.jobs, x.id); if (!j || !hasVisits(j)) return; const v = visitOf(j, x.d); if (!v.date) return;
+  const n = j.days.findIndex((d) => d.date === v.date) + 1; const c = byId(D.clients, j.clientId) || {}; const addr = j.address || c.address || '';
+  const edit = canDo('jobs.edit') && !jobLocked(j); const team = jobTeam(j); const own = v.staffIds && v.staffIds.length ? v.staffIds : j.staffIds || [];
+  const when = j.allDay ? 'All day' : v.anytime ? 'Anytime' : `${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}`;
+  const f = mSheet(`Visit ${n} of ${j.days.length}`, `<div class="mv-head"><strong class="mv-h">Visit for ${esc(c.name || 'no client')}</strong>${j.title ? `<span class="muted mv-t">${esc(j.title)} · Job #${esc(j.number)}</span>` : `<span class="muted mv-t">Job #${esc(j.number)}</span>`}
+${addr ? `<span class="mv-addr">${esc(addr)}</span>${dirLink(addr)}` : ''}<span class="mv-when">${esc(visitDay(v.date))} · ${when}</span>
+${edit ? `<button type="button" class="btn ${v.doneAt ? 'alt ' : ''}mv-done">${v.doneAt ? '↺ Reopen visit' : 'Complete Visit'}</button>${v.doneAt ? `<span class="muted mv-at">Completed ${esc(fmtStamp(v.doneAt))}</span>` : ''}` : v.doneAt ? '<span class="cstatus q-draft">Completed</span>' : ''}</div>
+${edit ? `${mField('Date', `<input type="date" name="date" value="${esc(v.date)}">`)}<div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(v.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(v.endTime || '11:00')}">`)}</div>
+<label class="m-chk"><input type="checkbox" name="anytime" ${v.anytime ? 'checked' : ''}> Anytime</label>` : ''}
+${edit ? mField('Instructions for this visit', `<textarea name="note" rows="4" placeholder="${esc(j.description || 'What the team needs to know for this visit')}">${esc(v.note || '')}</textarea>`) : v.note || j.description ? `<p class="mnt-sh">Instructions</p><p class="vtext">${esc(v.note || j.description)}</p>` : ''}
+<p class="mnt-sh">Team for this visit</p>${edit ? `<div class="m-team">${team.map((s) => `<label class="m-chk"><input type="checkbox" name="staff" value="${s.id}" ${own.includes(s.id) ? 'checked' : ''}>${avatarHtml(s, 32)}<span>${esc(s.name)}</span></label>`).join('') || '<p class="muted">Add team members on Manage Team first.</p>'}</div>`
+    : `<p>${own.map((id) => esc((byId(D.staff, id) || {}).name || '')).filter(Boolean).join(', ') || '<span class="muted">Nobody assigned</span>'}</p>`}`, { full: true, foot: edit ? mSaveBtn('Save visit') : '' });
+  const put = (days) => api('PUT', '/api/jobs/' + j.id, { days });
+  const done = $('.mv-done', f);
+  if (done) done.addEventListener('click', async () => {
+    done.disabled = true; const at = v.doneAt ? '' : new Date().toISOString();
+    try {
+      const days = j.days.map((d) => (d.date === v.date ? { ...d, doneAt: at } : d)); await put(days);
+      const left = days.filter((d) => !d.doneAt).length; mClose(true); toast(at ? `Visit ${n} completed` : 'Visit reopened');
+      if (at && !left && j.status === 'scheduled' && confirm(`That was the last visit. Mark Job #${j.number} complete?`)) return A.completeJob({ id: j.id });
+      refresh();
+    } catch (e) { toast(e.message, true); done.disabled = false; }
+  });
+  if (!edit) return;
+  const sync = () => { f.startTime.disabled = f.endTime.disabled = f.anytime.checked; }; f.anytime.addEventListener('change', sync); sync();
+  onSubmit(f, async (fd) => {
+    const date = fd.get('date'); if (!date) throw new Error('Choose a date');
+    if (date !== v.date && j.days.some((d) => d.date === date)) throw new Error(`There’s already a visit on ${fmtDate(date)}`);
+    const any = !!fd.get('anytime'); const staff = fd.getAll('staff'); const same = staff.length === (j.staffIds || []).length && staff.every((s) => (j.staffIds || []).includes(s));
+    const mine = { ...v, date, startTime: any ? '' : fd.get('startTime'), endTime: any ? '' : fd.get('endTime'), anytime: any, note: String(fd.get('note') || '').trim(), staffIds: same ? [] : staff };
+    const days = j.days.map((d) => (d.date === v.date ? mine : d));
+    if (!jobScheduleOk(j.id, { ...j, days })) { const b = $('.ms-save', f); if (b) b.disabled = false; return; }
+    await put(days); mClose(true); toast('Visit saved'); return refresh();
+  });
+};
 // the job page's When: separate visits one per line
 const visitText = (j) => hasVisits(j) ? `${j.days.length} visits: ${visitsText(j).join('; ')}` : `${!j.date ? 'No date' : jobEndDay(j) > j.date ? `${visitDay(j.date)} – ${visitDay(jobEndDay(j))} (${jobDayList(j).length} days${j.skipWeekends ? ', weekdays' : ''})` : visitDay(j.date)}${j.allDay ? ' · All day' : j.anytime ? ' · Anytime' : j.startTime ? ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}` : ''}`;
 Object.assign(M_EDIT, {
@@ -4306,7 +4345,7 @@ ${mContact(c, j.address || c.address)}
 ${big}${acts.filter(Boolean).length ? `<div class="md-acts">${acts.filter(Boolean).join('')}</div>` : ''}${jobLocked(j) ? LOCK_NOTE('md-lock') : ''}
 <div class="md-tabs" role="tablist"><button type="button" role="tab" class="on" aria-selected="true" data-act="mTab" data-k="doc">Job</button><button type="button" role="tab" aria-selected="false" data-act="mTab" data-k="notes">Notes</button></div>
 <div class="md-pane" data-pane="doc">${tap('visit', `<span class="md-sh">Schedule${ARROW}</span>${j.date ? `<span class="md-text muted">Start date</span><span class="md-text">${esc(visitDay(j.date))}</span>` : `<span class="md-text">This job hasn’t been scheduled</span>`}${j.repeat ? `<span class="md-text muted">↻ ${repeatLine(j)}</span>` : ''}`, 'md-sec')}
-<section class="md-block md-visits"><div class="md-lh"><strong>Visits</strong>${edit && !jobLocked(j) && !j.seriesId ? `<button type="button" class="md-plus" data-act="mEdit" data-kind="job" data-id="${j.id}" data-sec="visit" aria-label="Add a visit">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>${j.date ? visitRows(j, (inner) => tap('visit', inner, 'vrow')) : '<p class="muted md-empty">No visits yet.</p>'}</section>
+<section class="md-block md-visits"><div class="md-lh"><strong>Visits</strong>${edit && !jobLocked(j) && !j.seriesId ? `<button type="button" class="md-plus" data-act="mEdit" data-kind="job" data-id="${j.id}" data-sec="visit" aria-label="Add a visit">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>${j.date ? (hasVisits(j) ? visitRows(j, (inner, d) => `<button type="button" class="md-tap vrow" data-act="mVisit" data-id="${j.id}" data-d="${d}">${inner}</button>`) : visitRows(j, (inner) => tap('visit', inner, 'vrow'))) : '<p class="muted md-empty">No visits yet.</p>'}</section>
 ${tap('team', `<span class="md-sh">Assigned team${ARROW}</span>${withClocked(team, 'job', j.id).length ? `<span class="md-team">${withClocked(team, 'job', j.id).map((s) => `<span>${avatarHtml(s, 28)}${esc(s.name)}${clockedFlag(s.id, 'job', j.id)}</span>`).join('')}</span>` : `<span class="md-text muted">${edit ? 'Assign team members' : 'No one assigned'}</span>`}`, 'md-sec')}
 ${textSec('instructions', 'Instructions', j.description, 'Add instructions for the team')}
 ${mJobForms(j)}

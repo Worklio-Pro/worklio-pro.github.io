@@ -1102,7 +1102,7 @@ const jobOn = (j, day) => (hasVisits(j) ? j.days.some((v) => v.date === day) : !
 // the job as it runs on one day: that visit's times (separate visits), otherwise the job's own
 // a job's separate visits as text: "3 visits: Dec 4, 2026, Dec 9, 2026, Dec 12, 2026"
 const visitDates = (j) => `${j.days.length} visits: ${j.days.map((v) => niceDate(v.date)).join(', ')}`;
-const jobAt = (j, day) => { const v = hasVisits(j) && j.days.find((x) => x.date === day); return v ? { ...j, startTime: v.startTime, endTime: v.endTime, anytime: !!(v.anytime || j.allDay) } : j; };
+const jobAt = (j, day) => { const v = hasVisits(j) && j.days.find((x) => x.date === day); return v ? { ...j, startTime: v.startTime, endTime: v.endTime, anytime: !!(v.anytime || j.allDay), ...(v.staffIds && v.staffIds.length ? { staffIds: v.staffIds } : {}) } : j; }; // a visit with its own team
 // All day (jobs, tasks and events): the day is that item's alone, so nothing else can be booked on it, and it can't go on a day that already has
 // something. Anytime is only "no set time": other things can still go that day. A cancelled or archived job doesn't count.
 const calDays = (x, col) => { if (col !== 'jobs') return x.date ? [x.date] : []; if (hasVisits(x)) return x.days.map((v) => v.date); const out = []; for (let d = x.date; d && d <= jobEndDay(x) && out.length < 400; d = addDay(d, 1)) if (jobOn(x, d)) out.push(d); return out; };
@@ -1124,18 +1124,28 @@ const allDayOn = (date) => ['jobs', 'tasks', 'events'].some((c) => (db[c] || [])
 function cleanAllDay(d, col) { if (d.allDay) { d.allDay = true; d.anytime = true; if (col !== 'jobs') { d.startTime = ''; d.endTime = ''; } } else delete d.allDay; }
 // keeps endDate and skipWeekends tidy on a job about to be saved; was: the job before (a moved start date moves the end date with it)
 const VISIT_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+// a visit's own fields: doneAt (Complete Visit), note (its instructions), staffIds (its team; none = the job's team).
+// A save that leaves one out keeps what that day had (an older app, the visits editor); sending it empty clears it.
+function visitOwn(v, raw, prev) {
+  const pick = (k) => (k in raw ? raw[k] : prev ? prev[k] : undefined);
+  const done = pick('doneAt'); if (done && !isNaN(Date.parse(done))) v.doneAt = String(done).slice(0, 30);
+  const note = pick('note'); if (note && String(note).trim()) v.note = String(note).slice(0, 4000);
+  const team = pick('staffIds'); if (Array.isArray(team) && team.length) v.staffIds = [...new Set(team.map(String))].slice(0, 50);
+  return v;
+}
 function cleanJobDays(doc, was, upd) {
   // separate visits: a save that sends days sets them (fewer than two: back to a one-day job). A save that only sends the date or times (an older
   // app, a calendar drag of the first visit) changes the first visit and keeps the others
   if (upd && !('days' in upd) && was && hasVisits(was) && ['date', 'startTime', 'endTime', 'anytime'].some((k) => k in upd)) {
-    doc.days = was.days.map((v, n) => (n ? v : { date: upd.date || v.date, startTime: upd.startTime ?? v.startTime, endTime: upd.endTime ?? v.endTime, anytime: 'anytime' in upd ? !!upd.anytime : v.anytime }));
+    doc.days = was.days.map((v, n) => (n ? v : { ...v, date: upd.date || v.date, startTime: upd.startTime ?? v.startTime, endTime: upd.endTime ?? v.endTime, anytime: 'anytime' in upd ? !!upd.anytime : v.anytime }));
   }
   if ('days' in doc) {
     if (!Array.isArray(doc.days)) { delete doc.days; return cleanJobDays(doc, null, null); }
     if (doc.days.length > JOB_MAX_DAYS) return `A job can have up to ${JOB_MAX_DAYS} visits. For more, make one job per phase.`;
-    const L = []; const seen = new Set();
+    const L = []; const seen = new Set(); const old = new Map(was && Array.isArray(was.days) ? was.days.map((d) => [d.date, d]) : []);
     for (const raw of doc.days) {
       const v = { date: String((raw && raw.date) || ''), startTime: String((raw && raw.startTime) || ''), endTime: String((raw && raw.endTime) || ''), anytime: !!(raw && raw.anytime) };
+      visitOwn(v, raw || {}, old.get(v.date)); // its own done date, instructions and team
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date) || isNaN(dayMs(v.date))) return 'Each visit needs a date';
       if (seen.has(v.date)) return `Two visits are on ${niceDate(v.date)}. Make them one visit, or put them in separate jobs.`; seen.add(v.date);
       if (!v.anytime && !doc.allDay) {
