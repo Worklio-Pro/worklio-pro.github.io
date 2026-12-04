@@ -822,7 +822,7 @@ const MONEY_KEYS = ['items', 'subtotal', 'discount', 'discountType', 'discountVa
 const jobForMember = (j) => Object.fromEntries(Object.entries(j).filter(([k]) => !MONEY_KEYS.includes(k)));
 // the portal link opens the client's quotes and invoices with prices, so only logins that can see prices get it (hides Log in as Client)
 const clientForMember = (c) => { const { portalToken, ...rest } = c; return rest; };
-const MEMBER_JOB_FIELDS = ['title', 'clientId', 'address', 'propertyId', 'date', 'startTime', 'endTime', 'anytime', 'allDay', 'staffIds', 'status', 'description', 'internalNotes'];
+const MEMBER_JOB_FIELDS = ['title', 'clientId', 'address', 'propertyId', 'date', 'startTime', 'endTime', 'anytime', 'allDay', 'days', 'staffIds', 'status', 'description', 'internalNotes'];
 
 // ---------- team logins (owner/admin only; the /api guard above blocks members) ----------
 const INVITE_DAYS = 7;
@@ -835,7 +835,7 @@ const timeOffWhen = (r) => (r.from === r.to ? niceDate(r.from) : `${niceDate(r.f
 const canApproveTimeOff = (u) => isAdmin(u) || can(u, 'jobs.edit');
 // jobs this person is on during the request (not cancelled or done)
 const timeOffJobs = (staffId, r) => db.jobs.filter((j) => (j.staffIds || []).includes(staffId) && !['cancelled', 'completed'].includes(j.status) && j.date <= r.to && jobEndDay(j) >= r.from
-  && (!r.start || (j.startTime < r.end && (j.endTime || j.startTime) > r.start)));
+  && calDays(j, 'jobs').some((d) => d >= r.from && d <= r.to && (!r.start || ((x) => x.startTime < r.end && (x.endTime || x.startTime) > r.start)(jobAt(j, d)))));
 const timeOffRow = (r, u) => { const s = db.staff.find((x) => x.id === r.staffId); const mine = u && u.staffId === r.staffId; const full = mine || canApproveTimeOff(u);
   return { id: r.id, staffId: r.staffId, person: s ? s.name : 'Former team member', color: s ? s.color : '', from: r.from, to: r.to, start: r.start || '', end: r.end || '', status: r.status, when: timeOffWhen(r), mine,
     ...(full ? { reason: r.reason, note: r.note || '', createdAt: r.createdAt, decidedBy: r.decidedBy || '', decidedAt: r.decidedAt || '', jobs: timeOffJobs(r.staffId, r).map((j) => ({ id: j.id, number: j.number, title: j.title, date: j.date, startTime: j.startTime })) } : {}) }; };
@@ -965,10 +965,18 @@ const dayMs = (d) => Date.parse(d + 'T12:00:00Z');
 const addDay = (d, n) => new Date(dayMs(d) + n * 864e5).toISOString().slice(0, 10);
 const jobEndDay = (j) => (j && j.date && j.endDate && j.endDate > j.date ? j.endDate : (j && j.date) || '');
 const isWeekend = (d) => [0, 6].includes(new Date(dayMs(d)).getUTCDay());
-const jobOn = (j, day) => !!(j && j.date) && day >= j.date && day <= jobEndDay(j) && (day === j.date || !j.skipWeekends || !isWeekend(day));
+// Separate visits: work done over a few visits on different days, each with its own times (e.g. Mon 8–12, Thu 1–5). days: [{ date, startTime, endTime, anytime }],
+// two or more, in date order. It's still one job (one price, one invoice, one team). The job's date, startTime, endTime and anytime are the first visit's and
+// endDate the last visit's date, so lists, sorting and Late work as for any job; anything that shows a day's times asks jobAt(j, day).
+const hasVisits = (j) => !!(j && Array.isArray(j.days) && j.days.length > 1);
+const jobOn = (j, day) => (hasVisits(j) ? j.days.some((v) => v.date === day) : !!(j && j.date) && day >= j.date && day <= jobEndDay(j) && (day === j.date || !j.skipWeekends || !isWeekend(day)));
+// the job as it runs on one day: that visit's times (separate visits), otherwise the job's own
+// a job's separate visits as text: "3 visits: Dec 4, 2026, Dec 9, 2026, Dec 12, 2026"
+const visitDates = (j) => `${j.days.length} visits: ${j.days.map((v) => niceDate(v.date)).join(', ')}`;
+const jobAt = (j, day) => { const v = hasVisits(j) && j.days.find((x) => x.date === day); return v ? { ...j, startTime: v.startTime, endTime: v.endTime, anytime: !!(v.anytime || j.allDay) } : j; };
 // All day (jobs, tasks and events): the day is that item's alone, so nothing else can be booked on it, and it can't go on a day that already has
 // something. Anytime is only "no set time": other things can still go that day. A cancelled or archived job doesn't count.
-const calDays = (x, col) => { if (col !== 'jobs') return x.date ? [x.date] : []; const out = []; for (let d = x.date; d && d <= jobEndDay(x) && out.length < 400; d = addDay(d, 1)) if (jobOn(x, d)) out.push(d); return out; };
+const calDays = (x, col) => { if (col !== 'jobs') return x.date ? [x.date] : []; if (hasVisits(x)) return x.days.map((v) => v.date); const out = []; for (let d = x.date; d && d <= jobEndDay(x) && out.length < 400; d = addDay(d, 1)) if (jobOn(x, d)) out.push(d); return out; };
 const calLive = (x, col) => !(col === 'jobs' && (x.status === 'cancelled' || x.archived));
 const calName = (x, col) => (col === 'jobs' ? `Job #${x.number}${x.title ? ` (${x.title})` : ''}` : x.survey ? `a site visit (${x.title || ''})` : `the ${col === 'tasks' ? 'task' : 'event'} “${x.title || ''}”`);
 function allDayClash(doc, col) {
@@ -986,7 +994,35 @@ const allDayOn = (date) => ['jobs', 'tasks', 'events'].some((c) => (db[c] || [])
 // All day is also Anytime (no set time); a task's or event's times go
 function cleanAllDay(d, col) { if (d.allDay) { d.allDay = true; d.anytime = true; if (col !== 'jobs') { d.startTime = ''; d.endTime = ''; } } else delete d.allDay; }
 // keeps endDate and skipWeekends tidy on a job about to be saved; was: the job before (a moved start date moves the end date with it)
+const VISIT_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 function cleanJobDays(doc, was, upd) {
+  // separate visits: a save that sends days sets them (fewer than two: back to a one-day job). A save that only sends the date or times (an older
+  // app, a calendar drag of the first visit) changes the first visit and keeps the others
+  if (upd && !('days' in upd) && was && hasVisits(was) && ['date', 'startTime', 'endTime', 'anytime'].some((k) => k in upd)) {
+    doc.days = was.days.map((v, n) => (n ? v : { date: upd.date || v.date, startTime: upd.startTime ?? v.startTime, endTime: upd.endTime ?? v.endTime, anytime: 'anytime' in upd ? !!upd.anytime : v.anytime }));
+  }
+  if ('days' in doc) {
+    if (!Array.isArray(doc.days)) { delete doc.days; return cleanJobDays(doc, null, null); }
+    if (doc.days.length > JOB_MAX_DAYS) return `A job can have up to ${JOB_MAX_DAYS} visits. For more, make one job per phase.`;
+    const L = []; const seen = new Set();
+    for (const raw of doc.days) {
+      const v = { date: String((raw && raw.date) || ''), startTime: String((raw && raw.startTime) || ''), endTime: String((raw && raw.endTime) || ''), anytime: !!(raw && raw.anytime) };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date) || isNaN(dayMs(v.date))) return 'Each visit needs a date';
+      if (seen.has(v.date)) return `Two visits are on ${niceDate(v.date)}. Make them one visit, or put them in separate jobs.`; seen.add(v.date);
+      if (!v.anytime && !doc.allDay) {
+        if (!VISIT_HHMM.test(v.startTime) || !VISIT_HHMM.test(v.endTime)) return `The visit on ${niceDate(v.date)} needs a start and end time, or Anytime`;
+        if (v.endTime <= v.startTime) return `The visit on ${niceDate(v.date)} ends before it starts`;
+      } else { if (!VISIT_HHMM.test(v.startTime)) v.startTime = ''; if (!VISIT_HHMM.test(v.endTime)) v.endTime = ''; }
+      L.push(v);
+    }
+    L.sort((a, b) => a.date.localeCompare(b.date));
+    if (L.length > 1 && doc.seriesId) return 'A repeating job can’t also have separate visits: each repeat is already its own visit';
+    if (L.length > 1 && (dayMs(L[L.length - 1].date) - dayMs(L[0].date)) / 864e5 > 366) return 'A job’s visits have to be within a year. For longer work, make one job per phase.';
+    delete doc.days;
+    if (L.length) Object.assign(doc, { date: L[0].date, startTime: L[0].startTime, endTime: L[0].endTime, anytime: L[0].anytime || !!doc.allDay });
+    if (L.length > 1) { doc.days = L; doc.endDate = L[L.length - 1].date; delete doc.skipWeekends; return ''; }
+    if (was && hasVisits(was) && !(upd && upd.endDate)) { delete doc.endDate; delete doc.skipWeekends; return ''; } // separate visits turned off: one day, unless the save sets Ends on
+  }
   if (was && was.endDate && upd && upd.date && was.date && upd.date !== was.date && !('endDate' in upd)) doc.endDate = addDay(was.endDate, Math.round((dayMs(upd.date) - dayMs(was.date)) / 864e5));
   if (!doc.date || doc.seriesId || !/^\d{4}-\d{2}-\d{2}$/.test(doc.endDate || '') || doc.endDate <= doc.date) { delete doc.endDate; delete doc.skipWeekends; return ''; }
   if ((dayMs(doc.endDate) - dayMs(doc.date)) / 864e5 >= JOB_MAX_DAYS) return `A job can run up to ${JOB_MAX_DAYS} days. For longer work, make one job per phase.`;
@@ -1014,8 +1050,8 @@ function localToMs(day, time) {
 const clockRules = () => { const r = db.company.clockRules || {}; return { autoOut: r.autoOut !== false, graceHours: Math.min(12, Math.max(0.5, Number(r.graceHours) || 2)), maxHours: Math.min(24, Math.max(4, Number(r.maxHours) || 12)) }; };
 const entryWork = (e) => (e.jobId ? db.jobs.find((x) => x.id === e.jobId) : e.visitId ? (db.tasks || []).find((x) => x.id === e.visitId) : null);
 function entrySchedEnd(e) { // when the work was scheduled to end on the day this entry started (ms), or null
-  const w = entryWork(e); if (!w || w.anytime || !w.endTime || !w.date) return null;
-  const day = localAt(Date.parse(e.start)).date; if (e.jobId ? !jobOn(w, day) : w.date !== day) return null;
+  const day = localAt(Date.parse(e.start)).date; const w0 = entryWork(e); const w = e.jobId ? jobAt(w0, day) : w0; if (!w || w.anytime || !w.endTime || !w.date) return null;
+  if (e.jobId ? !jobOn(w, day) : w.date !== day) return null;
   const end = localToMs(day, w.endTime); return end > Date.parse(e.start) ? end : null;
 }
 const workName = (e) => { const w = entryWork(e); return !w ? 'your shift' : e.jobId ? `job ${w.number}${w.title ? ` (${w.title})` : ''}` : 'the site visit'; };
@@ -1386,7 +1422,7 @@ function shortestOrder(base, pts) {
   }
   return order;
 }
-const dayJobs = (date) => db.jobs.filter((j) => jobOn(j, date) && j.status !== 'cancelled');
+const dayJobs = (date) => db.jobs.filter((j) => jobOn(j, date) && j.status !== 'cancelled').map((j) => jobAt(j, date)); // separate visits: that day's times
 app.get('/api/dispatch', async (req, res) => {
   const date = String(req.query.date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Choose a day' });
   const jobs = dayJobs(date); const base = String(db.company.address || '').trim();
@@ -1430,7 +1466,9 @@ app.post('/api/dispatch/optimize', async (req, res) => {
   const result = { order: out, unplaced: rest.map((j) => ({ id: j.id, number: j.number, title: j.title })), miles: +routeMiles(base, order).toFixed(1), before: +routeMiles(base, nowOrder).toFixed(1),
     driveMinutes: out.reduce((n, o) => n + o.drive, 0), base: baseAddr };
   if (b.apply) {
-    for (const o of out) { const j = db.jobs.find((x) => x.id === o.id); if (j) Object.assign(j, { startTime: o.startTime, endTime: o.endTime, anytime: false }); }
+    for (const o of out) { const j = db.jobs.find((x) => x.id === o.id); if (!j) continue; const v = hasVisits(j) && j.days.find((x) => x.date === date);
+      if (v) { Object.assign(v, { startTime: o.startTime, endTime: o.endTime, anytime: false }); if (j.days[0] === v) Object.assign(j, { startTime: o.startTime, endTime: o.endTime, anytime: false }); } // separate visits: that day's visit
+      else Object.assign(j, { startTime: o.startTime, endTime: o.endTime, anytime: false }); }
     save(); result.applied = true;
   }
   res.json(result);
@@ -1916,10 +1954,11 @@ function pushScheduleChange(was, job, actor) {
   const today = localNow().date; const onToday = (j) => !!j && jobOn(j, today) && !['cancelled', 'completed'].includes(j.status);
   if (!onToday(was) && !onToday(job)) return;
   if (job && job.status === 'completed') return; // finishing a job isn't a schedule change
-  const sameTime = was && job && ['date', 'endDate', 'skipWeekends', 'startTime', 'endTime', 'anytime'].every((k) => (was[k] || '') === (job[k] || ''));
+  const tw = was && jobAt(was, today); const tj = job && jobAt(job, today); // separate visits: today's visit
+  const sameTime = was && job && ['date', 'endDate', 'skipWeekends'].every((k) => (was[k] || '') === (job[k] || '')) && ['startTime', 'endTime', 'anytime'].every((k) => (tw[k] || '') === (tj[k] || '')) && JSON.stringify(calDays(was, 'jobs')) === JSON.stringify(calDays(job, 'jobs'));
   const sameCrew = was && job && [...(was.staffIds || [])].sort().join() === [...(job.staffIds || [])].sort().join();
   if (onToday(was) && onToday(job) && sameTime && sameCrew) return;
-  const at = job && !job.anytime && job.startTime ? pushTime(job.startTime) : '';
+  const at = tj && !tj.anytime && tj.startTime ? pushTime(tj.startTime) : '';
   const what = !onToday(was) ? `added to today${at ? ` at ${at}` : ''}` : !job || job.status === 'cancelled' ? 'cancelled' : !jobOn(job, today) ? 'moved off today' : sameTime ? 'has a change to its team' : `moved to ${at || 'anytime today'}`;
   const j = job || was;
   pushTo([...db.users.filter(isOwnerOrAdmin), ...jobCrew(was || {}), ...jobCrew(job || {})].filter((u) => !actor || u.id !== actor.id), 'schedule',
@@ -1937,7 +1976,7 @@ function pushOverviews() {
       if (!db.users.some((u) => (u.pushSubs || []).length)) return;
       const { date, hour } = localNow(); if (hour < 7 || hour > 9 || db.pushOverviewOn === date) return;
       db.pushOverviewOn = date; save();
-      const today = db.jobs.filter((j) => jobOn(j, date) && !['cancelled', 'completed'].includes(j.status)).sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+      const today = db.jobs.filter((j) => jobOn(j, date) && !['cancelled', 'completed'].includes(j.status)).map((j) => jobAt(j, date)).sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
       for (const u of db.users) {
         const list = isOwnerOrAdmin(u) ? today : today.filter((j) => (j.staffIds || []).includes(u.staffId)); if (!list.length) continue;
         const first = list.find((j) => !j.anytime && j.startTime);
@@ -2035,10 +2074,11 @@ function calendarFeed(u) {
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   if (feedOk(u)) {
     for (const j of db.jobs) {
-      if (j.status === 'cancelled' || !inRange(j.date) || !mine(j.staffIds)) continue; const c = findClient(j.clientId);
-      L.push(...icsEvent({ uid: `job-${j.id}@${host}`, date: j.date, ...timed(j), summary: c ? `${j.title || 'Job'} · ${c.name}` : j.title || 'Job', location: j.address,
-        description: [`Job #${j.number}${j.status === 'completed' ? ' (completed)' : ''}`, ...clientLines(c), ...(scope === 'all' && names(j.staffIds) ? [`Team: ${names(j.staffIds)}`] : []), ...(j.description ? ['', j.description] : []), '', `${baseUrl()}/jobs/edit?id=${j.id}`].join('\n'),
-        url: `${baseUrl()}/jobs/edit?id=${j.id}` }));
+      if (j.status === 'cancelled' || !mine(j.staffIds)) continue; const c = findClient(j.clientId); const days = calDays(j, 'jobs');
+      days.forEach((d, n) => { if (!inRange(d)) return; const jd = jobAt(j, d); const many = days.length > 1 ? ` (${hasVisits(j) ? 'visit' : 'day'} ${n + 1} of ${days.length})` : '';
+        L.push(...icsEvent({ uid: n ? `job-${j.id}-${d}@${host}` : `job-${j.id}@${host}`, date: d, ...timed(jd), summary: (c ? `${j.title || 'Job'} · ${c.name}` : j.title || 'Job') + many, location: j.address,
+          description: [`Job #${j.number}${j.status === 'completed' ? ' (completed)' : ''}`, ...clientLines(c), ...(scope === 'all' && names(j.staffIds) ? [`Team: ${names(j.staffIds)}`] : []), ...(j.description ? ['', j.description] : []), '', `${baseUrl()}/jobs/edit?id=${j.id}`].join('\n'),
+          url: `${baseUrl()}/jobs/edit?id=${j.id}` })); });
     }
     for (const [col, word] of [['tasks', 'Task'], ['events', '']]) for (const x of db[col] || []) {
       if (x.done || !inRange(x.date) || !mine(x.staffIds)) continue; const c = findClient(x.clientId);
@@ -2704,7 +2744,7 @@ app.put('/api/:col/:id', (req, res, next) => {
   if (col === 'jobs') { const bad = cleanJobDays(doc, db.jobs[i], upd); if (bad) return res.status(400).json({ error: bad }); }
   if (['jobs', 'tasks', 'events'].includes(col)) { // given a time (dragged onto the grid): no longer all day
     if (upd.anytime === false && !('allDay' in upd)) doc.allDay = false; cleanAllDay(doc, col);
-    if (['date', 'endDate', 'skipWeekends', 'allDay', 'status', 'archived'].some((k) => JSON.stringify(db[col][i][k] ?? null) !== JSON.stringify(doc[k] ?? null))) { const bad = allDayClash(doc, col); if (bad) return res.status(400).json({ error: bad }); }
+    if (['date', 'endDate', 'skipWeekends', 'days', 'allDay', 'status', 'archived'].some((k) => JSON.stringify(db[col][i][k] ?? null) !== JSON.stringify(doc[k] ?? null))) { const bad = allDayClash(doc, col); if (bad) return res.status(400).json({ error: bad }); }
   }
   if (col === 'invoices' && upd.referralCreditRemoved === 'yes') detachReferralCredits(db.invoices[i]); if (col === 'invoices') delete doc.referralCreditRemoved;
   if (col === 'invoices') { // payments change only through their own endpoints, never through an invoice edit
@@ -2816,7 +2856,7 @@ function signedPdf(kind, d) {
   const top = 150; let ly = top + 8; pdf.text(L, ly, 'RECIPIENT:', { size: 8.5, bold: true, color: INK }); ly += 22; pdf.text(L, ly, c.name || '', { size: 12, bold: true, color: INK }); ly += 16;
   const where = String(d.address || c.address || '').split(',').map((s) => s.trim()).filter(Boolean); const lines = where.length > 2 ? [where.slice(0, -2).join(', '), where.slice(-2).join(', ')] : where.length ? [where.join(', ')] : [];
   for (const t of lines) ly = pdf.para(L, ly, t, 240, { size: 10, color: INK, lineHeight: 14 });
-  const word = job ? 'Job' : wo ? 'Work Order' : estK ? 'Estimate' : q ? 'Quote' : chg ? 'Change Order' : 'Invoice'; const bx = 322; const facts = (wo ? [['Job', `#${d.number}`], ['Scheduled', d.date ? niceDate(d.date) + (d.endDate && d.endDate > d.date ? ` to ${niceDate(d.endDate)}` : '') : 'Not Scheduled'], ['Description', d.title || ''], ['Total', money(d.total || 0)]] : estK ? [['Created', niceDate(String(d.at || '').slice(0, 10))], ['Description', d.title || ''], ...(hasOptions(d) && d.chosenOption ? [['Option', shownOption(d).name]] : []), ['Approved', niceDate(String(d.approvedAt || '').slice(0, 10))], ['Total', rangeOf(d.rangePct, d.total || 0, ' to ')]] : chg ? [['Job', `#${d.job.number}`], ['Description', d.title || ''], ['Approved', niceDate(String(d.approvedAt || '').slice(0, 10))], ['Total', money(d.total || 0)]] : job ? [['Scheduled', d.date ? niceDate(d.date) : 'Not Scheduled'], ['Description', d.title || '']] : q ? [['Created', niceDate(String(d.createdAt || '').slice(0, 10))], ['Description', d.title || ''], ...(hasOptions(d) && d.chosenOption ? [['Option', shownOption(d).name]] : []), ['Total', money(d.total || 0)]] : [['Issued', niceDate(d.issueDate)], ['Due', niceDate(d.dueDate)], ['Description', d.subject || ''], ['Total', money(d.total || 0)]]).filter(([, v]) => v);
+  const word = job ? 'Job' : wo ? 'Work Order' : estK ? 'Estimate' : q ? 'Quote' : chg ? 'Change Order' : 'Invoice'; const bx = 322; const facts = (wo ? [['Job', `#${d.number}`], ['Scheduled', d.date ? (hasVisits(d) ? visitDates(d) : niceDate(d.date) + (d.endDate && d.endDate > d.date ? ` to ${niceDate(d.endDate)}` : '')) : 'Not Scheduled'], ['Description', d.title || ''], ['Total', money(d.total || 0)]] : estK ? [['Created', niceDate(String(d.at || '').slice(0, 10))], ['Description', d.title || ''], ...(hasOptions(d) && d.chosenOption ? [['Option', shownOption(d).name]] : []), ['Approved', niceDate(String(d.approvedAt || '').slice(0, 10))], ['Total', rangeOf(d.rangePct, d.total || 0, ' to ')]] : chg ? [['Job', `#${d.job.number}`], ['Description', d.title || ''], ['Approved', niceDate(String(d.approvedAt || '').slice(0, 10))], ['Total', money(d.total || 0)]] : job ? [['Scheduled', d.date ? niceDate(d.date) : 'Not Scheduled'], ['Description', d.title || '']] : q ? [['Created', niceDate(String(d.createdAt || '').slice(0, 10))], ['Description', d.title || ''], ...(hasOptions(d) && d.chosenOption ? [['Option', shownOption(d).name]] : []), ['Total', money(d.total || 0)]] : [['Issued', niceDate(d.issueDate)], ['Due', niceDate(d.dueDate)], ['Description', d.subject || ''], ['Total', money(d.total || 0)]]).filter(([, v]) => v);
   pdf.rect(bx, top, R - bx, 34, { fill: BLUE }); pdf.text(bx + 11, top + 22, `${word} #${d.number}`, { size: 14, bold: true, color: '#ffffff' }); pdf.rect(bx, top + 34, R - bx, facts.length * 21, { fill: GRAY });
   facts.forEach(([k, v], i) => { const ry = top + 34 + i * 21 + 15; pdf.text(bx + 11, ry, k, { size: 10, color: INK }); pdf.text(R - 11, ry, v.length > 28 ? v.slice(0, 27) + '…' : v, { size: 10, color: INK, align: 'right' }); });
   y = Math.max(ly, top + 34 + facts.length * 21) + 16;
@@ -2890,7 +2930,7 @@ function woPage(j, msg = '') {
   const st = s ? `<p><span class="badge paid">${tx('Signed')}</span> ${tx('Signed by {name} on {date}', { name: esc(s.name), date: esc(niceDate(s.signedAt.slice(0, 10))) })}</p><img src="${esc(s.file)}" alt="" style="max-height:80px">${s.pdf ? `<p><a href="${esc(s.pdf)}" target="_blank" rel="noopener">${tx('Download the signed copy (PDF)')}</a></p>` : ''}`
     : `<p class="muted">${esc(WO_STATEMENT())}</p>` + quoteSignBox(j, { action: `/p/wo/${esc(j.woToken)}/sign`, title: tx('Approve the work'), intro: tx('Sign below to approve this work and its price before we start.'), button: tx('Sign and approve') });
   return shell(tx('Work order {number}', { number: j.number }), `${msg ? `<p class="badge paid" role="status">${esc(msg)}</p>` : ''}<h1>${tx('Work order {number}', { number: esc(j.number) })}${j.title ? ` · ${esc(j.title)}` : ''}</h1>
-<p class="muted">${j.date ? esc(niceDate(j.date)) + (j.endDate && j.endDate > j.date ? ` – ${esc(niceDate(j.endDate))}` : '') : ''}${j.address ? `<br>${esc(j.address)}` : ''}</p>${j.description ? `<p style="white-space:pre-line">${esc(j.description)}</p>` : ''}${itemsTable(d)}${st}`);
+<p class="muted">${j.date && hasVisits(j) ? esc(visitDates(j)) : j.date ? esc(niceDate(j.date)) + (j.endDate && j.endDate > j.date ? ` – ${esc(niceDate(j.endDate))}` : '') : ''}${j.address ? `<br>${esc(j.address)}` : ''}</p>${j.description ? `<p style="white-space:pre-line">${esc(j.description)}</p>` : ''}${itemsTable(d)}${st}`);
 }
 const woByToken = (t) => db.jobs.find((x) => x.woToken && x.woToken === t);
 app.get('/p/wo/:token', (req, res) => { const j = woByToken(req.params.token); if (!j) return res.status(404).send(shell(tx('Not found'), `<h1>${tx('Not found')}</h1>`)); res.send(woPage(j, req.query.done === 'signed' ? tx('Thank you. The work is approved.') : '')); });
@@ -3698,7 +3738,9 @@ app.post('/api/invoices/:id/mark-paid', (req, res) => {
 
 // the job reminder email (the Appointment reminder template). The Email reminder box (public/app.js remindDialog) starts from
 // remind-draft, shows remind-preview as the client will see it, and sends what the box holds with POST remind ({ email: { to, subject, message } }).
-const remindVars = (j) => ({ client_name: findClient(j.clientId)?.name || '', company_name: db.company.name, company_email: db.company.email || '', job_number: j.number, job_title: j.title, date: niceDate(j.date), time: j.startTime, address: j.address || '' });
+// separate visits: the reminder is for the next visit (today's or later), at its time
+const jobNextVisit = (j) => { if (!hasVisits(j)) return j; const today = localNow().date; const v = j.days.find((x) => x.date >= today) || j.days[j.days.length - 1]; return { ...jobAt(j, v.date), date: v.date }; };
+const remindVars = (j0) => { const j = jobNextVisit(j0); return { client_name: findClient(j.clientId)?.name || '', company_name: db.company.name, company_email: db.company.email || '', job_number: j.number, job_title: j.title, date: niceDate(j.date), time: j.startTime, address: j.address || '' }; };
 const remindJob = (req, res) => { const j = db.jobs.find((x) => x.id === req.params.id); if (!j) res.status(404).json({ error: 'Not found' }); return j; };
 // the box's starting subject and message: the template's, filled in, without its heading or markup, in the client's language
 app.get('/api/jobs/:id/remind-draft', (req, res) => {
@@ -3713,7 +3755,7 @@ const remindMail = (j, e) => inClientLang(j.clientId, () => renderEmail('reminde
 app.post('/api/jobs/:id/remind-preview', (req, res) => { const j = remindJob(req, res); if (!j) return; const m = remindMail(j, req.body || {}); res.json({ subject: m.subject, html: m.html }); });
 app.post('/api/jobs/:id/remind', async (req, res) => {
   const j = remindJob(req, res); if (!j) return;
-  const remindText = `${smsText('reminder', j.clientId, () => ({ ...remindVars(j), time: pushTime(j.startTime) }))} Reply STOP to opt out.`; // Message Templates → Appointment reminder → Text Message
+  const remindText = `${smsText('reminder', j.clientId, () => ({ ...remindVars(j), time: pushTime(jobNextVisit(j).startTime) }))} Reply STOP to opt out.`; // Message Templates → Appointment reminder → Text Message
   if (req.body.preview) return res.json({ text: draftText(remindText) }); // the text page's starting wording
   const e = req.body.email; // from the Email reminder box: its addresses, subject and message
   const channels = e ? ['email'] : (req.body.channels && req.body.channels.length) ? req.body.channels : [tenancy.has('sms') && (phoneTexts() ? findClient(j.clientId)?.phone : findClient(j.clientId)?.smsConsent) ? 'sms' : 'email'];
@@ -4859,7 +4901,7 @@ function svyHours(s, date) {
 function svyBusy(staffId, date, skipTaskId) {
   const out = []; const add = (a, b) => out.push([svyMin(a), Math.max(svyMin(b), svyMin(a) + 15)]);
   if (allDayOn(date)) out.push([0, 1440]);
-  for (const j of db.jobs) if (jobOn(j, date) && j.status !== 'cancelled' && (j.staffIds || []).includes(staffId) && !j.anytime && j.startTime) add(j.startTime, j.endTime || j.startTime);
+  for (const j0 of db.jobs) { if (!jobOn(j0, date)) continue; const j = jobAt(j0, date); if (j.status !== 'cancelled' && (j.staffIds || []).includes(staffId) && !j.anytime && j.startTime) add(j.startTime, j.endTime || j.startTime); }
   for (const t of db.tasks || []) if (t.id !== skipTaskId && t.date === date && (t.staffIds || []).includes(staffId) && !t.anytime && t.startTime) add(t.startTime, t.endTime || t.startTime);
   for (const e of db.events || []) if (e.date === date && !e.anytime && e.startTime) add(e.startTime, e.endTime || e.startTime);
   for (const r of db.timeOff || []) if (r.staffId === staffId && r.status === 'approved' && r.from <= date && r.to >= date) { if (r.start && r.end) add(r.start, r.end); else out.push([0, 1440]); }
@@ -5170,7 +5212,7 @@ function forClient(doc) {
   return { ...rest, items: (doc.items || []).map(({ cost, markup, markupType, matrix, ...it }) => it) };
 }
 // a client's visits: schedule details only (no internal notes, prices or line items)
-const PORTAL_JOB_FIELDS = ['id', 'number', 'title', 'description', 'date', 'startTime', 'endTime', 'address', 'status'];
+const PORTAL_JOB_FIELDS = ['id', 'number', 'title', 'description', 'date', 'startTime', 'endTime', 'anytime', 'address', 'status', 'days'];
 const jobForClient = (j) => ({ ...Object.fromEntries(PORTAL_JOB_FIELDS.map((k) => [k, j[k]])), forms: sharedForms(j) }); // forms: finished checklists the business shares
 const REQ_FIELDS = ['id', 'title', 'details', 'address', 'propertyId', 'preferredDate', 'preferredTime', 'status', 'createdAt'];
 const requestForClient = (r) => Object.fromEntries(REQ_FIELDS.map((k) => [k, r[k]]));

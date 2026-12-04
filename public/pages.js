@@ -67,7 +67,7 @@ A.homeSetupHide = () => { homeSet('homeSetupHidden', '1'); const n = $('#hmSetup
 // today's jobs and tasks, and who's off
 function homeTodayHtml() {
   const today = ymd(new Date()); const tomorrow = ymd(addDays(new Date(), 1));
-  const items = [...D.jobs.filter((j) => jobOn(j, today) && j.status !== 'cancelled').map((j) => ({ kind: 'job', href: '/jobs/edit?id=' + j.id, title: j.title || 'Job ' + j.number, sub: clientName(j.clientId), start: j.anytime ? '' : j.startTime, allDay: !!j.allDay, staffIds: j.staffIds, done: j.status === 'completed' })),
+  const items = [...D.jobs.filter((j) => jobOn(j, today) && j.status !== 'cancelled').map((j) => jobAt(j, today)).map((j) => ({ kind: 'job', href: '/jobs/edit?id=' + j.id, title: j.title || 'Job ' + j.number, sub: clientName(j.clientId), start: j.anytime ? '' : j.startTime, allDay: !!j.allDay, staffIds: j.staffIds, done: j.status === 'completed' })),
     ...(D.tasks || []).filter((t) => t.date === today).map((t) => ({ kind: 'task', href: '/calendar', title: t.title, sub: t.clientId ? clientName(t.clientId) : t.address || '', start: t.anytime ? '' : t.startTime, allDay: !!t.allDay, staffIds: t.staffIds, done: !!t.done }))]
     .sort((a, b) => (a.start || '99').localeCompare(b.start || '99'));
   const off = D.staff.filter((s) => offOn(s.id, today)).map((s) => s.name.split(' ')[0]);
@@ -179,15 +179,20 @@ const scMin = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number);
 const scTime = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const scDays = () => (scState.view !== 'week' ? [new Date(scState.anchor.getFullYear(), scState.anchor.getMonth(), scState.anchor.getDate())] : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(scState.anchor), i)));
 // everything on one day: jobs, tasks and events, filtered by the team calendars shown
-// dragging day N of a multi-day job moves the whole job by the same number of days (the server moves its end date with it)
+// dragging day N of a multi-day job moves the whole job by the same number of days (the server moves its end date with it).
+// A job with separate visits: only the visit dragged (or resized) moves, the others stay where they are
 function scShiftJob(el, upd, toDay) {
   const j = el.dataset.kind === 'job' && byId(D.jobs, el.dataset.id); const from = (el.closest('[data-d]') || {}).dataset; if (!j || jobEndDay(j) <= j.date || !from || !from.d) return;
+  if (hasVisits(j)) {
+    upd.days = j.days.map((v) => (v.date !== from.d ? v : { date: toDay || v.date, startTime: upd.startTime ?? v.startTime, endTime: upd.endTime ?? v.endTime, anytime: 'anytime' in upd ? !!upd.anytime : v.anytime }));
+    ['date', 'startTime', 'endTime', 'anytime'].forEach((k) => delete upd[k]); return;
+  }
   upd.date = ymd(addDays(parseD(j.date), Math.round((parseD(toDay) - parseD(from.d)) / 864e5)));
 }
 function scItems(day) {
   const shownStaff = (ids) => { const list = ids || []; return list.length ? list.some((id) => !scState.hidden.includes(id)) : !scState.hidden.includes('none'); };
   const out = [];
-  for (const j of D.jobs) if (jobOn(j, day) && j.status !== 'cancelled' && shownStaff(j.staffIds)) out.push({ kind: 'job', id: j.id, title: j.title, sub: [clientName(j.clientId), jobDayOf(j, day)].filter(Boolean).join(' · '), allDay: !!j.allDay, start: j.startTime, end: j.endTime, anytime: !!j.anytime, staffIds: j.staffIds || [], done: j.status === 'completed' });
+  for (const j0 of D.jobs) if (jobOn(j0, day) && j0.status !== 'cancelled' && shownStaff(j0.staffIds)) { const j = jobAt(j0, day); out.push({ kind: 'job', id: j.id, title: j.title, sub: [clientName(j.clientId), jobDayOf(j, day)].filter(Boolean).join(' · '), allDay: !!j.allDay, start: j.startTime, end: j.endTime, anytime: !!j.anytime, staffIds: j.staffIds || [], done: j.status === 'completed' }); }
   for (const t of D.tasks || []) if (t.date === day && shownStaff(t.staffIds)) out.push({ kind: 'task', id: t.id, title: t.title, sub: t.clientId ? clientName(t.clientId) : t.address || '', start: t.startTime, end: t.endTime, anytime: !!t.anytime, allDay: !!t.allDay, staffIds: t.staffIds || [], done: !!t.done });
   for (const e of D.events || []) if (e.date === day) out.push({ kind: 'event', id: e.id, title: e.title, sub: '', start: e.startTime, end: e.endTime, anytime: !!e.anytime, allDay: !!e.allDay, staffIds: [] });
   return out;
@@ -361,7 +366,7 @@ function scWire(main, edit) {
         }
         const col = { job: 'jobs', task: 'tasks', event: 'events' }[el.dataset.kind];
         scShiftJob(el, upd, target.day); // a multi-day job moves as a whole
-        try { await api('PUT', `/api/${col}/${el.dataset.id}`, upd); toast(`Moved to ${fmtDate(target.day)}${target.anytime ? ' (anytime)' : `, ${fmtTime(upd.startTime)}`}${who}`); refresh(); } catch (x) { toast(x.message, true); refresh(); }
+        try { await api('PUT', `/api/${col}/${el.dataset.id}`, upd); toast(`Moved to ${fmtDate(target.day)}${target.anytime ? ' (anytime)' : `, ${fmtTime(scTime(target.start))}`}${who}`); refresh(); } catch (x) { toast(x.message, true); refresh(); }
       };
       addEventListener('pointermove', move); addEventListener('pointerup', up);
     });
@@ -386,7 +391,8 @@ function scResize(el, e) {
     if (!moved) return;
     if (end === e0) return refresh(); // dragged back to where it was
     const col = { job: 'jobs', task: 'tasks', event: 'events' }[el.dataset.kind];
-    try { await api('PUT', `/api/${col}/${el.dataset.id}`, { startTime: el.dataset.start, endTime: scTime(end), anytime: false }); toast(`Now ${fmtTime(el.dataset.start)}–${fmtTime(scTime(end))}`); refresh(); } catch (x) { toast(x.message, true); refresh(); }
+    const upd = { startTime: el.dataset.start, endTime: scTime(end), anytime: false }; const day = (el.closest('[data-d]') || {}).dataset; if (day && day.d) scShiftJob(el, upd, day.d); // separate visits: just this visit
+    try { await api('PUT', `/api/${col}/${el.dataset.id}`, upd); toast(`Now ${fmtTime(el.dataset.start)}–${fmtTime(scTime(end))}`); refresh(); } catch (x) { toast(x.message, true); refresh(); }
   };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
@@ -3294,8 +3300,10 @@ function renderPortal(main, tok, p) {
   const quotes = p.quotes.filter((q) => q.status !== 'draft');
   const invoices = p.invoices.filter((i) => i.status !== 'draft');
   const openInv = invoices.filter((i) => i.displayStatus !== 'paid');
-  const upcoming = p.jobs.filter((j) => j.status === 'scheduled' && j.date >= today).sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
-  const past = p.jobs.filter((j) => !upcoming.includes(j));
+  // a job with separate visits: each visit still to come is its own appointment, at its own time
+  const visitsOf = (j) => (Array.isArray(j.days) && j.days.length > 1 ? j.days.map((v) => ({ ...j, date: v.date, startTime: v.startTime, endTime: v.endTime, anytime: v.anytime, _job: j })) : [{ ...j, _job: j }]);
+  const upcoming = p.jobs.filter((j) => j.status === 'scheduled').flatMap(visitsOf).filter((v) => v.date >= today).sort((a, b) => (a.date + (a.startTime || '')).localeCompare(b.date + (b.startTime || '')));
+  const past = p.jobs.filter((j) => !upcoming.some((v) => v._job === j));
   const co = p.company;
   // logged in to the business, New Request shows greyed out: only the client sends requests (the server refuses too)
   const reqOff = p.reviewsViewOnly ? ' disabled title="Only your client can send a request. You’re previewing as the business."' : '';
@@ -3364,7 +3372,7 @@ ${p.client.smsConsent ? `<p class="cp-sub" style="margin:4px 0 12px">${pt('You g
 <div class="cp-actions"><button type="button" class="cp-btn ghost" data-cp="requests">${pt('Cancel')}</button><button class="cp-btn primary">${pt('Send request')}</button></div></form>`,
     estimates: () => (quotes.length ? head(pt('Estimates & quotes')) + `<div class="cp-list">${quotes.map((q) => { const est = q.stage === 'estimate'; return row(`${esc(q.title || (est ? pt('Estimate') : pt('Quote')))} <span class="cp-num">${est ? pt('Estimate #{number}', { number: esc(q.number) }) : pt('Quote #{number}', { number: esc(q.number) })}</span>`, [pt('Sent {date}', { date: cpDate((q.sentAt || q.createdAt).slice(0, 10)) }), pt('Total {amount}', { amount: money(q.total) }), !est && q.depositFee > 0 ? (q.depositPaidAt ? pt('Deposit paid {amount}', { amount: money(q.depositPaidAmount ?? q.depositFee) }) : pt('Deposit {amount}', { amount: money(q.depositFee) })) : ''], `${cpBadge(q.status)}<a class="cp-btn ${q.status === 'sent' ? 'primary' : ''}" href="${esc(q.link)}">${q.status === 'sent' ? pt('Review') : pt('View')}</a>`); }).join('')}</div>`
       : cpEmpty('estimates', pt('No estimates or quotes yet'), pt('When we send you an estimate or quote, you can review and approve it here.'))),
-    appointments: () => (p.jobs.length ? head(pt('Appointments')) + (upcoming.length ? `<h3 class="cp-sec">${pt('Upcoming')}</h3><div class="cp-list">${upcoming.map((j) => row(esc(j.title), [`${cpDate(j.date)} · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}`, esc(j.address)], cpBadge('scheduled'))).join('')}</div>` : '')
+    appointments: () => (p.jobs.length ? head(pt('Appointments')) + (upcoming.length ? `<h3 class="cp-sec">${pt('Upcoming')}</h3><div class="cp-list">${upcoming.map((j) => row(esc(j.title), [`${cpDate(j.date)}${j.anytime || !j.startTime ? '' : ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}`}`, esc(j.address)], cpBadge('scheduled'))).join('')}</div>` : '')
       + (past.length ? `<h3 class="cp-sec">${pt('Past')}</h3><div class="cp-list">${past.map((j) => row(esc(j.title), [cpDate(j.date), esc(j.address)], `${cpBadge(j.status)}${(j.forms || []).map((f) => `<button type="button" class="cp-btn" data-cp-form="${esc(j.id)}:${esc(f.id)}">${esc(f.name)}</button>`).join('')}${rvBtn(j.id)}`)).join('')}</div>` : '')
       : cpEmpty('appointments', pt('No appointments'), pt('Your scheduled visits will show up here.'))),
     invoices: () => (invoices.length ? head(pt('Invoices')) + (openInv.length ? `<div class="cp-due"><span>${pt('Balance due')}</span><strong>${money(openInv.reduce((s, i) => s + (i.balanceDue ?? i.total), 0))}</strong></div>` : '')
