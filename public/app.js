@@ -451,7 +451,7 @@ const navIcon = (p) => (iconOf(p) ? `<span class="nav-ic">${bico(iconOf(p))}</sp
 // Anyone can open Search: it only lists what their other pages let them see
 const BNAV_SEARCH = ['/search', 'Search', '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'];
 // the tab bar's New button (before Search): a menu over the page to start a task, site visit, invoice, quote, job, client or expense.
-// Each shows only when this person may make one. Laid out like the More menu: a full-screen list, icon then name
+// Each shows only when this person may make one. Styled like the More menu (plain grey icons), stacked in the bottom right corner over the dimmed page
 const NEW_PLUS = '<path d="M12 5v14M5 12h14"/>'; const NEW_X = '<path d="M6 6l12 12M18 6 6 18"/>';
 const NEW_BTN = (open) => `<button type="button" class="bn-new" data-act="newSheet" aria-label="${open ? 'Close' : 'Create new'}" aria-expanded="${open}" aria-haspopup="dialog">${bico(open ? NEW_X : NEW_PLUS)}<span>${open ? 'Close' : 'New'}</span></button>`;
 const NEW_ICONS = {
@@ -459,15 +459,15 @@ const NEW_ICONS = {
   survey: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   job: '<path d="M9.5 3.5h5l4.5 4.5-3 3-3.5-3.5H9.5z"/><path d="m11.5 8.5-8 8a1.6 1.6 0 0 0 2.3 2.3l8-8"/>',
 };
-// [key, label, allowed?] top to bottom, in the More menu's order
+// [key, label, allowed?] top to bottom; Client sits lowest, nearest the thumb
 const newItems = () => (typeof D === 'undefined' || !me ? [] : [
-  ['client', 'Client', canDo('clients.edit')],
+  ['expense', 'Expense', memberCan('/expenses') && !planLocked('/expenses') && typeof expenseForm === 'function'],
+  ['task', 'Task', typeof canCal === 'function' && canCal()],
+  ['survey', 'Site visit', typeof canSurvey === 'function' && canSurvey() && !planLocked('/jobs')],
+  ['invoice', 'Invoice', canDo('invoices') && !planLocked('/invoices')],
   ['quote', 'Quote', canDo('quotes') && !planLocked('/quotes')],
   ['job', 'Job', canDo('jobs.edit') && !planLocked('/jobs')],
-  ['invoice', 'Invoice', canDo('invoices') && !planLocked('/invoices')],
-  ['survey', 'Site visit', typeof canSurvey === 'function' && canSurvey() && !planLocked('/jobs')],
-  ['task', 'Task', typeof canCal === 'function' && canCal()],
-  ['expense', 'Expense', memberCan('/expenses') && !planLocked('/expenses') && typeof expenseForm === 'function'],
+  ['client', 'Client', canDo('clients.edit')],
 ].filter((x) => x[2]));
 // each row's icon: the More menu's own for that page (so both match), drawn here for Site visit and Task
 const newIcon = (k) => ({ client: iconOf('/clients'), quote: iconOf('/quotes'), job: iconOf('/jobs'), invoice: iconOf('/invoices'), expense: iconOf('/expenses') }[k] || NEW_ICONS[k]);
@@ -883,8 +883,8 @@ A.newSheet = () => {
   if ($('#newSheet')) return closeNewSheet();
   const list = newItems(); if (!list.length) return;
   const side = $('#side'); if (side.classList.contains('open')) { side.classList.remove('open'); const m = $('#bnav [data-act="toggleSide"]'); if (m) m.setAttribute('aria-expanded', 'false'); }
-  document.body.insertAdjacentHTML('beforeend', `<div id="newSheet" class="ns" role="dialog" aria-label="Create new"><div class="ns-h">New</div><div class="ns-list">${list.map(([k, l]) => `<button type="button" class="ns-i" data-act="newGo" data-k="${k}"><span class="nav-ic">${bico(newIcon(k))}</span><span>${l}</span></button>`).join('')}</div></div>`);
-  const sh = $('#newSheet'); sh.addEventListener('click', (e) => { if (e.target === sh) closeNewSheet(); });
+  document.body.insertAdjacentHTML('beforeend', `<div id="newSheet" class="ns" role="dialog" aria-label="Create new"><div class="ns-list">${list.map(([k, l]) => `<button type="button" class="ns-i" data-act="newGo" data-k="${k}"><span>${l}</span><span class="nav-ic">${bico(newIcon(k))}</span></button>`).join('')}</div></div>`);
+  const sh = $('#newSheet'); sh.addEventListener('click', (e) => { if (e.target === sh || e.target.classList.contains('ns-list')) closeNewSheet(); });
   const b = $('#bnav .bn-new'); if (b) b.outerHTML = NEW_BTN(true);
   const first = $('.ns-i', sh); if (first) first.focus({ preventScroll: true });
 };
