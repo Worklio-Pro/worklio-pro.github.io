@@ -753,11 +753,13 @@ function gvMissed(mail) {
 }
 function gvConfirm(mail) {
   if (mail.from !== 'forwarding-noreply@google.com') return false;
-  const code = (/\(#(\d{6,12})\)/.exec(mail.subject) || /confirmation code:\s*(\d{6,12})/i.exec(mail.body || '') || [])[1];
+  // Gmail sends a link to click (https://mail-settings.google.com/mail/vf-…); older emails had a number in the subject instead
+  const link = (/https:\/\/mail-settings\.google\.com\/mail\/vf-[^\s<>"')]+/.exec(String(mail.body || '').replace(/=\r?\n/g, '')) || [])[0] || '';
+  const code = (/\(#(\d{6,12})\)/.exec(mail.subject) || /confirmation code:\s*(\d{6,12})/i.exec(mail.body || '') || [])[1] || '';
   const who = mailAddrs(String(mail.subject).replace(/^.*receive mail from/i, ''))[0] || '';
-  if (!code) return false;
+  if (!code && !link) { callBoxLast.note = 'A Gmail forwarding email came without a link or code Worklio could read'; return false; }
   const t = gvTenant([who]); if (!t) { callBoxLast.note = `A Gmail forwarding code came for ${who || 'an unknown address'}, but no account has Google Voice set up for it yet (it’s checked again every minute)`; return false; }
-  tenancy.run(t, () => { const c = mcCfg(); c.gv.code = code; c.gv.codeAt = new Date().toISOString(); save(); }); callBoxLast.took++; return true;
+  tenancy.run(t, () => { const c = mcCfg(); c.gv.code = code; c.gv.link = link; c.gv.codeAt = new Date().toISOString(); save(); }); callBoxLast.took++; return true;
 }
 let callBoxBusy = false;
 async function checkCallBox() {
@@ -2407,7 +2409,7 @@ app.get('/api/missed-calls', async (req, res) => {
   const cfg = db.company.missedCall || {};
   res.json({ on: !!cfg.on, message: cfg.message || '', bookLink: !!cfg.bookLink, numbers: (cfg.numbers || []).map(mcPhone), companyPhone: last10(db.company.phone).length === 10 ? mcPhone(last10(db.company.phone)) : '',
     defaultMessage: MC_DEFAULT(db.company.name || tenancy.current().name), forwardTo: await voiceNumber(), ready: smsReady(),
-    gv: { on: !!(cfg.gv && cfg.gv.on), gmail: (cfg.gv && cfg.gv.gmail) || '', address: (callBox() || {}).address || '', code: cfg.gv && cfg.gv.code && Date.now() - Date.parse(cfg.gv.codeAt) < 7 * 86400e3 ? cfg.gv.code : '', lastAt: (cfg.gv && cfg.gv.lastAt) || '' }, calls: (db.missedCalls || []).slice(0, 10).map((x) => ({ ...x, client: (findClient(x.clientId) || {}).name || '' })) });
+    gv: { on: !!(cfg.gv && cfg.gv.on), gmail: (cfg.gv && cfg.gv.gmail) || '', address: (callBox() || {}).address || '', ...(cfg.gv && cfg.gv.codeAt && Date.now() - Date.parse(cfg.gv.codeAt) < 7 * 86400e3 ? { code: cfg.gv.code || '', link: cfg.gv.link || '' } : { code: '', link: '' }), lastAt: (cfg.gv && cfg.gv.lastAt) || '' }, calls: (db.missedCalls || []).slice(0, 10).map((x) => ({ ...x, client: (findClient(x.clientId) || {}).name || '' })) });
 });
 app.put('/api/missed-calls', (req, res) => {
   if (!tenancy.has('sms')) return res.status(403).json({ error: 'Text messages aren’t included in your plan' });
@@ -2419,7 +2421,7 @@ app.put('/api/missed-calls', (req, res) => {
   const old = (db.company.missedCall && db.company.missedCall.gv) || {}; const g = b.gv || {};
   const gmail = String(g.gmail || '').trim().toLowerCase().slice(0, 200);
   if (g.on && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail)) return res.status(400).json({ error: 'Enter the email address of the Google account your Google Voice number is on' });
-  const gv = { on: g.on === true, gmail, ...(old.gmail === gmail ? { code: old.code, codeAt: old.codeAt, lastAt: old.lastAt } : {}) }; // a new address waits for its own code
+  const gv = { on: g.on === true, gmail, ...(old.gmail === gmail ? { code: old.code, link: old.link, codeAt: old.codeAt, lastAt: old.lastAt } : {}) }; // a new address waits for its own code
   const cfg = { on, message, bookLink: b.bookLink === true, numbers, gv };
   if (on) {
     const mine = mcNumbers(cfg); const me = tenancy.current();
