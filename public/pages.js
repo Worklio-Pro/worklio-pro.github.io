@@ -5185,7 +5185,7 @@ A.poEmail = async (d, el) => {
   catch (x) { toast(x.message, true); }
   el.disabled = false; el.textContent = 'Email CSV';
 };
-let payView = { tab: 'overview', status: 'all', method: 'all', date: 'all', q: '', sort: 'date', dir: -1 };
+let payView = { mtab: 'payouts', tab: 'overview', status: 'all', method: 'all', date: 'all', q: '', sort: 'date', dir: -1 };
 PAGES['/payments'] = {
   title: 'Payments',
   async render(main) {
@@ -5264,10 +5264,16 @@ ${all.length ? '<div class="po-foot"><button type="button" class="link-btn" data
 ${pl.map((p) => `<tr><td><strong>${fmtDate(p.arrival)}</strong><div class="po-id">${esc(p.id)}</div></td><td>${p.method === 'instant' ? 'Instant' : 'Standard'}</td><td><span class="badge ${(PO_STATUS[p.status] || ['', 'sent'])[1]}">${esc((PO_STATUS[p.status] || [p.status])[0])}</span></td><td class="r"><strong>${money(p.amount)}</strong></td></tr>`).join('')
   || `<tr><td colspan="4" class="empty">${(S.payouts || []).length ? 'No payouts match these filters' : 'No payouts yet. Stripe pays out after your first online payments clear.'}</td></tr>`}</table></div></div></div>
 <div class="m-only">${poPhone}</div>`;
-    main.innerHTML = `<div class="head"><h1>Payments${S.connected && !S.loading && !S.failed ? ' <span class="badge paid pay-active">Active</span>' : ''}</h1><div class="actions">${admin ? '<a class="btn alt" href="/payments/settings" data-link>Settings</a>' : ''}${S.connected ? `<a class="btn alt" href="https://dashboard.stripe.com/disputes" target="_blank" rel="noopener">Disputes${S.disputes.open ? ` (${S.disputes.open})` : ''}</a>` : ''}</div></div>
+    // on a phone: Payouts and Manage tabs, like a bank app. Manage is the payment settings, with the payments list one tap away (Payment history)
+    const phone = deskMq.matches; const mt = v.mtab;
+    const manage = `${admin ? `<div class="card"><button type="button" class="pay-hist" data-act="payMTab" data-t="history"><span><strong>Payment history</strong><span class="muted">${rows.length} payment${rows.length === 1 ? '' : 's'} from clients</span></span><span aria-hidden="true">›</span></button></div>${paySettingsBody(S)}` : overview}`;
+    const phoneBody = mt === 'history' ? `<button type="button" class="link-btn pay-back" data-act="payMTab" data-t="manage">← Manage</button>\n${overview}`
+      : `<nav class="ptabs">${[['payouts', 'Payouts'], ['manage', 'Manage']].map(([k, l]) => `<button type="button" class="${mt === k ? 'on' : ''}" data-act="payMTab" data-t="${k}">${l}</button>`).join('')}</nav>\n${mt === 'manage' ? manage : payouts}`;
+    main.innerHTML = `<div class="head"><h1>Payments${S.connected && !S.loading && !S.failed ? ' <span class="badge paid pay-active">Active</span>' : ''}</h1><div class="actions m-hide">${admin ? '<a class="btn alt" href="/payments/settings" data-link>Settings</a>' : ''}${S.connected ? `<a class="btn alt" href="https://dashboard.stripe.com/disputes" target="_blank" rel="noopener">Disputes${S.disputes.open ? ` (${S.disputes.open})` : ''}</a>` : ''}</div></div>
 ${S.error ? `<div class="notice pay-note">Stripe’s details didn’t load (${esc(S.error)}). The list below is from your records. <button type="button" class="link-btn" data-act="payStripeRetry">Try again</button></div>` : S.partial ? '<div class="notice pay-note">Some details from Stripe didn’t load, so a few statuses or payout dates may be missing. <button type="button" class="link-btn" data-act="payStripeRetry">Try again</button></div>' : ''}
-<nav class="ptabs">${[['overview', 'Overview'], ['payouts', 'Payouts']].map(([k, l]) => `<button type="button" class="${v.tab === k ? 'on' : ''}" data-act="payTab" data-t="${k}">${l}</button>`).join('')}</nav>
-${v.tab === 'payouts' ? payouts : overview}`;
+${phone ? phoneBody : `<nav class="ptabs">${[['overview', 'Overview'], ['payouts', 'Payouts']].map(([k, l]) => `<button type="button" class="${v.tab === k ? 'on' : ''}" data-act="payTab" data-t="${k}">${l}</button>`).join('')}</nav>
+${v.tab === 'payouts' ? payouts : overview}`}`;
+    if (phone && v.mtab === 'manage') bindPaySettings(main);
     $$('.crow', main).forEach((r) => r.addEventListener('click', (e) => { if (!e.target.closest('a')) navigate('/payments/view?id=' + encodeURIComponent(r.dataset.id)); }));
     $$('[data-pv]', main).forEach((s) => s.addEventListener('change', (e) => { payView[e.target.dataset.pv] = e.target.value; refresh(); }));
     $$('[data-po]', main).forEach((s) => s.addEventListener('change', (e) => { poView[e.target.dataset.po] = e.target.value; PAGES['/payments'].render(main); }));
@@ -5275,6 +5281,7 @@ ${v.tab === 'payouts' ? payouts : overview}`;
   },
 };
 A.payTab = (d) => { payView.tab = d.t; refresh(); };
+A.payMTab = (d) => { payView.mtab = d.t; refresh(); window.scrollTo(0, 0); };
 A.payStatus = (d) => { payView.status = d.s; refresh(); };
 // "View N payouts": the dates and amounts Stripe expects, with a note that they can change
 A.viewPayouts = () => {
@@ -5286,19 +5293,16 @@ ${L.map((u) => `<tr><td>${when(u)}${u.inTransit ? `<div class="muted">On its way
 A.paySort = (d) => { if (payView.sort === d.k) payView.dir *= -1; else { payView.sort = d.k; payView.dir = d.k === 'client' || d.k === 'method' ? 1 : -1; } refresh(); };
 A.payInvoices = () => navigate('/invoices');
 
-PAGES['/payments/settings'] = {
-  title: 'Payment settings',
-  async render(main) {
-    const S = planHas('onlinePayments') ? await api('GET', '/api/payments/stripe').catch(() => ({ connected: false })) : { connected: false };
-    const P = { ...{ quoteCard: true, quoteAch: false, invoiceCard: true, invoiceAch: false, link: true, tips: false, notifyEmail: true, emailReceipts: true, disabled: false }, ...(company.paySettings || {}) };
-    const can = planHas('onlinePayments');
-    const sw = (k, label, note, icon, disabled) => `<label class="sw-row pay-sw">${icon ? `<span class="pay-ic" aria-hidden="true">${icon}</span>` : ''}<span class="grow">${label}${note ? `<small class="muted">${note}</small>` : ''}</span><input type="checkbox" class="sw" data-pay="${k}" ${P[k] ? 'checked' : ''} ${disabled ? 'disabled' : ''}><i></i></label>`;
-    const off = !can || P.disabled;
-    const methodRows = (kind) => sw(kind + 'Card', 'Card payments', 'Credit or debit cards, Apple Pay, or Google Pay', '💳', off)
-      + sw(kind + 'Ach', 'Bank payments (ACH)', S.connected ? 'Clients pay directly from their bank account. Turn on ACH Direct Debit in your Stripe account too.' : 'Clients pay directly from their bank account. Needs Stripe connected.', '🏦', off || !S.connected);
-    const bal = S.balance ? S.balance.pending + S.balance.available : 0;
-    main.innerHTML = `<div class="head"><div><a href="/payments" data-link class="muted">← Payments</a><h1>Payment settings</h1></div></div>
-<div class="pay-grid"><div>
+// the payment settings (client payment methods, notifications, payouts, disputes, rates): their own page, and the Manage tab on phones
+function paySettingsBody(S) {
+  const P = { ...{ quoteCard: true, quoteAch: false, invoiceCard: true, invoiceAch: false, link: true, tips: false, notifyEmail: true, emailReceipts: true, disabled: false }, ...(company.paySettings || {}) };
+  const can = planHas('onlinePayments');
+  const sw = (k, label, note, icon, disabled) => `<label class="sw-row pay-sw">${icon ? `<span class="pay-ic" aria-hidden="true">${icon}</span>` : ''}<span class="grow">${label}${note ? `<small class="muted">${note}</small>` : ''}</span><input type="checkbox" class="sw" data-pay="${k}" ${P[k] ? 'checked' : ''} ${disabled ? 'disabled' : ''}><i></i></label>`;
+  const off = !can || P.disabled;
+  const methodRows = (kind) => sw(kind + 'Card', 'Card payments', 'Credit or debit cards, Apple Pay, or Google Pay', '💳', off)
+    + sw(kind + 'Ach', 'Bank payments (ACH)', S.connected ? 'Clients pay directly from their bank account. Turn on ACH Direct Debit in your Stripe account too.' : 'Clients pay directly from their bank account. Needs Stripe connected.', '🏦', off || !S.connected);
+  const bal = S.balance ? S.balance.pending + S.balance.available : 0;
+  return `<div class="pay-grid"><div>
 ${!can ? '<div class="notice">Online payments aren’t included in your plan. You can still record cash, check and other payments on invoices.</div>' : !S.connected ? `<div class="notice">Set up card payments in <a href="/settings#payments" data-link>App Settings → Payments → Card payments</a> to take online payments. Until then, clients can’t pay by card.</div>` : ''}
 <div class="card"><h2>Client payments</h2>
 <h3 class="pay-h">Quote payments<small class="muted">Let clients pay deposits online when viewing quotes</small></h3>${methodRows('quote')}
@@ -5316,12 +5320,22 @@ ${S.connected ? `<div class="card"><h2>Disputes</h2><div class="pay-side"><div><
 <div class="card"><h2>Processing rates</h2><table class="pay-rates"><tr><td>Credit / debit cards</td><td class="r">2.9% + 30¢</td></tr><tr><td>Bank payments (ACH)</td><td class="r">0.8%, max $5</td></tr></table>
 <p class="muted" style="font-size:12px;margin:8px 0 0">Stripe’s standard US rates${S.feePercent ? `, plus a ${S.feePercent}% platform fee` : ''}. Your Stripe account shows your exact rates.</p></div>
 </aside></div>`;
-    $$('[data-pay]', main).forEach((c) => c.addEventListener('change', async () => {
-      try { company.paySettings = await api('PUT', '/api/payments/settings', { [c.dataset.pay]: c.checked }); toast('Saved'); } catch (err) { c.checked = !c.checked; toast(err.message, true); }
-    }));
+}
+function bindPaySettings(root) {
+  $$('[data-pay]', root).forEach((c) => c.addEventListener('change', async () => {
+    try { company.paySettings = await api('PUT', '/api/payments/settings', { [c.dataset.pay]: c.checked }); toast('Saved'); } catch (err) { c.checked = !c.checked; toast(err.message, true); }
+  }));
+}
+PAGES['/payments/settings'] = {
+  title: 'Payment settings',
+  async render(main) {
+    const S = planHas('onlinePayments') ? await api('GET', '/api/payments/stripe').catch(() => ({ connected: false })) : { connected: false };
+    main.innerHTML = `<div class="head"><div><a href="/payments" data-link class="muted">← Payments</a><h1>Payment settings</h1></div></div>
+${paySettingsBody(S)}`;
+    bindPaySettings(main);
   },
 };
-A.payTabPayouts = () => { payView.tab = 'payouts'; navigate('/payments'); };
+A.payTabPayouts = () => { payView.tab = 'payouts'; payView.mtab = 'payouts'; if (curPath() === '/payments') refresh(); else navigate('/payments'); };
 A.payDisable = async (d) => {
   const on = d.on === '1'; if (on && !confirm('Disable online payments? Clients won’t be able to pay quotes or invoices online until you turn them back on.')) return;
   company.paySettings = await api('PUT', '/api/payments/settings', { disabled: on }); toast(on ? 'Online payments disabled' : 'Online payments are back on'); refresh();
