@@ -3277,3 +3277,6 @@ body.p404-only #billingBar{display:none!important}
 /* the "i" beside All day and its pop-up */
 .ad-i{position:relative;display:inline-flex;vertical-align:middle;margin-left:6px}.ad-pop{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);z-index:60;width:260px;max-width:80vw;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card,#fff);color:var(--text,inherit);box-shadow:0 6px 20px rgba(0,0,0,.15);font-size:13px;font-weight:400;line-height:1.4;white-space:normal;text-align:left;cursor:default}
 .ad-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px}.ad-row>label{margin:0}.qc-ad{justify-self:center}.ad-row[hidden]{display:none}
+
+/* phones, while the keyboard is up: no tab bar (it floats over the box being typed in on iPhones); app.js sets body.kb-open */
+@media (max-width:760px){body.kb-open #bnav{display:none!important}}

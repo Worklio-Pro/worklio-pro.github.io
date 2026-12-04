@@ -389,6 +389,28 @@ function sideHtml(path) {
 }
 // bottom tab bar (phones): the first four main pages this member can open, then More for the full menu
 // its real height (it grows with the iPhone's home bar) as --bnav-h, so save bars sit right on top of it, with no gap
+// phones, while typing: the tab bar hides (body.kb-open), the box being typed in is kept in view above the keyboard (iPhones sometimes scroll
+// right past it), and once the keyboard closes the page gets a tiny scroll nudge so Safari puts bars stuck to the bottom back where they belong
+// (it can leave them halfway up the screen)
+(() => {
+  const vv = window.visualViewport; const phone = () => matchMedia('(max-width: 760px)').matches;
+  const typing = (el) => el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color|hidden|image)$/.test(el.type)));
+  const keepInView = () => {
+    const el = document.activeElement; if (!vv || !phone() || !typing(el)) return;
+    const r = el.getBoundingClientRect(); const top = vv.offsetTop + 70; const bottom = vv.offsetTop + vv.height - 12; // 70: clear of the top bar
+    const room = bottom - top; const want = Math.min(r.height, Math.max(room - 40, 60)); // a tall box: its top part, where the cursor usually is
+    if (r.top < top) window.scrollBy(0, r.top - top); else if (r.top + want > bottom) window.scrollBy(0, r.top + want - bottom);
+  };
+  let t = 0;
+  document.addEventListener('focusin', (e) => { if (!phone() || !typing(e.target)) return; clearTimeout(t); document.body.classList.add('kb-open'); setTimeout(keepInView, 350); });
+  document.addEventListener('focusout', () => {
+    clearTimeout(t); t = setTimeout(() => {
+      if (typing(document.activeElement)) return; document.body.classList.remove('kb-open');
+      const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); // Safari re-places fixed bars on a scroll
+    }, 120);
+  });
+  if (vv) { let r = 0; vv.addEventListener('resize', () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => { if (document.body.classList.contains('kb-open')) keepInView(); else { const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); } }); }); }
+})();
 if (window.ResizeObserver && document.getElementById('bnav')) new ResizeObserver(() => document.documentElement.style.setProperty('--bnav-h', document.getElementById('bnav').offsetHeight + 'px')).observe(document.getElementById('bnav'));
 const bico = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const BNAV = [
