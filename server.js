@@ -46,6 +46,7 @@ const forum = require('./lib/forum');
 const industries = require('./lib/industries');
 const marketplace = require('./lib/marketplace');
 const homeDepot = require('./lib/homedepot');
+const imap = require('./lib/imap'); // Missed-call text-back by email (Google Voice): the missed-call mailbox
 const slack = require('./lib/slack'); // App Marketplace → Slack: messages in the business's channel
 const push = require('./lib/push');
 const { db, uploadDir } = tenancy;
@@ -684,23 +685,28 @@ function callInbound(f) {
   if (!fwd) { callMiss(f, 'No forwarding number came with the call (someone called the number directly, or their carrier doesn’t pass it on)'); return ''; }
   const t = tenancy.platform().tenants.find((x) => x.status === 'active' && tenancy.run(x, () => { const c = mcCfg(); return !!c && mcNumbers(c).includes(fwd); }));
   if (!t) { callMiss(f, `No account has Missed-call text-back on for ${mcPhone(fwd)}`); return ''; }
+  return missedCall(t, caller, { to: mcPhone(fwd), callerName: f.CallerName, from: f.From });
+}
+// a missed call in account t, from a phone call forwarded by the business (to: the number they called) or a Google Voice email (to: 'Google Voice').
+// Returns what the caller hears (phone calls only)
+function missedCall(t, caller, { to, callerName = '', from = '' }) {
   return tenancy.run(t, () => {
-    const cfg = mcCfg(); const now = new Date(); const at = now.toISOString(); const name = db.company.name || t.name;
+    const cfg = mcCfg(); const now = new Date(); const at = now.toISOString(); const name = db.company.name || t.name; const toSay = to === 'Google Voice' ? 'your Google Voice number' : to;
     db.missedCalls = db.missedCalls || [];
-    const call = { id: uid(), at, from: caller ? mcPhone(caller) : 'Hidden number', forwardedFrom: mcPhone(fwd), clientId: '', status: '', detail: '' };
+    const call = { id: uid(), at, from: caller ? mcPhone(caller) : 'Hidden number', forwardedFrom: to, clientId: '', status: '', detail: '' };
     db.missedCalls.unshift(call); if (db.missedCalls.length > 200) db.missedCalls.length = 200;
     if (!caller) { call.status = 'skipped'; call.detail = 'The caller’s number was hidden'; save(); return `Thanks for calling ${name}. Sorry we missed you. Please call back or leave us a message another way.`; }
     let c = db.clients.find((x) => !x.archived && last10(x.phone) === caller) || db.clients.find((x) => hasNumber(x, caller)); let isNew = false;
     if (!c) {
-      const cn = String(f.CallerName || '').trim(); const nice = cn && !/^(unknown|wireless caller|unavailable|private)/i.test(cn) ? cn.toLowerCase().replace(/\b\w/g, (m) => m.toUpperCase()).slice(0, 100) : '';
+      const cn = String(callerName || '').trim(); const nice = cn && !/^(unknown|wireless caller|unavailable|private)/i.test(cn) ? cn.toLowerCase().replace(/\b\w/g, (m) => m.toUpperCase()).slice(0, 100) : '';
       c = { id: uid(), name: nice || `Caller ${mcPhone(caller)}`, email: '', phone: mcPhone(caller), address: '', company: '', tags: ['Missed call'], notes: 'Called and nobody answered; got a text back', portalToken: token(), createdAt: iso(now), smsConsent: { at, source: 'missed call' } };
       db.clients.push(c); isNew = true;
       db.requests = db.requests || [];
-      const r = { id: uid(), clientId: c.id, title: 'Missed call', details: `Called ${mcPhone(fwd)} and nobody answered. They were texted back.`, address: '', preferredDate: '', preferredTime: 'any', status: 'new', source: 'missed call', createdAt: at };
+      const r = { id: uid(), clientId: c.id, title: 'Missed call', details: `Called ${toSay} and nobody answered. They were texted back.`, address: '', preferredDate: '', preferredTime: 'any', status: 'new', source: 'missed call', createdAt: at };
       db.requests.push(r);
     }
     call.clientId = c.id;
-    db.notifications.unshift(smsInEntry(c, 'call', f.From, '', `Called ${mcPhone(fwd)} and nobody answered`));
+    db.notifications.unshift(smsInEntry(c, 'call', from || c.phone, '', `Called ${toSay} and nobody answered`));
     const recent = db.missedCalls.find((x) => x !== call && x.from === call.from && (x.status === 'sent' || x.status === 'sending') && now - new Date(x.at) < MC_DAY);
     const skip = c.smsStoppedAt ? 'They texted STOP, so no text was sent' : recent ? 'Already texted back in the last 24 hours' : '';
     const pushIt = (texted) => pushTo(usersWhoCan('clients.view'), 'request', { title: `Missed call from ${c.name}`, body: texted ? 'They were texted back. Their reply shows in Messages.' : `No text sent: ${skip.charAt(0).toLowerCase() + skip.slice(1)}`, url: messagesOn() ? `/messages?c=${c.id}` : `/clients/view?id=${c.id}` });
@@ -721,6 +727,51 @@ function callInbound(f) {
     return `Thanks for calling ${name}. Sorry we missed you. We've just sent you a text, so you can reply there.`;
   });
 }
+// ---------- Missed-call text-back by email, for Google Voice (which can't forward only the calls nobody answers) ----------
+// Google Voice → Settings → Calls → Get email alerts for missed calls emails the Google account ("New missed call from (832) 555-0123.",
+// from voice-noreply@google.com). A Gmail filter forwards those to the platform's missed-call mailbox (Alpha → Settings → Integrations →
+// Text messages (Twilio) → Missed-call mailbox), checked every minute. The Google account the email was forwarded from (its To, or Gmail's
+// X-Forwarded-For) says which business: the one whose Google Voice email (db.company.missedCall.gv.gmail) it is.
+// Gmail asks the mailbox to confirm a new forwarding address first: that email's code is shown on the business's card.
+const callBox = () => { const b = tenancy.platform().callBox; return b && b.address && b.host && b.user && b.pass ? b : null; };
+const mailAddrs = (v) => (String(v || '').toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []);
+const gvTenant = (emails) => tenancy.platform().tenants.find((x) => x.status === 'active' && tenancy.run(x, () => { const c = mcCfg(); return !!(c && c.gv && c.gv.on && c.gv.gmail && emails.includes(c.gv.gmail)); }));
+let callBoxLast = null; // { at, took, note, error } from the last check, for Alpha (not saved)
+function gvMissed(mail) {
+  const h = mail.headers || {}; const note = (n) => { callBoxLast.note = `${n} (“${String(mail.subject).slice(0, 80)}”)`; return false; };
+  if (mail.from !== 'voice-noreply@google.com') return false; // anything else in the mailbox is left alone
+  const auth = String(h['authentication-results'] || ''); if (/dkim=(fail|none)/i.test(auth) && !/dkim=pass[^;]*google\.com/i.test(auth)) return note('Skipped an email that didn’t really come from Google');
+  const sent = Date.parse(h.date || ''); if (sent && Date.now() - sent > 3 * 3600e3) return note('Skipped a missed-call email more than 3 hours old');
+  const owners = [...mailAddrs(h['x-forwarded-for']).slice(0, 1), ...mailAddrs(h.to), ...mailAddrs(h['delivered-to'])];
+  const t = gvTenant(owners); if (!t) return note(`No account has Google Voice set up for ${owners[0] || 'the Google account it came from'}`);
+  const num = (x) => { const m = /(\+?1[\s.-]?)?\(?(\d{3})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})/.exec(String(x || '')); return m ? m[2] + m[3] + m[4] : ''; };
+  const caller = num(String(mail.subject).replace(/^.*missed call from/i, '')) || num(String(mail.body || '').replace(/^[\s\S]*?missed a call from/i, ''));
+  const nameIn = /missed call from\s+([^(\d+][^.]*?)\.?\s*$/i.exec(mail.subject); // a contact's name instead of a number
+  tenancy.run(t, () => { const c = mcCfg(); c.gv.lastAt = new Date().toISOString(); save(); });
+  if (!caller) { tenancy.run(t, () => { db.missedCalls = db.missedCalls || []; db.missedCalls.unshift({ id: uid(), at: new Date().toISOString(), from: nameIn ? nameIn[1].trim().slice(0, 60) : 'Unknown', forwardedFrom: 'Google Voice', clientId: '', status: 'skipped', detail: 'Google Voice didn’t include the caller’s number (callers saved in your Google contacts show by name)' }); save(); }); callBoxLast.took++; return true; }
+  missedCall(t, caller, { to: 'Google Voice', from: '+1' + caller }); callBoxLast.took++; return true;
+}
+function gvConfirm(mail) {
+  if (mail.from !== 'forwarding-noreply@google.com') return false;
+  const code = (/\(#(\d{6,12})\)/.exec(mail.subject) || /confirmation code:\s*(\d{6,12})/i.exec(mail.body || '') || [])[1];
+  const who = mailAddrs(String(mail.subject).replace(/^.*receive mail from/i, ''))[0] || '';
+  if (!code) return false;
+  const t = gvTenant([who]); if (!t) { callBoxLast.note = `A Gmail forwarding code came for ${who || 'an unknown address'}, but no account has Google Voice set up for it`; return false; }
+  tenancy.run(t, () => { const c = mcCfg(); c.gv.code = code; c.gv.codeAt = new Date().toISOString(); save(); }); callBoxLast.took++; return true;
+}
+let callBoxBusy = false;
+async function checkCallBox() {
+  const box = callBox(); if (!box || callBoxBusy) return; callBoxBusy = true; const P = tenancy.platform();
+  const prev = callBoxLast; callBoxLast = { at: new Date().toISOString(), took: 0, note: '', error: '' };
+  try {
+    const at = box.at || {};
+    at.mc = await imap.fetchTagged(box, 'missed call', gvMissed, at.mc || {});
+    at.fc = await imap.fetchTagged(box, 'Forwarding Confirmation', gvConfirm, at.fc || {});
+    if (P.callBox && JSON.stringify(P.callBox.at || {}) !== JSON.stringify(at)) { P.callBox.at = at; tenancy.savePlatform(); }
+  } catch (e) { callBoxLast.error = e.message; console.error('missed-call mailbox:', e.message); } finally { callBoxBusy = false; }
+  if (!callBoxLast.note && prev) callBoxLast.note = prev.note;
+}
+const callBoxView = () => { const b = tenancy.platform().callBox || {}; return { address: b.address || '', host: b.host || '', port: b.port || 993, user: b.user || '', hasPass: !!b.pass, ready: !!callBox(), last: callBoxLast }; };
 // the number businesses forward their calls to: Send from if it's a number, else the first number on the Twilio account (looked up once)
 let mcVoiceNo = null;
 async function voiceNumber() {
@@ -2355,7 +2406,8 @@ const smsLog = () => (db.notifications || []).filter((n) => n.channel === 'sms' 
 app.get('/api/missed-calls', async (req, res) => {
   const cfg = db.company.missedCall || {};
   res.json({ on: !!cfg.on, message: cfg.message || '', bookLink: !!cfg.bookLink, numbers: (cfg.numbers || []).map(mcPhone), companyPhone: last10(db.company.phone).length === 10 ? mcPhone(last10(db.company.phone)) : '',
-    defaultMessage: MC_DEFAULT(db.company.name || tenancy.current().name), forwardTo: await voiceNumber(), ready: smsReady(), calls: (db.missedCalls || []).slice(0, 10).map((x) => ({ ...x, client: (findClient(x.clientId) || {}).name || '' })) });
+    defaultMessage: MC_DEFAULT(db.company.name || tenancy.current().name), forwardTo: await voiceNumber(), ready: smsReady(),
+    gv: { on: !!(cfg.gv && cfg.gv.on), gmail: (cfg.gv && cfg.gv.gmail) || '', address: (callBox() || {}).address || '', code: cfg.gv && cfg.gv.code && Date.now() - Date.parse(cfg.gv.codeAt) < 7 * 86400e3 ? cfg.gv.code : '', lastAt: (cfg.gv && cfg.gv.lastAt) || '' }, calls: (db.missedCalls || []).slice(0, 10).map((x) => ({ ...x, client: (findClient(x.clientId) || {}).name || '' })) });
 });
 app.put('/api/missed-calls', (req, res) => {
   if (!tenancy.has('sms')) return res.status(403).json({ error: 'Text messages aren’t included in your plan' });
@@ -2364,10 +2416,15 @@ app.put('/api/missed-calls', (req, res) => {
   const bad = raw.find((s) => last10(s).length !== 10); if (bad) return res.status(400).json({ error: `“${bad}” isn’t a 10-digit phone number` });
   const numbers = [...new Set(raw.map(last10))].slice(0, 5);
   const message = String(b.message || '').trim().slice(0, 300);
-  const cfg = { on, message, bookLink: b.bookLink === true, numbers };
+  const old = (db.company.missedCall && db.company.missedCall.gv) || {}; const g = b.gv || {};
+  const gmail = String(g.gmail || '').trim().toLowerCase().slice(0, 200);
+  if (g.on && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail)) return res.status(400).json({ error: 'Enter the email address of the Google account your Google Voice number is on' });
+  const gv = { on: g.on === true, gmail, ...(old.gmail === gmail ? { code: old.code, codeAt: old.codeAt, lastAt: old.lastAt } : {}) }; // a new address waits for its own code
+  const cfg = { on, message, bookLink: b.bookLink === true, numbers, gv };
   if (on) {
     const mine = mcNumbers(cfg); const me = tenancy.current();
-    if (!mine.length) return res.status(400).json({ error: 'Add the phone number that forwards your calls (or a phone number in Company Profile)' });
+    if (gv.on && tenancy.platform().tenants.some((x) => x.id !== me.id && x.status === 'active' && tenancy.run(x, () => { const c = mcCfg(); return !!(c && c.gv && c.gv.on && c.gv.gmail === gmail); }))) return res.status(400).json({ error: 'Another business already uses that Google account for missed calls. Contact support if it’s yours.' });
+    if (!mine.length && !gv.on) return res.status(400).json({ error: 'Add the phone number that forwards your calls (or a phone number in Company Profile)' });
     const taken = tenancy.platform().tenants.find((x) => x.id !== me.id && x.status === 'active' && tenancy.run(x, () => { const c = mcCfg(); return !!c && mcNumbers(c).some((n) => mine.includes(n)); }));
     if (taken) return res.status(400).json({ error: 'Another business already uses one of these numbers for missed calls. Contact support if it’s yours.' });
   }
@@ -7684,6 +7741,7 @@ const platformApp = require('./lib/platform')({
   planProduct, // the Stripe product for a plan (Alpha → an account → Subscription → Change plan)
   planItem, seatItem, seatParams, extraCount, extraLines, matrixItem, addonItem, syncSeats, // a subscription’s plan line, extra logins line and add-on lines
   dataImport, // Alpha → an account → Import data
+  callBoxView, checkCallBox, // Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call mailbox (Google Voice)
 });
 // the visitor's own address. On SiteGround (and most hosts) the app sits behind the host's proxy, so every request arrives from the proxy's
 // address and login limits would lump all visitors together. When the request comes from this machine or a private network (the proxy),
@@ -7790,6 +7848,7 @@ const jobPostsMonthly = () => { for (const t of tenancy.platform().tenants) if (
 // Marketing → Plan: the Monday batch of suggested posts, and approved posts going out at their time
 let planBusy = false;
 const planTick = async () => { if (planBusy) return; planBusy = true; try { for (const t of tenancy.platform().tenants) if (t.status === 'active') await tenancy.run(t, async () => { try { await mkPlan.tick(); } catch (e) { console.error('marketing plan:', e.message); } }); } finally { planBusy = false; } };
+setTimeout(speed.job('Missed-call mailbox', checkCallBox), 15e3); setInterval(speed.job('Missed-call mailbox', checkCallBox), 60e3); // Google Voice missed-call emails (Missed-call text-back)
 setTimeout(speed.job('Marketing plan', planTick), 60e3); setInterval(speed.job('Marketing plan', planTick), 60e3);
 // domains set up through Cloudflare: every 5 minutes, any not working yet is checked, and the owner is emailed once it is (no need to press Check)
 async function syncCfDomains() {
