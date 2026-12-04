@@ -673,7 +673,10 @@ function twilioHook(req, res, p) {
 // One text per caller every 24 hours. Calls nobody can be matched to are kept in Alpha → Settings → Integrations → Text messages (Twilio).
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const MC_DEFAULT = (name) => `Hi, this is ${name}. Sorry we missed your call! How can we help? Reply to this text and we'll get right back to you.`;
-const mcCfg = () => (tenancy.has('sms') && db.company.missedCall && db.company.missedCall.on ? db.company.missedCall : null);
+// Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call text-back: off unless turned on (Dec 4 2026: parked until businesses ask for it).
+// Off: the App Settings card is hidden, no missed call is texted back, and the Google Voice mailbox isn't checked. Saved settings are kept
+const mcOn = () => tenancy.platform().missedCallsOn === true;
+const mcCfg = () => (mcOn() && tenancy.has('sms') && db.company.missedCall && db.company.missedCall.on ? db.company.missedCall : null);
 const mcNumbers = (cfg) => [...new Set([last10(db.company.phone), ...((cfg && cfg.numbers) || [])].filter((n) => n.length === 10))];
 const mcPhone = (key) => `(${key.slice(0, 3)}) ${key.slice(3, 6)}-${key.slice(6)}`;
 const MC_DAY = 24 * 3600 * 1000;
@@ -763,7 +766,7 @@ function gvConfirm(mail) {
 }
 let callBoxBusy = false;
 async function checkCallBox() {
-  const box = callBox(); if (!box || callBoxBusy) return; callBoxBusy = true; const P = tenancy.platform();
+  const box = callBox(); if (!box || callBoxBusy || !mcOn()) return; callBoxBusy = true; const P = tenancy.platform();
   const prev = callBoxLast; callBoxLast = { at: new Date().toISOString(), took: 0, note: '', error: '' };
   try {
     const at = box.at || {};
@@ -2405,6 +2408,7 @@ app.get('/api/notifications', (req, res) => res.json(db.notifications));
 // through smsInbound); a conversation is the client's texts, oldest first. Answers go out through Twilio, never the sender's phone ----------
 const smsLog = () => (db.notifications || []).filter((n) => n.channel === 'sms' && n.clientId); // newest first
 // App Settings → General → Missed-call text-back: the settings, the number to forward to, and the last calls
+app.use('/api/missed-calls', (req, res, next) => (mcOn() ? next() : res.status(404).json({ error: 'Missed-call text-back isn’t available', off: true })));
 app.get('/api/missed-calls', async (req, res) => {
   const cfg = db.company.missedCall || {};
   res.json({ on: !!cfg.on, message: cfg.message || '', bookLink: !!cfg.bookLink, numbers: (cfg.numbers || []).map(mcPhone), companyPhone: last10(db.company.phone).length === 10 ? mcPhone(last10(db.company.phone)) : '',
@@ -7743,7 +7747,7 @@ const platformApp = require('./lib/platform')({
   planProduct, // the Stripe product for a plan (Alpha → an account → Subscription → Change plan)
   planItem, seatItem, seatParams, extraCount, extraLines, matrixItem, addonItem, syncSeats, // a subscription’s plan line, extra logins line and add-on lines
   dataImport, // Alpha → an account → Import data
-  callBoxView, checkCallBox, // Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call mailbox (Google Voice)
+  callBoxView, checkCallBox, mcOn, // Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call mailbox (Google Voice)
 });
 // the visitor's own address. On SiteGround (and most hosts) the app sits behind the host's proxy, so every request arrives from the proxy's
 // address and login limits would lump all visitors together. When the request comes from this machine or a private network (the proxy),
