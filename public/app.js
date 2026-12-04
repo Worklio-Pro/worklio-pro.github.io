@@ -393,7 +393,8 @@ function sideHtml(path) {
 }
 // bottom tab bar (phones): the first four main pages this member can open, then More for the full menu
 // its real height (it grows with the iPhone's home bar) as --bnav-h, so save bars sit right on top of it, with no gap
-// phones, while typing: the tab bar hides (body.kb-open), the box being typed in is kept in view above the keyboard (iPhones sometimes scroll
+// phones, while the keyboard is up: the tab bar hides (body.kb-open; only while the keyboard really shows, so a page or pop-up that
+// puts the cursor in its first box keeps the tab bar), the box being typed in is kept in view above the keyboard (iPhones sometimes scroll
 // right past it), and once the keyboard closes the page gets a tiny scroll nudge so Safari puts bars stuck to the bottom back where they belong
 // (it can leave them halfway up the screen)
 (() => {
@@ -405,15 +406,20 @@ function sideHtml(path) {
     const room = bottom - top; const want = Math.min(r.height, Math.max(room - 40, 60)); // a tall box: its top part, where the cursor usually is
     if (r.top < top) window.scrollBy(0, r.top - top); else if (r.top + want > bottom) window.scrollBy(0, r.top + want - bottom);
   };
+  // the keyboard is up when the visible part of the screen is well short of the screen's full height (tallest seen, per orientation).
+  // Without visualViewport (old browsers), typing in a box counts as the keyboard being up, as before
+  let full = { w: 0, h: 0 };
+  const kbUp = () => { if (!vv) return true; const w = window.innerWidth; if (w !== full.w) full = { w, h: 0 }; full.h = Math.max(full.h, window.innerHeight, vv.height); return full.h - vv.height > 150; };
+  const kbSync = () => { const on = phone() && typing(document.activeElement) && kbUp(); document.body.classList.toggle('kb-open', on); return on; };
   let t = 0;
-  document.addEventListener('focusin', (e) => { if (!phone() || !typing(e.target)) return; clearTimeout(t); document.body.classList.add('kb-open'); setTimeout(keepInView, 350); });
+  document.addEventListener('focusin', (e) => { if (!phone() || !typing(e.target)) return; clearTimeout(t); kbSync(); setTimeout(() => { kbSync(); keepInView(); }, 350); });
   document.addEventListener('focusout', () => {
     clearTimeout(t); t = setTimeout(() => {
       if (typing(document.activeElement)) return; document.body.classList.remove('kb-open');
       const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); // Safari re-places fixed bars on a scroll
     }, 120);
   });
-  if (vv) { let r = 0; vv.addEventListener('resize', () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => { if (document.body.classList.contains('kb-open')) keepInView(); else { const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); } }); }); }
+  if (vv) { let r = 0; vv.addEventListener('resize', () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => { const was = document.body.classList.contains('kb-open'); if (kbSync()) keepInView(); else if (was || !typing(document.activeElement)) { const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); } }); }); }
 })();
 if (window.ResizeObserver && document.getElementById('bnav')) new ResizeObserver(() => document.documentElement.style.setProperty('--bnav-h', document.getElementById('bnav').offsetHeight + 'px')).observe(document.getElementById('bnav'));
 const bico = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -895,7 +901,7 @@ A.newGo = (d) => {
   if (to) return navigate(to);
   if (d.k === 'expense') return expenseForm();
   // Task and Site visit: the calendar's quick pop-up (date, time, client, team), on that tab
-  if (d.k === 'task' || d.k === 'survey') { scQuick({ date: ymd(new Date()), startTime: '09:00', endTime: '10:00' }, 8, 60); const t = $(`.qc-tabs [data-k="${d.k}"]`); if (t) t.click(); }
+  if (d.k === 'task' || d.k === 'survey') { scQuick({ date: ymd(new Date()), startTime: '09:00', endTime: '10:00' }, 8, 60); const t = $(`.qc-tabs [data-k="${d.k}"]`); if (t) t.click(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } // no keyboard until a box is tapped, so the tab bar stays
 };
 A.p404Back = () => (history.length > 1 ? history.back() : navigate('/business-overview'));
 document.addEventListener('click', (e) => {
