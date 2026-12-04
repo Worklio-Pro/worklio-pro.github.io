@@ -3587,7 +3587,7 @@ function docPdfIn(kind, d) {
   // the client
   pdf.text(L, y, tx(q ? 'PREPARED FOR' : 'BILL TO'), { size: 9, bold: true, color: soft }); y += 16;
   pdf.text(L, y, c.company ? `${c.name} (${c.company})` : c.name || '', { size: 11, bold: true }); y += 15;
-  for (const t of [c.address, c.email, c.phone ? fmtUsPhone(c.phone) : ''].filter(Boolean)) y = pdf.para(L, y, t, 300, { size: 10, color: gray, lineHeight: 14 });
+  for (const t of [d.address || c.address, c.email, c.phone ? fmtUsPhone(c.phone) : ''].filter(Boolean)) y = pdf.para(L, y, t, 300, { size: 10, color: gray, lineHeight: 14 });
   const title = q ? d.title : d.subject; if (title) { y += 12; y = pdf.para(L, y, title, R - L, { size: 14, bold: true, lineHeight: 18 }); }
   // line items
   const cQty = 392; const cUnit = 474; const descW = (showQty || showUnit ? 300 : 400);
