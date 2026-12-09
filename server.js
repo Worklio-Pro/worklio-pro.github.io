@@ -2158,13 +2158,15 @@ app.post('/api/auth/password', (req, res) => {
 // Google Calendar, Outlook and Apple Calendar subscribe to /cal/<token>.ics and fetch it again every few hours. It's one-way: changes made here show there.
 // u.calFeed = { token, scope: 'mine' (visits assigned to their team member) | 'all' (everyone's, needs the Calendar permission), createdAt, fetchedAt }
 // Never prices; the client's phone only for logins that can see clients. Paused or ended accounts stop serving it (see the account middleware)
+// u.calShare = { token, createdAt, fetchedAt }: a second, separate link to give someone else (a partner, family). Always just this login's own work,
+// and only the basics: date, time, title and address. No client, phone, job number, notes or link back. Turning it off or replacing it leaves calFeed alone
 const feedOk = (u) => can(u, 'schedule') || can(u, 'jobs.view');
 const feedScope = (u) => (u.calFeed && u.calFeed.scope === 'all' && can(u, 'schedule') ? 'all' : 'mine');
+const feedLinks = (f) => { const url = `${baseUrl()}/cal/${f.token}.ics`; const webcal = url.replace(/^https?:/, 'webcal:'); return { url, webcal, google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`, createdAt: f.createdAt, fetchedAt: f.fetchedAt || null }; };
 function feedView(u) {
-  const f = u.calFeed; const st = staffOfUser(u); const base = { allowed: feedOk(u), canAll: can(u, 'schedule'), hasStaff: !!st };
+  const f = u.calFeed; const st = staffOfUser(u); const base = { allowed: feedOk(u), canAll: can(u, 'schedule'), hasStaff: !!st, share: u.calShare ? { on: true, ...feedLinks(u.calShare) } : { on: false } };
   if (!f) return { ...base, on: false };
-  const url = `${baseUrl()}/cal/${f.token}.ics`; const webcal = url.replace(/^https?:/, 'webcal:');
-  return { ...base, on: true, scope: feedScope(u), url, webcal, google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`, createdAt: f.createdAt, fetchedAt: f.fetchedAt || null };
+  return { ...base, on: true, scope: feedScope(u), ...feedLinks(f) };
 }
 const feedUser = (req) => { const u = currentUser(req); if (!u) return null; if (!feedOk(u)) throw Object.assign(new Error('Your access level doesn’t include the calendar. Ask the account owner.'), { status: 403 }); return u; };
 const feedRoute = (fn) => (req, res) => { try { const u = feedUser(req); if (!u) return res.status(401).json({ error: 'Please log in' }); fn(u, req.body || {}); save(); res.json(feedView(u)); } catch (e) { res.status(e.status || 500).json({ error: e.message }); } };
@@ -2175,6 +2177,11 @@ app.post('/api/auth/calendar-feed', feedRoute((u, b) => { // turn it on, or chan
 }));
 app.post('/api/auth/calendar-feed/reset', feedRoute((u) => { if (!u.calFeed) throw Object.assign(new Error('Your calendar link isn’t on'), { status: 400 }); Object.assign(u.calFeed, { token: crypto.randomBytes(24).toString('hex'), createdAt: new Date().toISOString(), fetchedAt: null }); }));
 app.delete('/api/auth/calendar-feed', feedRoute((u) => { delete u.calFeed; }));
+// the share link (u.calShare): on, new link, off. Separate from the login's own link above
+const newShare = () => ({ token: crypto.randomBytes(24).toString('hex'), createdAt: new Date().toISOString() });
+app.post('/api/auth/calendar-feed/share', feedRoute((u) => { u.calShare = u.calShare || newShare(); }));
+app.post('/api/auth/calendar-feed/share/reset', feedRoute((u) => { if (!u.calShare) throw Object.assign(new Error('Your share link isn’t on'), { status: 400 }); u.calShare = newShare(); }));
+app.delete('/api/auth/calendar-feed/share', feedRoute((u) => { delete u.calShare; }));
 
 // iCalendar text (RFC 5545): escape text, fold lines at 75 bytes, CRLF endings
 const icsText = (s) => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
@@ -2201,26 +2208,30 @@ function icsEvent({ uid: id, date, to, start, end, summary, location, descriptio
   L.push('END:VEVENT'); return L;
 }
 // what goes in the feed: from 60 days back to 400 days ahead; cancelled jobs and finished tasks are left out
-function calendarFeed(u) {
-  const scope = feedScope(u); const st = staffOfUser(u); const mine = (ids) => scope === 'all' || (!!st && (ids || []).includes(st.id));
+// basic (the share link): just this login's own work, each with only its date, time, title and address
+function calendarFeed(u, basic) {
+  const scope = basic ? 'mine' : feedScope(u); const st = staffOfUser(u); const mine = (ids) => scope === 'all' || (!!st && (ids || []).includes(st.id));
   const from = addDaysYmd(localNow().date, -60); const until = addDaysYmd(localNow().date, 400); const inRange = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && d >= from && d <= until;
   const host = tenancy.hostOnly(new URL(baseUrl()).host); const phones = can(u, 'clients.view');
   const names = (ids) => (ids || []).map((id) => (db.staff.find((s) => s.id === id) || {}).name).filter(Boolean).join(', ');
   const clientLines = (c) => (c ? [`Client: ${c.name}`, ...(phones && c.phone ? [`Phone: ${c.phone}`] : [])] : []);
   const timed = (x) => (x.anytime || !x.startTime ? {} : { start: x.startTime, end: x.endTime });
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${icsText(tenancy.platform().settings.productName || 'Worklio Pro')}//Calendar feed//EN`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    `X-WR-CALNAME:${icsText(tenancy.platform().settings.productName || 'Worklio Pro')}`, // the name calendar apps give it when it's added (people can rename it there) `X-WR-CALDESC:${icsText(scope === 'all' ? 'Everyone’s jobs, tasks and events' : 'Your jobs, tasks and events')}`,
+    `X-WR-CALNAME:${icsText(basic ? `${u.name || 'Work'} schedule` : tenancy.platform().settings.productName || 'Worklio Pro')}`, // the name calendar apps give it when it's added (people can rename it there) `X-WR-CALDESC:${icsText(scope === 'all' ? 'Everyone’s jobs, tasks and events' : 'Your jobs, tasks and events')}`,
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   if (feedOk(u)) {
     for (const j of db.jobs) {
-      if (j.status === 'cancelled' || !mine(j.staffIds)) continue; const c = findClient(j.clientId); const days = calDays(j, 'jobs');
+      if (j.status === 'cancelled' || !mine(j.staffIds)) continue; const c = basic ? null : findClient(j.clientId); const days = calDays(j, 'jobs');
       days.forEach((d, n) => { if (!inRange(d)) return; const jd = jobAt(j, d); const many = days.length > 1 ? ` (${hasVisits(j) ? 'visit' : 'day'} ${n + 1} of ${days.length})` : '';
-        L.push(...icsEvent({ uid: n ? `job-${j.id}-${d}@${host}` : `job-${j.id}@${host}`, date: d, ...timed(jd), summary: (c ? `${j.title || 'Job'} · ${c.name}` : j.title || 'Job') + many, location: j.address,
+        const uid = n ? `job-${j.id}-${d}@${host}` : `job-${j.id}@${host}`;
+        if (basic) { L.push(...icsEvent({ uid, date: d, ...timed(jd), summary: (j.title || 'Job') + many, location: j.address })); return; }
+        L.push(...icsEvent({ uid, date: d, ...timed(jd), summary: (c ? `${j.title || 'Job'} · ${c.name}` : j.title || 'Job') + many, location: j.address,
           description: [`Job #${j.number}${j.status === 'completed' ? ' (completed)' : ''}`, ...clientLines(c), ...(scope === 'all' && names(j.staffIds) ? [`Team: ${names(j.staffIds)}`] : []), ...(j.description ? ['', j.description] : []), '', `${baseUrl()}/jobs/edit?id=${j.id}`].join('\n'),
           url: `${baseUrl()}/jobs/edit?id=${j.id}` })); });
     }
     for (const [col, word] of [['tasks', 'Task'], ['events', '']]) for (const x of db[col] || []) {
-      if (x.done || !inRange(x.date) || !mine(x.staffIds)) continue; const c = findClient(x.clientId);
+      if (x.done || !inRange(x.date) || !mine(x.staffIds)) continue; const c = basic ? null : findClient(x.clientId);
+      if (basic) { L.push(...icsEvent({ uid: `${col}-${x.id}@${host}`, date: x.date, ...timed(x), summary: `${word ? word + ': ' : ''}${x.title}`, location: x.address })); continue; }
       L.push(...icsEvent({ uid: `${col}-${x.id}@${host}`, date: x.date, ...timed(x), summary: `${word ? word + ': ' : ''}${x.title}${c ? ` · ${c.name}` : ''}`, location: x.address,
         description: [...clientLines(c), ...(scope === 'all' && names(x.staffIds) ? [`Team: ${names(x.staffIds)}`] : []), ...(x.description ? ['', x.description] : [])].join('\n').trim() }));
     }
@@ -2232,11 +2243,13 @@ function calendarFeed(u) {
   L.push('END:VCALENDAR'); return L.map(icsFold).join('\r\n') + '\r\n';
 }
 app.get('/cal/:token.ics', (req, res) => {
-  const t = String(req.params.token || ''); const u = /^[0-9a-f]{48}$/.test(t) && db.users.find((x) => x.calFeed && x.calFeed.token === t);
+  const t = String(req.params.token || ''); const ok = /^[0-9a-f]{48}$/.test(t);
+  let u = ok && db.users.find((x) => x.calFeed && x.calFeed.token === t); let basic = false; // the login's own link
+  if (!u) { u = ok && db.users.find((x) => x.calShare && x.calShare.token === t); basic = !!u; } // or the share link it gave someone
   if (!u || !u.passwordHash || staffBlocked(u)) { res.statusCode = 404; return res.end('Calendar not found'); } // turned off, reset, or the login was removed or deactivated
-  const today = localNow().date; if (u.calFeed.fetchedAt !== today) { u.calFeed.fetchedAt = today; save(); } // "Last checked" on Preferences (a day is enough; calendars fetch often)
+  const f = basic ? u.calShare : u.calFeed; const today = localNow().date; if (f.fetchedAt !== today) { f.fetchedAt = today; save(); } // "Last checked" on Preferences (a day is enough; calendars fetch often)
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8'); res.setHeader('Content-Disposition', 'inline; filename="calendar.ics"'); res.setHeader('Cache-Control', 'private, max-age=900');
-  res.end(calendarFeed(u));
+  res.end(calendarFeed(u, basic));
 });
 
 app.use('/uploads', (req, res, next) => { // each account's own uploads folder

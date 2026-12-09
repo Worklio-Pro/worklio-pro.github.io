@@ -4764,17 +4764,27 @@ async function pushOffHere() {
 }
 // calendar link: this login's private iCal feed (server.js, calendarFeed), for Google Calendar, Outlook and Apple Calendar
 const calScopeRows = (F, cur) => !F.canAll ? '' : `<div class="choose-list" role="radiogroup" aria-label="What the calendar shows">${[['mine', 'Just my work', 'Jobs, tasks and events you’re assigned to, and your time off'], ['all', 'Everyone’s schedule', 'Every team member’s jobs, tasks and events, with who’s on each']].map(([v, l, s]) => `<label class="choose-row"><input type="radio" name="calScope" value="${v}" ${cur === v ? 'checked' : ''}><span><strong>${l}</strong><small class="muted" style="display:block">${s}</small></span></label>`).join('')}</div>`;
+// share link: a separate link to give someone else (a partner, family). Only this login's own work, with just the date, time, title and address
+function shareCard(S) {
+  const head = '<h3 style="margin:18px 0 4px">Share your schedule</h3><p class="muted">A separate link to give someone else, like your partner, so your work shows in their calendar. It has only the date, time, title and address of your own jobs, tasks and events, plus your time off. No client names, phone numbers, notes or prices.</p>';
+  if (!S.on) return `${head}<button type="button" class="btn alt" id="shareOn">Get a share link</button>`;
+  return `${head}
+<div class="copy-row"><input readonly value="${esc(S.url)}" onclick="this.select()" aria-label="Your share link"><button type="button" class="btn alt sm" data-act="copyInput">Copy</button></div>
+<p class="muted" style="font-size:13px">Send this link to them. On an iPhone they add it in <strong>Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add Subscribed Calendar</strong>. In Google Calendar on a computer: <strong>Other calendars → + → From URL</strong>. Anyone with this link can see these basics, so if it gets out, get a new one. ${S.fetchedAt ? `Last checked by a calendar app: ${esc(fmtDate(S.fetchedAt))}.` : 'No calendar app has checked it yet.'}</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"><button type="button" class="btn alt sm" id="shareReset">Get a new share link</button><button type="button" class="btn alt sm" id="shareOff">Turn off sharing</button></div>`;
+}
 function calCard(F) {
   const noStaff = !F.hasStaff && (F.on ? F.scope : 'mine') === 'mine' ? `<div class="notice">Your login isn’t linked to a team member, so no work is assigned to you and your calendar will be empty.${F.canAll ? ' Choose <strong>Everyone’s schedule</strong>, or ask' : ' Ask'} the account owner to link you in Manage Team.</div>` : '';
   const head = '<h2>Calendar link</h2><p class="muted">See your work in Google Calendar, Outlook or Apple Calendar. Changes you make here show there on their own. It only goes one way: change jobs here, not in your calendar app.</p>';
-  if (!F.on) return `${head}${noStaff}${calScopeRows(F, 'mine')}<button type="button" class="btn" id="calOn">Get my calendar link</button>`;
+  const share = shareCard(F.share || { on: false });
+  if (!F.on) return `${head}${noStaff}${calScopeRows(F, 'mine')}<button type="button" class="btn" id="calOn">Get my calendar link</button>${share}`;
   return `${head}${noStaff}
 <div style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px"><a class="btn" href="${esc(F.google)}" target="_blank" rel="noopener">Add to Google Calendar</a><a class="btn alt" href="${esc(F.webcal)}">Add to Apple Calendar or Outlook</a></div>
 <p class="muted" style="margin:0">Or copy your link and paste it into your calendar app (in Outlook on the web: <strong>Add calendar → Subscribe from web</strong>; in Google Calendar on a computer: <strong>Other calendars → + → From URL</strong>).</p>
 <div class="copy-row"><input readonly value="${esc(F.url)}" onclick="this.select()" aria-label="Your calendar link"><button type="button" class="btn alt sm" data-act="copyInput">Copy</button></div>
 <p class="muted" style="font-size:13px">Keep this link to yourself: anyone who has it can see your schedule. Google Calendar checks for changes every few hours, so a change can take up to a day to show there. Apple Calendar and Outlook check more often. ${F.fetchedAt ? `Last checked by a calendar app: ${esc(fmtDate(F.fetchedAt))}.` : 'No calendar app has checked it yet.'}</p>
 ${calScopeRows(F, F.scope)}
-<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"><button type="button" class="btn alt sm" id="calReset">Get a new link</button><button type="button" class="btn alt sm" id="calOff">Turn off</button></div>`;
+<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"><button type="button" class="btn alt sm" id="calReset">Get a new link</button><button type="button" class="btn alt sm" id="calOff">Turn off</button></div>${share}`;
 }
 function wireCal(box, F) {
   box.innerHTML = calCard(F);
@@ -4784,6 +4794,9 @@ function wireCal(box, F) {
   if (F.on) box.querySelectorAll('input[name=calScope]').forEach((r) => r.addEventListener('change', () => call('POST', '/api/auth/calendar-feed', { scope: r.value }, 'Saved. Your calendar shows the change the next time it checks.')));
   $('#calReset', box)?.addEventListener('click', () => { if (confirm('Get a new link? The old one stops working, so you’ll need to add the new one to your calendar app again (and remove the old calendar there).')) call('POST', '/api/auth/calendar-feed/reset', {}, 'New link ready. Add it to your calendar app.'); });
   $('#calOff', box)?.addEventListener('click', () => { if (confirm('Turn off your calendar link? Your calendar app stops getting your work. Remove the calendar there too.')) call('DELETE', '/api/auth/calendar-feed', null, 'Calendar link turned off'); });
+  $('#shareOn', box)?.addEventListener('click', () => call('POST', '/api/auth/calendar-feed/share', {}, 'Your share link is ready. Copy it and send it to them.'));
+  $('#shareReset', box)?.addEventListener('click', () => { if (confirm('Get a new share link? The old one stops working, so whoever you shared it with will need the new one.')) call('POST', '/api/auth/calendar-feed/share/reset', {}, 'New share link ready. Send it to them.'); });
+  $('#shareOff', box)?.addEventListener('click', () => { if (confirm('Turn off your share link? Whoever has it stops seeing your schedule. Your own calendar link keeps working.')) call('DELETE', '/api/auth/calendar-feed/share', null, 'Share link turned off'); });
 }
 const apCard = (t, label, cur) => `<button type="button" class="ap-card ${cur === t ? 'on' : ''}" data-act="setTheme" data-t="${t}" aria-pressed="${cur === t}"><span class="ap-pic ap-${t}" aria-hidden="true">${t === 'system' ? '<i class="ap-half"></i>' : ''}<b></b><b></b><u></u><u></u></span><span class="ap-name">${label}</span></button>`;
 PAGES['/settings/preferences'] = {
