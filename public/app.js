@@ -2976,10 +2976,11 @@ function quoteOptionsEditor(form, d) {
     $$('.qo-ch', form).forEach((el) => { el.hidden = !opts || status.value !== 'approved'; });
   };
   const syncSelects = () => $$('.item-row', form).forEach((r) => {
-    let s = $('.iopt', r);
+    let s = $('.iopt', r); const fresh = !s;
     if (!opts) { if (s) s.closest('.qi-opt').remove(); return; }
     if (!s) { $('.qi-desc', r).insertAdjacentHTML('beforebegin', '<label class="fl qi-opt"><span>Option</span><select class="iopt"></select></label>'); s = $('.iopt', r); }
-    const v = s.value || r.dataset.opt || ''; s.innerHTML = `<option value="">All options</option>${opts.map((o, i) => `<option value="${o.id}">${esc(nameOf(o, i))}</option>`).join('')}`; s.value = opts.some((o) => o.id === v) ? v : '';
+    // the saved option only seeds a new dropdown; once it exists its own value wins, so "All options" (empty) sticks
+    const v = fresh ? r.dataset.opt || '' : s.value; s.innerHTML = `<option value="">All options</option>${opts.map((o, i) => `<option value="${o.id}">${esc(nameOf(o, i))}</option>`).join('')}`; s.value = opts.some((o) => o.id === v) ? v : '';
   });
   const shownId = () => (opts ? (status.value === 'approved' && opts.some((o) => o.id === ch.value) ? ch.value : opts.some((o) => o.id === rec) ? rec : opts[0].id) : '');
   form._optFilter = (items) => (opts ? items.filter((i) => !i.opt || i.opt === shownId()) : items);
