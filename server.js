@@ -6023,8 +6023,9 @@ function jobProfit(from, to, want = null) {
 // ---------- Profit box (invoice and job pages): gross, tax, materials, labor, card fees, net profit and margin ----------
 // For anyone whose role opens Reports (owner, admins, managers by default). Labor is a total only: each person's pay rate stays with the owner and admins.
 // Materials & expenses are the expenses linked to the job(s) plus the Product lines (at their unit cost); with neither, an estimate from the line items'
-// unit costs (only lines priced as cost + markup have a cost of their own). An invoice for part of a job (one of several invoices) carries its share of the job's costs, by revenue.
-const linesCost = (items) => round2((items || []).filter((x) => !x.lateFee && !x.matrix && lineCost(x) > 0 && Number(x.price) > lineCost(x)).reduce((s, x) => s + (Number(x.qty) || 0) * lineCost(x), 0));
+// Product lines (other lines are services, not materials). An invoice for part of a job (one of several invoices) carries its share of the job's costs, by revenue.
+// only Product lines count as materials: a line that isn't saved as a Product in Products & services (or is saved as a Service) is a service
+const linesCost = (items) => productsCost(items);
 function profitBox(b) {
   const actual = round2((b.expenses || 0) + (b.products || 0));
   const materials = actual > 0 ? { amount: actual, expenses: round2(b.expenses || 0), products: round2(b.products || 0), source: 'actual' } : b.estimate > 0 ? { amount: round2(b.estimate), source: 'lines' } : { amount: 0, source: 'none' };
@@ -6054,14 +6055,9 @@ app.get('/api/invoices/:id/profit', async (req, res) => {
     tips: (inv.payments || []).reduce((s, p) => s + (Number(p.tip) || 0), 0), products: productsCost(inv.items), estimate: linesCost(inv.items), fees: f.amount, feesPending: f.pending,
     paid: paidOn(inv, c), balance: c.balanceDue, jobs: jobRows }));
 });
-// a quote's estimated profit: its lines' costs (Products at cost, lines priced as cost + markup at their cost), no labor (time is clocked on
+// a quote's estimated profit: its Product lines at cost (any other line is a service, not materials), no labor (time is clocked on
 // jobs), and Stripe's fee on a deposit paid by card. With Good / Better / Best, the option the client chose (else the recommended one).
-function quoteLinesCost(items) {
-  let on = false; let sum = 0;
-  for (const i of items || []) { if (i.lateFee) continue; if (!i.mx) on = catalogProduct(i.desc); if (i.matrix) continue;
-    const cost = i.mx ? Number(i.cost ?? i.price) || 0 : lineCost(i); const qty = Number(i.qty) || 0; if (on || (cost > 0 && Number(i.price) > cost)) sum += qty * cost; }
-  return round2(sum);
-}
+const quoteLinesCost = (items) => productsCost(items); // Product lines at cost; every other line is a service
 app.get('/api/quotes/:id/profit', async (req, res) => {
   const q = db.quotes.find((x) => x.id === req.params.id); if (!q) return res.status(404).json({ error: 'Quote not found' });
   const card = q.depositMethod === 'stripe' && /^pi_/.test(q.depositReference || '');
