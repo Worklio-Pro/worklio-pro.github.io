@@ -1492,18 +1492,19 @@ PAGES['/expenses'] = {
     const lmStart = ymd(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1));
     const sum = (l) => l.reduce((s, e) => s + (Number(e.amount) || 0), 0);
     const thisMonth = sum(D.expenses.filter((e) => e.date >= mStart)); const lastMonth = sum(D.expenses.filter((e) => e.date >= lmStart && e.date < mStart));
-    const general = D.expenses.filter((e) => !e.jobId);
+    const general = D.expenses.filter((e) => !e.jobId && !e.quoteId);
     const since = { month: mStart, last: lmStart, year: yStart }[v.date] || ''; const until = v.date === 'last' ? mStart : '';
-    const jobLabel = (id) => { const j = byId(D.jobs, id); return j ? `<a href="/jobs/edit?id=${j.id}" data-link>${esc(`${j.number} · ${j.title}`)}</a>` : '<span class="muted">General</span>'; };
-    const base = D.expenses.filter((e) => (!expJob || (expJob === 'none' ? !e.jobId : e.jobId === expJob)) && (!since || e.date >= since) && (!until || e.date < until)
-      && (!v.q || [e.vendor, e.description, e.category, e.bizCat, (byId(D.jobs, e.jobId) || {}).number, money(e.amount)].join(' ').toLowerCase().includes(v.q.toLowerCase())));
+    const jobLabel = (id, qid) => { const j = byId(D.jobs, id); const q = !j && qid && byId(D.quotes, qid);
+      return j ? `<a href="/jobs/edit?id=${j.id}" data-link>${esc(`${j.number} · ${j.title}`)}</a>` : q ? `<a href="/quotes/view?id=${q.id}" data-link>${esc(`Quote ${q.number}${q.title ? ' · ' + q.title : ''}`)}</a>` : '<span class="muted">General</span>'; };
+    const base = D.expenses.filter((e) => (!expJob || (expJob === 'none' ? !e.jobId && !e.quoteId : e.jobId === expJob)) && (!since || e.date >= since) && (!until || e.date < until)
+      && (!v.q || [e.vendor, e.description, e.category, e.bizCat, (byId(D.jobs, e.jobId) || {}).number, (byId(D.quotes, e.quoteId) || {}).number, money(e.amount)].join(' ').toLowerCase().includes(v.q.toLowerCase())));
     const list = base.filter((e) => v.cat === 'all' || e.category === v.cat);
     const key = { date: (e) => e.date, category: (e) => e.category || '', vendor: (e) => (e.vendor || '').toLowerCase(), amount: (e) => Number(e.amount) || 0 }[v.sort];
     list.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * v.dir || b.date.localeCompare(a.date));
     const th = (k, label, cls = '') => `<th class="${cls}"><button class="th-btn" data-act="expSort" data-k="${k}">${label} <span class="sort ${v.sort === k ? 'on' : ''}">${v.sort === k ? (v.dir > 0 ? '▲' : '▼') : '⇅'}</span></button></th>`;
     const cats = [...new Set([...CATS, ...D.expenses.map((e) => e.category)])].filter((c) => c && (c === v.cat || base.some((e) => e.category === c)));
     const row = (e) => `<tr class="crow" data-act="editExpense" data-id="${e.id}" title="Edit expense"><td class="cl-nowrap">${fmtDate(e.date)}</td><td><span class="tag">${esc(e.category)}</span></td>
-<td><strong>${esc(e.vendor || '—')}</strong>${e.description ? `<div class="muted sm-l">${esc(e.description)}</div>` : ''}</td><td>${jobLabel(e.jobId)}${e.bizCat ? ` <span class="svc-cat">${esc(e.bizCat)}</span>` : ''}</td><td class="r"><strong>${money(e.amount)}</strong></td></tr>`;
+<td><strong>${esc(e.vendor || '—')}</strong>${e.description ? `<div class="muted sm-l">${esc(e.description)}</div>` : ''}</td><td>${jobLabel(e.jobId, e.quoteId)}${e.bizCat ? ` <span class="svc-cat">${esc(e.bizCat)}</span>` : ''}</td><td class="r"><strong>${money(e.amount)}</strong></td></tr>`;
     // newest first: a heading for each month with its total
     let body = '';
     if (v.sort === 'date' && v.dir < 0) { let m = ''; list.forEach((e) => { const k = e.date.slice(0, 7); if (k !== m) { m = k; const inM = list.filter((x) => x.date.slice(0, 7) === k);
@@ -1525,15 +1526,17 @@ ${list.length ? `<div class="lmore"><span>${list.length} expense${list.length ==
     let t; $('#eq').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(async () => { expView.q = e.target.value; await refresh(); const q = $('#eq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); });
   },
 };
+// quotes an expense can be logged to: not archived and not yet a job (a quote that's a job takes its expenses on the job), plus the one it's on
+const expQuotes = (x) => (D.quotes || []).filter((q) => q.id === x.quoteId || (!q.archived && !D.jobs.some((j) => j.quoteId === q.id)));
 function expenseForm(x) {
   x = x || {};
   const mb = modal(x.id ? 'Edit expense' : 'Log expense', `<form><div class="row"><label>Date<input type="date" name="date" required value="${esc(x.date || ymd(new Date()))}"></label><label>Amount ($)<input name="amount" type="number" step="0.01" min="0" required value="${x.amount ?? ''}"></label></div>
 <div class="row"><label>Category<select name="category">${CATS.map((c) => `<option ${x.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label>Vendor / payee<input name="vendor" value="${esc(x.vendor)}"></label></div>
 <label>Description<input name="description" value="${esc(x.description)}"></label>
-<label>Project (job)<select name="jobId"><option value="">General business expense</option>${D.jobs.map((j) => `<option value="${j.id}" ${x.jobId === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title + ' (' + clientName(j.clientId) + ')')}</option>`).join('')}</select></label>
+<label>Project (job or quote)<select name="link"><option value="">General business expense</option>${D.jobs.length ? `<optgroup label="Jobs">${D.jobs.map((j) => `<option value="job:${j.id}" ${x.jobId === j.id ? 'selected' : ''}>${esc(j.number + ' · ' + j.title + ' (' + clientName(j.clientId) + ')')}</option>`).join('')}</optgroup>` : ''}${expQuotes(x).length ? `<optgroup label="Quotes">${expQuotes(x).map((q) => `<option value="quote:${q.id}" ${!x.jobId && x.quoteId === q.id ? 'selected' : ''}>${esc('Quote ' + q.number + (q.title ? ' · ' + q.title : '') + ' (' + clientName(q.clientId) + ')')}</option>`).join('')}</optgroup>` : ''}</select></label>
 ${svcCats().length || x.bizCat ? catField('bizCat', x.bizCat, 'Counts toward', 'A products & services category, for its own reports. Leave empty for the whole business (or the job’s category when a job is picked).') : ''}
 <div class="foot">${x.id ? `<button type="button" class="btn danger" data-act="delExpense" data-id="${x.id}">Delete</button>` : ''}<button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save</button></div></form>`);
-  $('form', mb).addEventListener('submit', async (e) => { e.preventDefault(); const b = Object.fromEntries(new FormData(e.target)); b.jobId = b.jobId || null; x.id ? await api('PUT', '/api/expenses/' + x.id, b) : await api('POST', '/api/expenses', b); closeModal(); toast('Expense saved'); refresh(); });
+  $('form', mb).addEventListener('submit', async (e) => { e.preventDefault(); const b = Object.fromEntries(new FormData(e.target)); const [k, id] = String(b.link || '').split(':'); delete b.link; b.jobId = k === 'job' ? id : null; b.quoteId = k === 'quote' ? id : null; x.id ? await api('PUT', '/api/expenses/' + x.id, b) : await api('POST', '/api/expenses', b); closeModal(); toast('Expense saved'); refresh(); });
 }
 A.newExpense = () => expenseForm(); A.editExpense = (d) => expenseForm(byId(D.expenses, d.id));
 A.expCat = (d) => { expView = { ...expView, cat: d.c }; refresh(); };

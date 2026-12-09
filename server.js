@@ -2246,6 +2246,14 @@ app.use('/uploads', (req, res, next) => { // each account's own uploads folder
 });
 app.use(express.static(path.join(__dirname, 'public')));
 
+// an expense is for a job or a quote (or neither): a quote that's gone keeps no link; one already turned into a job goes on that job
+function expenseLink(e) {
+  if (!e.jobId) e.jobId = null;
+  const q = e.quoteId && db.quotes.find((x) => x.id === e.quoteId); if (!q) { delete e.quoteId; return; }
+  if (!e.jobId) { const j = db.jobs.find((x) => x.quoteId === q.id); if (j) e.jobId = j.id; }
+}
+// a job made from a quote takes the expenses logged to that quote
+const quoteExpensesToJob = (q, job) => { for (const e of db.expenses || []) if (e.quoteId === q.id && !e.jobId) e.jobId = job.id; };
 const COLLECTIONS = ['clients', 'services', 'staff', 'quotes', 'jobs', 'invoices', 'expenses', 'photos', 'tasks', 'events'];
 // a task or event on Schedules: what it is and when (a whole day when anytime)
 function calItemProblem(b, partial) {
@@ -2841,13 +2849,13 @@ app.post('/api/:col', (req, res, next) => {
       if (hasOptions(q) && !q.chosenOption) return res.status(400).json({ error: 'Mark the quote approved with the option the client picked first' });
       if (!Array.isArray(b.items) || !b.items.length) Object.assign(doc, { items: quoteItems(q), taxRate: q.taxRate, discountType: q.discountType, discountValue: q.discountValue, discountName: q.discountName || '' });
       if (!doc.address) doc.address = q.address || '';
-      if (q.status !== 'approved') q.status = 'approved';
+      if (q.status !== 'approved') q.status = 'approved'; quoteExpensesToJob(q, doc);
     } else delete doc.quoteId;
     if (Array.isArray(doc.items)) { if (doc.taxRate === undefined) doc.taxRate = db.company.taxRate; computeTotals(doc); }
     autoForms(doc, (currentUser(req) || {}).name);
   }
   if (['jobs', 'tasks', 'events'].includes(col)) { cleanAllDay(doc, col); const bad = allDayClash(doc, col); if (bad) return res.status(400).json({ error: bad }); }
-  if (col === 'expenses') { doc.amount = Number(b.amount) || 0; doc.bizCat = cleanCat(b.bizCat); }
+  if (col === 'expenses') { doc.amount = Number(b.amount) || 0; doc.bizCat = cleanCat(b.bizCat); expenseLink(doc); }
   if (col === 'services') { doc.price = Number(b.price) || 0; doc.cost = Math.max(0, Number(b.cost) || 0); doc.category = cleanCat(b.category); homeDepot.clean(doc); catMaps.delete(db.services); }
   db[col].push(doc); if (col === 'invoices') attachReferralCredits(doc); save(); if (col === 'clients') optInText(doc).catch(() => {}); if (col === 'jobs') pushScheduleChange(null, doc, currentUser(req));
   res.status(201).json(col === 'invoices' ? withStatus(doc) : col === 'jobs' && isMemberReq(req) ? jobForMember(doc) : col === 'clients' && isMemberReq(req) ? clientForMember(doc) : doc);
@@ -2923,7 +2931,7 @@ app.put('/api/:col/:id', (req, res, next) => {
     if ((doc.payments || []).length) settleInvoice(doc);
   }
   if (col === 'staff' && isOwnerStaff(doc) && doc.status === 'deactivated') return res.status(400).json({ error: 'The account owner can’t be deactivated' });
-  if (col === 'expenses') { doc.amount = Number(doc.amount) || 0; doc.bizCat = cleanCat(doc.bizCat); }
+  if (col === 'expenses') { doc.amount = Number(doc.amount) || 0; doc.bizCat = cleanCat(doc.bizCat); expenseLink(doc); }
   if (col === 'services') { doc.price = Number(doc.price) || 0; doc.cost = Math.max(0, Number(doc.cost) || 0); doc.category = cleanCat(doc.category); homeDepot.clean(doc); catMaps.delete(db.services); }
   if (col === 'quotes' && was.signature && !doc.signature) removeSignatureFile(was);
   if (col === 'jobs' && doc.status === 'completed' && was.status !== 'completed' && tenancy.has('jobForms')) { // a checklist that has to be finished first
@@ -3415,7 +3423,7 @@ app.post('/api/quotes/:id/convert-to-job', (req, res) => {
   const job = { id: uid(), number: nextNumber('jobs'), clientId: q.clientId, title: q.title || 'Job from ' + q.number, description: qItems.map((i, k) => (i.matrix ? '' : `${i.qty} x ${i.mx ? `${(qItems.slice(0, k).reverse().find((h) => h.matrix) || {}).desc || ''} (${i.desc})`.trim() : i.desc}`)).filter(Boolean).join(', '), date: req.body.date || daysFromNow(1), startTime: req.body.startTime || '09:00', endTime: req.body.endTime || '11:00', anytime: !!req.body.anytime, allDay: !!req.body.allDay, staffIds: req.body.staffIds || [], status: 'scheduled', quoteId: q.id, address: q.address || (c ? c.address : ''), createdAt: iso(new Date()), items: qItems, taxRate: q.taxRate, discountType: q.discountType, discountValue: q.discountValue };
   computeTotals(job); autoForms(job, (currentUser(req) || {}).name);
   cleanAllDay(job, 'jobs'); { const bad = allDayClash(job, 'jobs'); if (bad) return res.status(400).json({ error: bad }); }
-  db.jobs.push(job); if (q.status !== 'approved') q.status = 'approved'; save(); pushScheduleChange(null, job, currentUser(req)); res.status(201).json(job);
+  db.jobs.push(job); if (q.status !== 'approved') q.status = 'approved'; quoteExpensesToJob(q, job); save(); pushScheduleChange(null, job, currentUser(req)); res.status(201).json(job);
 });
 
 app.post('/api/jobs/:id/create-invoice', (req, res) => {
@@ -6064,12 +6072,13 @@ app.get('/api/quotes/:id/profit', async (req, res) => {
   if (card && q.depositStripeFee == null && stripeKey()) await Promise.race([keepFee(q, 'depositStripeFee', q.depositReference), new Promise((r) => setTimeout(r, 6000))]);
   const o = shownOption(q); const items = o ? optionItems(q, o.id) : q.items;
   const paid = q.depositPaidAt ? Math.max(0, (Number(q.depositPaidAmount ?? q.depositFee) || 0) - refundedOf(q.depositRefunds)) : 0;
+  const qExp = round2(db.expenses.filter((e) => e.quoteId === q.id).reduce((s, e) => s + (Number(e.amount) || 0), 0)); // expenses logged to the quote
   const box = profitBox({ revenue: (Number(q.subtotal) || 0) - (Number(q.discount) || 0), gross: Number(q.subtotal) || 0, discount: Number(q.discount) || 0, tax: Number(q.tax) || 0, tips: 0,
-    expenses: 0, products: 0, estimate: quoteLinesCost(items), labor: 0, hours: 0, unrated: 0, fees: Number(q.depositStripeFee) || 0, feesPending: card && q.depositStripeFee == null ? 1 : 0,
+    expenses: qExp, products: qExp ? quoteLinesCost(items) : 0, estimate: quoteLinesCost(items), labor: 0, hours: 0, unrated: 0, fees: Number(q.depositStripeFee) || 0, feesPending: card && q.depositStripeFee == null ? 1 : 0,
     paid, balance: 0, jobs: [] });
   // Good / Better / Best: every option side by side (the deposit's card fee goes with the option it was paid on, the shown one)
   const options = !o ? [] : q.options.map((x) => { const t = (q.optionTotals || {})[x.id] || {}; const rev = (Number(t.subtotal) || 0) - (Number(t.discount) || 0);
-    const mat = quoteLinesCost(optionItems(q, x.id)); const fee = x.id === o.id ? Number(q.depositStripeFee) || 0 : 0; const profit = round2(rev - mat - fee);
+    const mat = round2(quoteLinesCost(optionItems(q, x.id)) + qExp); const fee = x.id === o.id ? Number(q.depositStripeFee) || 0 : 0; const profit = round2(rev - mat - fee);
     return { id: x.id, name: x.name, total: round2(rev), materials: mat, profit, margin: rev ? Math.round(profit / rev * 1000) / 10 : null, shown: x.id === o.id, recommended: x.id === q.recommended, chosen: x.id === q.chosenOption }; });
   res.json({ ...box, timesheets: false, quote: true, option: o ? o.name : '', options });
 });
@@ -6331,12 +6340,12 @@ const REPORTS = {
       note: 'Every client on a service plan.' };
   },
   expenses(from, to) {
-    const rows = db.expenses.filter((e) => inRange(e.date, from, to)).map((e) => { const j = e.jobId && db.jobs.find((x) => x.id === e.jobId);
-      return { date: day(e.date), category: e.category || 'Other', vendor: e.vendor || '', description: e.description || '', job: j ? `${j.number} ${j.title || ''}`.trim() : '', ...(j ? { 'job$': jobLink(j) } : {}), client: j ? cName(j.clientId) : '', amount: round2(Number(e.amount) || 0) }; })
+    const rows = db.expenses.filter((e) => inRange(e.date, from, to)).map((e) => { const j = e.jobId && db.jobs.find((x) => x.id === e.jobId); const q = !j && e.quoteId && db.quotes.find((x) => x.id === e.quoteId);
+      return { date: day(e.date), category: e.category || 'Other', vendor: e.vendor || '', description: e.description || '', job: j ? `${j.number} ${j.title || ''}`.trim() : q ? `Quote ${q.number} ${q.title || ''}`.trim() : '', ...(j ? { 'job$': jobLink(j) } : q ? { 'job$': qLink(q) } : {}), client: j ? cName(j.clientId) : q ? cName(q.clientId) : '', amount: round2(Number(e.amount) || 0) }; })
       .sort((a, b) => b.date.localeCompare(a.date));
     const cats = {}; rows.forEach((r) => { cats[r.category] = (cats[r.category] || 0) + r.amount; }); const top = Object.entries(cats).sort((a, b) => b[1] - a[1])[0];
     return { dated: true, rows, chart: chartOf(from, to, [{ name: 'Expenses', pts: rows.map((r) => [r.date, r.amount]) }]), side: breakdown('By category', rows, 'category', 'amount'), stats: [['Expenses', rMoney(rows.reduce((s, r) => s + r.amount, 0)), rows.length + ' logged'], ['On jobs', rMoney(rows.filter((r) => r.job).reduce((s, r) => s + r.amount, 0))], ['Biggest category', top ? top[0] : '—', top ? rMoney(top[1]) : '']],
-      columns: [{ k: 'date', l: 'Date', t: 'date' }, { k: 'category', l: 'Category' }, { k: 'vendor', l: 'Vendor' }, { k: 'description', l: 'Description' }, { k: 'job', l: 'Job' }, { k: 'client', l: 'Client' }, { k: 'amount', l: 'Amount', t: 'money', sum: 1 }],
+      columns: [{ k: 'date', l: 'Date', t: 'date' }, { k: 'category', l: 'Category' }, { k: 'vendor', l: 'Vendor' }, { k: 'description', l: 'Description' }, { k: 'job', l: 'Job or quote' }, { k: 'client', l: 'Client' }, { k: 'amount', l: 'Amount', t: 'money', sum: 1 }],
       note: 'Every expense logged in these dates.' };
   },
 };
