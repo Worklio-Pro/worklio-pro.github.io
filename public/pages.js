@@ -1358,7 +1358,7 @@ PAGES['/settings/import-export'] = {
   },
 };
 A.exportServices = () => downloadCsv('products-services.csv', [['Name', 'Description', 'Type', 'Price', 'Unit', 'Category'], ...D.services.map((s) => [s.name, s.description || '', svcType(s), s.price, s.unit || '', s.category || ''])]);
-A.exportExpenses = () => downloadCsv('expenses.csv', [['Date', 'Vendor', 'Description', 'Category', 'Amount', 'Job'], ...D.expenses.map((e) => [e.date, e.vendor || '', e.description || '', e.category || '', e.amount, (byId(D.jobs, e.jobId) || {}).number || ''])]);
+A.exportExpenses = () => downloadCsv('expenses.csv', [['Date', 'Vendor', 'Description', 'Category', 'Amount', 'Job', 'Hours', 'Hourly rate'], ...D.expenses.map((e) => [e.date, e.vendor || '', e.description || '', e.category || '', e.amount, (byId(D.jobs, e.jobId) || {}).number || '', e.hours || '', e.hours ? e.rate : ''])]);
 A.exportTimesheets = async () => {
   const from = $('#ieFrom').value; const to = $('#ieTo').value; if (!from || !to || from > to) return toast('Choose a From date on or before the To date', true);
   const T = await api('GET', `/api/time?from=${encodeURIComponent(new Date(from + 'T00:00').toISOString())}&to=${encodeURIComponent(tsAdd(new Date(to + 'T00:00'), 1).toISOString())}`);
@@ -1510,7 +1510,7 @@ PAGES['/expenses'] = {
     const th = (k, label, cls = '') => `<th class="${cls}"><button class="th-btn" data-act="expSort" data-k="${k}">${label} <span class="sort ${v.sort === k ? 'on' : ''}">${v.sort === k ? (v.dir > 0 ? '▲' : '▼') : '⇅'}</span></button></th>`;
     const cats = [...new Set([...CATS, ...D.expenses.map((e) => e.category)])].filter((c) => c && (c === v.cat || base.some((e) => e.category === c)));
     const row = (e) => `<tr class="crow" data-act="editExpense" data-id="${e.id}" title="Edit expense"><td class="cl-nowrap">${fmtDate(e.date)}</td><td><span class="tag">${esc(e.category)}</span></td>
-<td><strong>${esc(e.vendor || '—')}</strong>${e.description ? `<div class="muted sm-l">${esc(e.description)}</div>` : ''}</td><td>${jobLabel(e.jobId, e.quoteId)}${e.bizCat ? ` <span class="svc-cat">${esc(e.bizCat)}</span>` : ''}</td><td class="r"><strong>${money(e.amount)}</strong></td></tr>`;
+<td><strong>${esc(e.vendor || '—')}</strong>${e.hours || e.description ? `<div class="muted sm-l">${esc([e.hours ? subLine(e) : '', e.description || ''].filter(Boolean).join(' · '))}</div>` : ''}</td><td>${jobLabel(e.jobId, e.quoteId)}${e.bizCat ? ` <span class="svc-cat">${esc(e.bizCat)}</span>` : ''}</td><td class="r"><strong>${money(e.amount)}</strong></td></tr>`;
     // newest first: a heading for each month with its total
     let body = '';
     if (v.sort === 'date' && v.dir < 0) { let m = ''; list.forEach((e) => { const k = e.date.slice(0, 7); if (k !== m) { m = k; const inM = list.filter((x) => x.date.slice(0, 7) === k);
@@ -1544,7 +1544,7 @@ ${svcCats().length || x.bizCat ? catField('bizCat', x.bizCat, 'Counts toward', '
 <div class="foot">${x.id ? `<button type="button" class="btn danger" data-act="delExpense" data-id="${x.id}">Delete</button>` : ''}<button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save</button></div></form>`);
   $('form', mb).addEventListener('submit', async (e) => { e.preventDefault(); const b = Object.fromEntries(new FormData(e.target)); const [k, id] = String(b.link || '').split(':'); delete b.link; b.jobId = k === 'job' ? id : null; b.quoteId = k === 'quote' ? id : null; x.id ? await api('PUT', '/api/expenses/' + x.id, b) : await api('POST', '/api/expenses', b); closeModal(); toast('Expense saved'); refresh(); });
 }
-A.newExpense = () => expenseForm(); A.editExpense = (d) => expenseForm(byId(D.expenses, d.id));
+A.newExpense = () => expenseForm(); A.editExpense = (d) => { const x = byId(D.expenses, d.id); const j = x && x.hours && byId(D.jobs, x.jobId); return j ? subForm(j, x) : expenseForm(x); }; // subcontractor hours: hours × rate
 A.expCat = (d) => { expView = { ...expView, cat: d.c }; refresh(); };
 A.expSort = (d) => { expView.dir = expView.sort === d.k ? -expView.dir : (['date', 'amount'].includes(d.k) ? -1 : 1); expView.sort = d.k; refresh(); };
 A.delExpense = async (d) => { if (!confirm('Delete this expense?')) return; await api('DELETE', '/api/expenses/' + d.id); closeModal(); refresh(); };

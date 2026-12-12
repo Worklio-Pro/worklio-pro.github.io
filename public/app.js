@@ -4461,7 +4461,7 @@ ${textSec('instructions', 'Instructions', j.description, 'Add instructions for t
 ${mJobForms(j)}
 ${prices ? `<section class="md-block"><h2 class="md-sh">Product / Service</h2><div class="md-lh"><strong>Line items</strong>${edit ? `<button type="button" class="md-plus" data-act="mEdit" data-kind="job" data-id="${j.id}" data-sec="item" data-i="" aria-label="Add line item">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>${items || '<p class="muted md-empty">No line items yet.</p>'}</section>
 ${totals ? `<section class="md-block md-totals">${totals}</section>` : ''}` : ''}
-${woCard(j, true)}${coCard(j, true)}
+${woCard(j, true)}${coCard(j, true)}${subCard(j, true)}
 ${sig ? `<section class="md-block"><div class="md-lh"><h2 class="md-sh" style="margin:0">Client sign-off (work done)</h2>${planHas('signatures') ? `<button type="button" class="md-plus" data-act="collectSignature" data-id="${j.id}" aria-label="Collect another signature">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div><img class="sig-img" src="${esc(sig.file)}" alt="Signature of ${esc(sig.name)}"><p class="md-text">Signed by <strong>${esc(sig.name)}</strong> · ${esc(fmtStamp(sig.signedAt))}</p></section>`
     : planHas('signatures') && flow('signoff') ? `<button type="button" class="md-tap md-sec" data-act="collectSignature" data-id="${j.id}"><span class="md-sh">Client sign-off (work done)${ARROW}</span><span class="md-text muted">The client signs that the work is finished</span></button>` : ''}
 ${prices && planHas('invoices') ? `<section class="md-block need-invoices"><div class="md-lh"><h2 class="md-sh" style="margin:0">Billing</h2>${canDo('jobs.edit') && canInvoiceJob(j) ? `<button type="button" class="md-plus" data-act="jobInvoice" data-id="${j.id}" aria-label="Create invoice">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>
@@ -5289,7 +5289,7 @@ ${canDo('jobs.prices') ? `<div class="qcard"><div class="qcard-h"><h2>Product / 
 ${j.repeat ? `<dt>Repeats</dt><dd><span>${repeatLine(j)}</span></dd>` : ''}
 <dt>Team</dt><dd>${withClocked(team, 'job', j.id).length ? `<span class="vteam">${withClocked(team, 'job', j.id).map((t) => `<span>${avatarHtml(t, 24)}${esc(t.name)}${clockedFlag(t.id, 'job', j.id)}</span>`).join('')}</span>` : none('Nobody assigned yet')}</dd>
 <dt>Instructions</dt><dd>${j.description ? `<p class="vtext">${esc(j.description)}</p>` : none('None')}</dd></dl></div>
-${woCard(j)}${coCard(j)}${jobFormsCard(j)}${j.signature ? sigCard(j) : ''}${jobBilling(j, jobInvoices(j))}</div>
+${woCard(j)}${coCard(j)}${subCard(j)}${jobFormsCard(j)}${j.signature ? sigCard(j) : ''}${jobBilling(j, jobInvoices(j))}</div>
 <aside class="qside">${textCard('job', j, 'notes', 'Internal Notes', j.internalNotes, 'No internal notes. Clients never see these.')}${noteFilesCard('job', j)}</aside></div></div>`;
 }
 // the Billing card (job form and job page): the job's invoices, and Create invoice
@@ -5632,6 +5632,43 @@ const coMoney = (n) => (Number(n) < 0 ? '−' + money(-n) : money(n)); // a chan
 const coBadge = (c) => `<span class="cstatus ${CO_ST[c.status][1]}">${CO_ST[c.status][0]}</span>`;
 const coSigned = (c) => (c.status !== 'approved' ? (c.status === 'sent' ? `Emailed ${fmtStamp(c.sentAt)}${c.viewedAt ? ' · viewed' : ''}` : c.status === 'declined' ? `Declined ${fmtStamp(c.declinedAt)}` : `Written by ${c.createdBy || 'the team'}`)
   : c.signature ? `Signed by ${c.signature.name} · ${fmtStamp(c.signature.signedAt)}${c.signature.via === 'online' ? ' · online' : ''}` : `Marked approved by ${c.approvedBy || 'the business'} · ${fmtStamp(c.approvedAt)}`);
+/* ===== Subcontractor hours on a job: each entry is a Subcontractor expense on the job (hours × hourly rate), so it shows in Expenses and the job's profit ===== */
+const canSubs = () => memberCan('/expenses') && !planLocked('/expenses');
+const subHrs = (h) => `${Math.round(h * 100) / 100} h`;
+const subLine = (e) => `${subHrs(e.hours)} × ${money(e.rate)}/h`;
+const jobSubs = (j) => (D.expenses || []).filter((e) => e.jobId === j.id && e.hours).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+// the subcontractors logged before, each with the rate used last
+const subNames = () => { const m = new Map(); [...(D.expenses || [])].filter((e) => e.category === 'Subcontractor' && e.vendor).sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach((e) => { const k = e.vendor.trim(); const was = m.get(k.toLowerCase()); m.set(k.toLowerCase(), { name: k, rate: e.hours ? e.rate : was ? was.rate : null }); }); return [...m.values()]; };
+function subCard(j, phone) {
+  if (!j.id || !canSubs()) return '';
+  const L = jobSubs(j); const add = phone ? `<button type="button" class="md-plus" data-act="subNew" data-id="${j.id}" aria-label="Log subcontractor hours">${CHEV('M12 5v14M5 12h14')}</button>` : `<button type="button" class="btn alt" data-act="subNew" data-id="${j.id}">+ Log hours</button>`;
+  const rows = L.map((e) => `<button type="button" class="co-row" data-act="subEdit" data-id="${e.id}"><span class="co-l"><strong>${esc(e.vendor)}</strong><small class="muted">${esc(fmtDate(e.date))} · ${esc(subLine(e))}${e.description ? ` · ${esc(e.description)}` : ''}</small></span><span class="co-r"><span>${money(e.amount)}</span></span></button>`).join('');
+  const hrs = L.reduce((t, e) => t + e.hours, 0); const cost = L.reduce((t, e) => t + (Number(e.amount) || 0), 0);
+  const sum = L.length ? `<div class="co-sum co-grand"><span>${subHrs(hrs)} in all</span><span>${money(cost)}</span></div>` : '';
+  const empty = '<p class="muted co-empty">No subcontractor hours yet. Log them here and they’re added to the job’s expenses.</p>';
+  return phone ? `<section class="md-block co-card sub-card"><div class="md-lh"><h2 class="md-sh" style="margin:0">Subcontractor hours</h2>${add}</div>${rows || empty}${sum}</section>`
+    : `<div class="qcard co-card sub-card"><div class="qcard-h"><h2>Subcontractor hours</h2>${add}</div>${rows || empty}${sum}</div>`;
+}
+function subForm(j, x) {
+  x = x || {}; const names = subNames(); const last = names.length === 1 ? names[0] : null;
+  const mb = modal(x.id ? 'Edit subcontractor hours' : 'Log subcontractor hours', `<form><p class="muted" style="margin-top:0">Job #${esc(j.number || '')}${j.title ? ` · ${esc(j.title)}` : ''}. Saved as a Subcontractor expense on the job.</p>
+<label>Subcontractor<input name="vendor" list="subNameList" required autocomplete="off" placeholder="Name or company" value="${esc(x.vendor || (last ? last.name : ''))}"></label><datalist id="subNameList">${names.map((n) => `<option value="${esc(n.name)}">`).join('')}</datalist>
+<div class="row3"><label>Date<input type="date" name="date" required value="${esc(x.date || ymd(new Date()))}"></label><label>Hours<input type="number" name="hours" step="0.25" min="0.25" max="1000" required inputmode="decimal" value="${x.hours ?? ''}"></label><label>Hourly rate ($)<input type="number" name="rate" step="0.01" min="0" required inputmode="decimal" value="${x.rate ?? (last && last.rate != null ? last.rate : '')}"></label></div>
+<p class="sub-total"><span>Expense</span><strong>${money(x.amount || 0)}</strong></p>
+<label>Note <span class="muted">(optional)</span><input name="description" maxlength="300" placeholder="e.g. Electrical rough-in" value="${esc(x.description || '')}"></label>
+<div class="foot">${x.id ? `<button type="button" class="btn danger" data-act="delExpense" data-id="${x.id}">Delete</button>` : ''}<button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save</button></div></form>`);
+  const f = $('form', mb); const total = () => { const h = Number(f.hours.value) || 0; const r = Number(f.rate.value) || 0; $('.sub-total strong', f).textContent = money(Math.round(h * r * 100) / 100); };
+  f.addEventListener('input', total); total();
+  f.vendor.addEventListener('change', () => { const n = names.find((y) => y.name.toLowerCase() === f.vendor.value.trim().toLowerCase()); if (n && n.rate != null && !f.rate.value) { f.rate.value = n.rate; total(); } }); // their usual rate
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); const b = Object.fromEntries(new FormData(f)); const btn = $('.foot .btn:not(.alt):not(.danger)', f); btn.disabled = true;
+    const body = { ...b, vendor: b.vendor.trim(), hours: Number(b.hours), rate: Number(b.rate), category: 'Subcontractor', jobId: j.id, quoteId: null };
+    try { const saved = x.id ? await api('PUT', '/api/expenses/' + x.id, body) : await api('POST', '/api/expenses', body); closeModal(); toast(`${subHrs(saved.hours)} logged · ${money(saved.amount)} ${x.id ? 'in' : 'added to'} the job’s expenses`); refresh(); }
+    catch (err) { btn.disabled = false; toast(err.message, true); }
+  });
+}
+A.subNew = (d) => { const j = byId(D.jobs, d.id); if (j) subForm(j); };
+A.subEdit = (d) => { const x = byId(D.expenses, d.id); const j = x && byId(D.jobs, x.jobId); if (j) subForm(j, x); };
 // the Change orders card on the job page (phone: a section like Billing)
 function coCard(j, phone) {
   if (!j.id || !canDo('changeOrders') || (!flow('changeOrders') && !jobCOs(j).length)) return ''; // off in How You Work: still in the job's More menu

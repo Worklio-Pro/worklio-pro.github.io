@@ -2263,6 +2263,19 @@ app.use('/uploads', (req, res, next) => { // each account's own uploads folder
 app.use(express.static(path.join(__dirname, 'public')));
 
 // an expense is for a job or a quote (or neither): a quote that's gone keeps no link; one already turned into a job goes on that job
+// subcontractor hours logged on a job: an expense with hours and an hourly rate, whose amount is hours × rate. An edit that sets
+// the amount without hours makes it a plain expense again. Returns an error, or ''
+function expenseHours(doc, upd) {
+  if (upd && 'amount' in upd && !('hours' in upd)) { delete doc.hours; delete doc.rate; return ''; }
+  if (doc.hours === undefined || doc.hours === null || doc.hours === '') { delete doc.hours; delete doc.rate; return ''; }
+  const h = Number(doc.hours); const r = Number(doc.rate);
+  if (!(h > 0) || h > 1000) return 'Enter the hours worked (more than 0)';
+  if (!(r >= 0) || doc.rate === '' || doc.rate == null) return 'Enter the hourly rate';
+  if (!doc.jobId) return 'Subcontractor hours are logged on a job';
+  doc.hours = Math.round(h * 100) / 100; doc.rate = round2(r); doc.amount = round2(doc.hours * doc.rate); doc.category = 'Subcontractor';
+  if (!String(doc.vendor || '').trim()) return 'Enter the subcontractor’s name';
+  return '';
+}
 function expenseLink(e) {
   if (!e.jobId) e.jobId = null;
   const q = e.quoteId && db.quotes.find((x) => x.id === e.quoteId); if (!q) { delete e.quoteId; return; }
@@ -2871,7 +2884,7 @@ app.post('/api/:col', (req, res, next) => {
     autoForms(doc, (currentUser(req) || {}).name);
   }
   if (['jobs', 'tasks', 'events'].includes(col)) { cleanAllDay(doc, col); const bad = allDayClash(doc, col); if (bad) return res.status(400).json({ error: bad }); }
-  if (col === 'expenses') { doc.amount = Number(b.amount) || 0; doc.bizCat = cleanCat(b.bizCat); expenseLink(doc); }
+  if (col === 'expenses') { doc.amount = Number(b.amount) || 0; doc.bizCat = cleanCat(b.bizCat); expenseLink(doc); const bad = expenseHours(doc, null); if (bad) return res.status(400).json({ error: bad }); }
   if (col === 'services') { doc.price = Number(b.price) || 0; doc.cost = Math.max(0, Number(b.cost) || 0); doc.category = cleanCat(b.category); homeDepot.clean(doc); catMaps.delete(db.services); }
   db[col].push(doc); if (col === 'invoices') attachReferralCredits(doc); save(); if (col === 'clients') optInText(doc).catch(() => {}); if (col === 'jobs') pushScheduleChange(null, doc, currentUser(req));
   res.status(201).json(col === 'invoices' ? withStatus(doc) : col === 'jobs' && isMemberReq(req) ? jobForMember(doc) : col === 'clients' && isMemberReq(req) ? clientForMember(doc) : doc);
@@ -2947,7 +2960,7 @@ app.put('/api/:col/:id', (req, res, next) => {
     if ((doc.payments || []).length) settleInvoice(doc);
   }
   if (col === 'staff' && isOwnerStaff(doc) && doc.status === 'deactivated') return res.status(400).json({ error: 'The account owner can’t be deactivated' });
-  if (col === 'expenses') { doc.amount = Number(doc.amount) || 0; doc.bizCat = cleanCat(doc.bizCat); expenseLink(doc); }
+  if (col === 'expenses') { doc.amount = Number(doc.amount) || 0; doc.bizCat = cleanCat(doc.bizCat); expenseLink(doc); const bad = expenseHours(doc, upd); if (bad) return res.status(400).json({ error: bad }); }
   if (col === 'services') { doc.price = Number(doc.price) || 0; doc.cost = Math.max(0, Number(doc.cost) || 0); doc.category = cleanCat(doc.category); homeDepot.clean(doc); catMaps.delete(db.services); }
   if (col === 'quotes' && was.signature && !doc.signature) removeSignatureFile(was);
   if (col === 'jobs' && doc.status === 'completed' && was.status !== 'completed' && tenancy.has('jobForms')) { // a checklist that has to be finished first
