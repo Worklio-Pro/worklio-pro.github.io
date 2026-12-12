@@ -37,9 +37,14 @@ const overnight = (j) => !!(j && !j.anytime && !j.allDay && j.startTime && j.end
 const nextDay = (j) => (overnight(j) ? ' (next day)' : '');
 // a job's End field: says "Ends the next day" while it's earlier than the Start field next to it
 const overnightHint = (end) => { const box = end.closest('.jv-row, .row3, .m-two, form'); const st = box && box.querySelector('[name=startTime], [data-v=startTime]'); if (!st) return;
-  let tip = end.parentElement.querySelector('.ovn-tip'); const on = !end.disabled && !st.disabled && !!end.value && !!st.value && end.value < st.value;
+  let tip = end.parentElement.querySelector('.ovn-tip'); const f = end.closest('form'); const row = end.closest('.jv-row'); const ticked = (sel, el) => !!(el && el.querySelector(sel + ':checked'));
+  const noTime = ticked('[name=allDay]', f) || (row ? ticked('[data-v=anytime]', row) : ticked('[name=anytime]', f)); // Anytime / All day: its times don't count
+  const on = !noTime && !end.disabled && !st.disabled && !!end.value && !!st.value && end.value < st.value;
   if (on && !tip) { tip = document.createElement('small'); tip.className = 'ovn-tip muted'; tip.textContent = 'Ends the next day'; end.insertAdjacentElement('afterend', tip); } if (tip) tip.hidden = !on; };
-document.addEventListener('input', (e) => { const t = e.target; if (!t.matches || !t.matches('input[type=time]')) return; const box = t.closest('.jv-row, .row3, .m-two, form'); if (box) box.querySelectorAll('[data-overnight]').forEach(overnightHint); });
+const overnightNear = (t) => { const box = t.closest('.jv-row, .row3, .m-two, form'); if (box) box.querySelectorAll('[data-overnight]').forEach(overnightHint); };
+['input', 'change'].forEach((ev) => document.addEventListener(ev, (e) => { const t = e.target; if (t.matches && t.matches('input[type=time], input[type=checkbox]')) { const f = t.closest('form'); if (f) setTimeout(() => f.querySelectorAll('[data-overnight]').forEach(overnightHint)); else overnightNear(t); } })); // Anytime / All day turn the times off
+// an existing overnight job's form shows the note as soon as it opens
+new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) (n.matches('[data-overnight]') ? [n] : n.querySelectorAll('[data-overnight]')).forEach(overnightHint); }).observe(document.documentElement, { childList: true, subtree: true });
 const endOfDay = (j) => (overnight(j) ? '24:00' : j.endTime); // how far it runs on the day it starts, for overlap checks
 const hoursOf = (j) => { const [a, b] = [j.startTime, j.endTime].map((t) => { const [h, m] = (t || '0:0').split(':').map(Number); return h * 60 + m; }); return Math.max(0, (b - a + (overnight(j) ? 1440 : 0)) / 60); };
 const badge = (s) => `<span class="badge ${esc(s)}">${esc(s === 'device' ? 'from phone' : s)}</span>`; // device: a text sent from the sender's own messaging app
