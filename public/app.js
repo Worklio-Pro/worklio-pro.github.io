@@ -5691,6 +5691,42 @@ ${r && r.taxEmailAt ? `<p class="muted">Last sent ${esc(fmtDate(r.taxEmailAt.sli
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Send email</button></div></form>`);
   const f = $('form', mb); f.addEventListener('submit', async (e) => { e.preventDefault(); const btn = $('.foot .btn:not(.alt)', f); btn.disabled = true;
     try { await api('POST', '/api/expenses/subcontractors/tax-email', { name, email: f.email.value.trim() }); closeModal(); toast(`W-9 request emailed to ${f.email.value.trim()}`); refresh(); } catch (err) { btn.disabled = false; toast(err.message, true); } }); };
+// Expenses → Subcontractors: everyone paid as a Subcontractor expense (with or without hours), what they were paid this year and last
+// (1099s are filed in January for the year before), and the W-9 email for each, or for everyone not asked yet
+let subTyped = {}; // emails typed in the list but not sent yet, so a re-draw keeps them
+function subPeople() {
+  const y = new Date().getFullYear(); const m = new Map(); const key = (n) => n.trim().toLowerCase();
+  for (const e of D.expenses || []) { if (e.category !== 'Subcontractor' || !String(e.vendor || '').trim()) continue; const k = key(e.vendor);
+    const p = m.get(k) || { name: e.vendor.trim(), thisYear: 0, lastYear: 0, last: '' }; const yr = Number(String(e.date).slice(0, 4)); const a = Number(e.amount) || 0;
+    if (yr === y) p.thisYear += a; else if (yr === y - 1) p.lastYear += a; if (String(e.date) > p.last) { p.last = String(e.date); p.name = e.vendor.trim(); } m.set(k, p); }
+  for (const r of D.subs || []) if (!m.has(key(r.name))) m.set(key(r.name), { name: r.name, thisYear: 0, lastYear: 0, last: '' });
+  return [...m.values()].map((p) => ({ ...p, rec: subRec(p.name) })).sort((a, b) => !!(a.rec && a.rec.taxEmailAt) - !!(b.rec && b.rec.taxEmailAt) || b.thisYear - a.thisYear || a.name.localeCompare(b.name));
+}
+A.subList = () => {
+  const y = new Date().getFullYear(); const P = subPeople(); const unnamed = (D.expenses || []).filter((e) => e.category === 'Subcontractor' && !String(e.vendor || '').trim()).length;
+  const em = (p) => subTyped[p.name.toLowerCase()] ?? ((p.rec && p.rec.email) || '');
+  const waiting = P.filter((p) => !(p.rec && p.rec.taxEmailAt));
+  const rows = P.map((p, i) => { const sent = p.rec && p.rec.taxEmailAt;
+    return `<tr><td><strong>${esc(p.name)}</strong>${p.last ? `<div class="muted sm">Last paid ${esc(fmtDate(p.last))}</div>` : ''}</td><td class="r">${money(p.thisYear)}</td><td class="r">${money(p.lastYear)}</td>
+<td>${sent ? `<span class="cstatus q-approved">W-9 requested</span><div class="muted sm">${esc(fmtDate(sent.slice(0, 10)))}</div>` : '<span class="cstatus q-draft">Not asked yet</span>'}</td>
+<td><input type="email" class="sl-email" data-i="${i}" value="${esc(em(p))}" placeholder="name@example.com" aria-label="${esc(p.name)}’s email"></td><td><button type="button" class="btn alt sm" data-sl-send="${i}">${sent ? 'Resend' : 'Email for W-9'}</button></td></tr>`; }).join('');
+  const mb = modal('Subcontractors', `<p style="margin-top:0">Everyone you’ve paid as a Subcontractor expense. Email each one for a completed Form W-9 so you can file their 1099. Change the wording under Settings → Email Templates (1099 tax form request).</p>
+${P.length ? `<div class="tablewrap"><table class="sl-t"><tr><th>Subcontractor</th><th class="r">Paid ${y}</th><th class="r">Paid ${y - 1}</th><th>W-9</th><th>Email</th><th></th></tr>${rows}</table></div>` : '<p class="muted">No subcontractors yet. Log a Subcontractor expense, or subcontractor hours on a job.</p>'}
+${unnamed ? `<p class="muted sm">${unnamed} Subcontractor expense${unnamed === 1 ? ' has' : 's have'} no vendor name, so ${unnamed === 1 ? 'it isn’t' : 'they aren’t'} listed. Add the name on the expense to include ${unnamed === 1 ? 'it' : 'them'}.</p>` : ''}
+<div class="foot">${waiting.length ? `<button type="button" class="btn alt" data-sl-all>Email everyone not asked yet</button>` : ''}<button type="button" class="btn" data-act="closeModal">Done</button></div>`, true);
+  $$('.sl-email', mb).forEach((x) => x.addEventListener('input', () => { subTyped[P[x.dataset.i].name.toLowerCase()] = x.value.trim(); }));
+  const send = async (p) => { const to = (subTyped[p.name.toLowerCase()] ?? ((p.rec && p.rec.email) || '')).trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error(`Enter ${p.name}’s email address`);
+    const r = await api('POST', '/api/expenses/subcontractors/tax-email', { name: p.name, email: to }); D.subs = [...(D.subs || []).filter((x) => x.id !== r.id), r]; delete subTyped[p.name.toLowerCase()]; return to; };
+  $$('[data-sl-send]', mb).forEach((b) => b.addEventListener('click', async () => { b.disabled = true; try { const to = await send(P[b.dataset.slSend]); toast(`W-9 request emailed to ${to}`); A.subList(); } catch (e) { b.disabled = false; toast(e.message, true); } }));
+  const all = $('[data-sl-all]', mb); if (all) all.addEventListener('click', async () => {
+    const ready = waiting.filter((p) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em(p).trim())); const missing = waiting.length - ready.length;
+    if (!ready.length) return toast('Enter an email address for the subcontractors you want to ask', true);
+    if (!confirm(`Email ${ready.length} subcontractor${ready.length === 1 ? '' : 's'} for a W-9?${missing ? ` ${missing} without an email address will be skipped.` : ''}`)) return;
+    all.disabled = true; let ok = 0; const bad = [];
+    for (const p of ready) { try { await send(p); ok++; } catch (e) { bad.push(`${p.name} (${e.message})`); } }
+    toast(`W-9 request emailed to ${ok} subcontractor${ok === 1 ? '' : 's'}${bad.length ? `. Not sent: ${bad.join(', ')}` : ''}`, !!bad.length); A.subList(); });
+};
 A.subNew = (d) => { const j = byId(D.jobs, d.id); if (j) subForm(j); };
 A.subEdit = (d) => { const x = byId(D.expenses, d.id); const j = x && byId(D.jobs, x.jobId); if (j) subForm(j, x); };
 // the Change orders card on the job page (phone: a section like Billing)
