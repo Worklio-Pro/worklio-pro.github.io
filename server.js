@@ -964,7 +964,7 @@ const timeOffWhen = (r) => (r.from === r.to ? niceDate(r.from) : `${niceDate(r.f
 const canApproveTimeOff = (u) => isAdmin(u) || can(u, 'jobs.edit');
 // jobs this person is on during the request (not cancelled or done)
 const timeOffJobs = (staffId, r) => db.jobs.filter((j) => (j.staffIds || []).includes(staffId) && !['cancelled', 'completed'].includes(j.status) && j.date <= r.to && jobEndDay(j) >= r.from
-  && calDays(j, 'jobs').some((d) => d >= r.from && d <= r.to && (!r.start || ((x) => x.startTime < r.end && (x.endTime || x.startTime) > r.start)(jobAt(j, d)))));
+  && calDays(j, 'jobs').some((d) => d >= r.from && d <= r.to && (!r.start || ((x) => x.startTime < r.end && (endOfDay(x) || x.startTime) > r.start)(jobAt(j, d)))));
 const timeOffRow = (r, u) => { const s = db.staff.find((x) => x.id === r.staffId); const mine = u && u.staffId === r.staffId; const full = mine || canApproveTimeOff(u);
   return { id: r.id, staffId: r.staffId, person: s ? s.name : 'Former team member', color: s ? s.color : '', from: r.from, to: r.to, start: r.start || '', end: r.end || '', status: r.status, when: timeOffWhen(r), mine,
     ...(full ? { reason: r.reason, note: r.note || '', createdAt: r.createdAt, decidedBy: r.decidedBy || '', decidedAt: r.decidedAt || '', jobs: timeOffJobs(r.staffId, r).map((j) => ({ id: j.id, number: j.number, title: j.title, date: j.date, startTime: j.startTime })) } : {}) }; };
@@ -1102,6 +1102,9 @@ const jobOn = (j, day) => (hasVisits(j) ? j.days.some((v) => v.date === day) : !
 // the job as it runs on one day: that visit's times (separate visits), otherwise the job's own
 // a job's separate visits as text: "3 visits: Dec 4, 2026, Dec 9, 2026, Dec 12, 2026"
 const visitDates = (j) => `${j.days.length} visits: ${j.days.map((v) => niceDate(v.date)).join(', ')}`;
+// overnight: a timed job or visit whose end time is earlier than its start time ends the next morning (e.g. 10 PM – 6 AM)
+const overnight = (j) => !!(j && !j.anytime && !j.allDay && j.startTime && j.endTime && j.endTime < j.startTime);
+const endOfDay = (j) => (overnight(j) ? '24:00' : j.endTime); // how far it runs on the day it starts, for overlap checks
 const jobAt = (j, day) => { const v = hasVisits(j) && j.days.find((x) => x.date === day); return v ? { ...j, startTime: v.startTime, endTime: v.endTime, anytime: !!(v.anytime || j.allDay), ...(v.staffIds && v.staffIds.length ? { staffIds: v.staffIds } : {}) } : j; }; // a visit with its own team
 // All day (jobs, tasks and events): the day is that item's alone, so nothing else can be booked on it, and it can't go on a day that already has
 // something. Anytime is only "no set time": other things can still go that day. A cancelled or archived job doesn't count.
@@ -1150,7 +1153,7 @@ function cleanJobDays(doc, was, upd) {
       if (seen.has(v.date)) return `Two visits are on ${niceDate(v.date)}. Make them one visit, or put them in separate jobs.`; seen.add(v.date);
       if (!v.anytime && !doc.allDay) {
         if (!VISIT_HHMM.test(v.startTime) || !VISIT_HHMM.test(v.endTime)) return `The visit on ${niceDate(v.date)} needs a start and end time, or Anytime`;
-        if (v.endTime <= v.startTime) return `The visit on ${niceDate(v.date)} ends before it starts`;
+        if (v.endTime === v.startTime) return `The visit on ${niceDate(v.date)} starts and ends at the same time`; // ending earlier than it starts: the next morning
       } else { if (!VISIT_HHMM.test(v.startTime)) v.startTime = ''; if (!VISIT_HHMM.test(v.endTime)) v.endTime = ''; }
       L.push(v);
     }
@@ -1191,7 +1194,7 @@ const entryWork = (e) => (e.jobId ? db.jobs.find((x) => x.id === e.jobId) : e.vi
 function entrySchedEnd(e) { // when the work was scheduled to end on the day this entry started (ms), or null
   const day = localAt(Date.parse(e.start)).date; const w0 = entryWork(e); const w = e.jobId ? jobAt(w0, day) : w0; if (!w || w.anytime || !w.endTime || !w.date) return null;
   if (e.jobId ? !jobOn(w, day) : w.date !== day) return null;
-  const end = localToMs(day, w.endTime); return end > Date.parse(e.start) ? end : null;
+  const end = e.jobId && overnight(w) ? localToMs(addDaysYmd(day, 1), w.endTime) : localToMs(day, w.endTime); return end > Date.parse(e.start) ? end : null; // overnight: the next morning
 }
 const workName = (e) => { const w = entryWork(e); return !w ? 'your shift' : e.jobId ? `job ${w.number}${w.title ? ` (${w.title})` : ''}` : 'the site visit'; };
 const staffLogins = (staffId) => db.users.filter((u) => u.staffId && u.staffId === staffId);
@@ -1588,7 +1591,7 @@ app.post('/api/dispatch/optimize', async (req, res) => {
   if (placed.length < 2) return res.status(400).json({ error: placed.length ? 'There’s only one visit on the map to put in order' : 'None of these visits has an address on the map' });
   const mins = (t) => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); };
   const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const len = (j) => (j.anytime || !j.startTime || !j.endTime ? 60 : Math.max(15, mins(j.endTime) - mins(j.startTime)));
+  const len = (j) => (j.anytime || !j.startTime || !j.endTime ? 60 : Math.max(15, mins(j.endTime) - mins(j.startTime) + (overnight(j) ? 1440 : 0)));
   const timed = mine.filter((j) => !j.anytime && j.startTime);
   const first = /^\d{2}:\d{2}$/.test(b.start || '') ? mins(b.start) : timed.length ? Math.min(...timed.map((j) => mins(j.startTime))) : 8 * 60;
   const pts = placed.map((j) => ({ j, ...placeOf(jobAddress(j)) }));
@@ -2196,10 +2199,10 @@ const icsDay = (ymd) => String(ymd).replace(/-/g, '');
 const icsAt = (ymd, hm) => icsUtc(new Date(`${ymd}T${hm}:00`));
 const addHour = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h >= 23 ? '23:59' : `${String(h + 1).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`; };
 // one event: all day when there's no start time (multi-day for time off), else start/end, an hour long when there's no end
-function icsEvent({ uid: id, date, to, start, end, summary, location, description, url, status }) {
+function icsEvent({ uid: id, date, to, start, end, overnightEnd, summary, location, description, url, status }) {
   const L = ['BEGIN:VEVENT', `UID:${id}`, `DTSTAMP:${icsUtc(new Date())}`];
   if (!start) L.push(`DTSTART;VALUE=DATE:${icsDay(date)}`, `DTEND;VALUE=DATE:${icsDay(addDaysYmd(to || date, 1))}`);
-  else L.push(`DTSTART:${icsAt(date, start)}`, `DTEND:${icsAt(date, end && end > start ? end : addHour(start))}`);
+  else L.push(`DTSTART:${icsAt(date, start)}`, `DTEND:${end && end > start ? icsAt(date, end) : end && end < start && overnightEnd ? icsAt(addDaysYmd(date, 1), end) : icsAt(date, addHour(start))}`); // overnight jobs end the next morning
   L.push(`SUMMARY:${icsText(summary)}`);
   if (location) L.push(`LOCATION:${icsText(location)}`);
   if (description) L.push(`DESCRIPTION:${icsText(description)}`);
@@ -2215,7 +2218,7 @@ function calendarFeed(u, basic) {
   const host = tenancy.hostOnly(new URL(baseUrl()).host); const phones = can(u, 'clients.view');
   const names = (ids) => (ids || []).map((id) => (db.staff.find((s) => s.id === id) || {}).name).filter(Boolean).join(', ');
   const clientLines = (c) => (c ? [`Client: ${c.name}`, ...(phones && c.phone ? [`Phone: ${c.phone}`] : [])] : []);
-  const timed = (x) => (x.anytime || !x.startTime ? {} : { start: x.startTime, end: x.endTime });
+  const timed = (x) => (x.anytime || !x.startTime ? {} : { start: x.startTime, end: x.endTime, overnightEnd: overnight(x) });
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${icsText(tenancy.platform().settings.productName || 'Worklio Pro')}//Calendar feed//EN`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     `X-WR-CALNAME:${icsText(basic ? `${u.name || 'Work'} schedule` : tenancy.platform().settings.productName || 'Worklio Pro')}`, // the name calendar apps give it when it's added (people can rename it there) `X-WR-CALDESC:${icsText(scope === 'all' ? 'Everyone’s jobs, tasks and events' : 'Your jobs, tasks and events')}`,
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
@@ -5094,7 +5097,8 @@ function svyHours(s, date) {
 function svyBusy(staffId, date, skipTaskId) {
   const out = []; const add = (a, b) => out.push([svyMin(a), Math.max(svyMin(b), svyMin(a) + 15)]);
   if (allDayOn(date)) out.push([0, 1440]);
-  for (const j0 of db.jobs) { if (!jobOn(j0, date)) continue; const j = jobAt(j0, date); if (j.status !== 'cancelled' && (j.staffIds || []).includes(staffId) && !j.anytime && j.startTime) add(j.startTime, j.endTime || j.startTime); }
+  for (const j0 of db.jobs) { if (!jobOn(j0, date)) continue; const j = jobAt(j0, date); if (j.status !== 'cancelled' && (j.staffIds || []).includes(staffId) && !j.anytime && j.startTime) { if (overnight(j)) out.push([svyMin(j.startTime), 1440]); else add(j.startTime, j.endTime || j.startTime); } }
+  for (const j0 of db.jobs) { const prev = addDaysYmd(date, -1); if (!jobOn(j0, prev)) continue; const j = jobAt(j0, prev); if (j.status !== 'cancelled' && (j.staffIds || []).includes(staffId) && overnight(j)) out.push([0, svyMin(j.endTime)]); } // the morning after an overnight job
   for (const t of db.tasks || []) if (t.id !== skipTaskId && t.date === date && (t.staffIds || []).includes(staffId) && !t.anytime && t.startTime) add(t.startTime, t.endTime || t.startTime);
   for (const e of db.events || []) if (e.date === date && !e.anytime && e.startTime) add(e.startTime, e.endTime || e.startTime);
   for (const r of db.timeOff || []) if (r.staffId === staffId && r.status === 'approved' && r.from <= date && r.to >= date) { if (r.start && r.end) add(r.start, r.end); else out.push([0, 1440]); }
@@ -6148,7 +6152,7 @@ const titleCase = (s) => String(s || '').replace(/[-_]/g, ' ').replace(/^\w/, (c
 const PAY_NAMES = { cash: 'Cash', check: 'Check', card: 'Credit/debit card', bank: 'Bank payment', zelle: 'Zelle', cashapp: 'Cash App', paypal: 'PayPal', venmo: 'Venmo', stripe: 'Online card (Stripe)', demo: 'Demo checkout', drawn: 'Client credit', other: 'Other', manual: 'Other' };
 const payName = (m) => PAY_NAMES[m] || (m ? titleCase(m) : 'Other');
 const invLink = (i) => '/invoices/view?id=' + i.id; const jobLink = (j) => '/jobs/edit?id=' + j.id; const qLink = (q) => '/quotes/edit?id=' + q.id; const clientLink = (id) => '/clients/view?id=' + id;
-const jobHours = (j) => { const t = (s) => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; }; const a = t(j.startTime); const b = t(j.endTime); return a !== null && b !== null && b > a ? b - a : 0; };
+const jobHours = (j) => { const t = (s) => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; }; const a = t(j.startTime); const b = t(j.endTime); return a !== null && b !== null && b > a ? b - a : a !== null && b !== null && b < a && !j.anytime ? b + 24 - a : 0; }; // overnight: ends the next morning
 const isWon = (q) => !!q.signedAt || ['approved', 'converted'].includes(q.status);
 const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : null);
 const nOf = (n, one, many) => `${n} ${n === 1 ? one : many}`;

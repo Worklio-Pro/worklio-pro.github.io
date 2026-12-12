@@ -1286,7 +1286,7 @@ a.conn-chip{text-decoration:none}a.conn-chip:hover{text-decoration:underline}
 .sc-item{position:absolute;box-sizing:border-box;padding:3px 6px;border-radius:6px;background:color-mix(in srgb,var(--c) 26%,var(--card));border-left:4px solid var(--c);font-size:12px;line-height:1.25;overflow:hidden;cursor:pointer;touch-action:none;color:var(--text)}
 .sc-item strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sc-t,.sc-s{display:block;font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc-item.k-task{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 20%,var(--card)) 0 6px,color-mix(in srgb,var(--c) 28%,var(--card)) 6px 12px)}
-.sc-item.done,.sc-chip.done{opacity:.55}.sc-item.done strong{text-decoration:line-through}
+.ovn-tip{display:block;font-size:12px;margin-top:2px}.sc-item.sc-tail{border-top:2px dashed var(--c)}.sc-item.done,.sc-chip.done{opacity:.55}.sc-item.done strong{text-decoration:line-through}
 .sc-item:hover{box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:2}
 .sc-dragging{opacity:.35}.sc-ghost{position:fixed;z-index:1000;pointer-events:none;box-shadow:0 10px 24px rgba(0,0,0,.35);opacity:.95}
 .sc-now{position:absolute;left:0;right:0;height:2px;background:#dc2626;z-index:3;pointer-events:none}.sc-now::before{content:'';position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#dc2626}

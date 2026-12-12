@@ -32,7 +32,16 @@ const fmtDate = (s) => {
 const fmtTime = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return company.timeFormat === '24' ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` : `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const monthLabel = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('en-US', { month: 'short', year: '2-digit' }); };
 const byId = (arr, id) => (arr || []).find((x) => x.id === id);
-const hoursOf = (j) => { const [a, b] = [j.startTime, j.endTime].map((t) => { const [h, m] = (t || '0:0').split(':').map(Number); return h * 60 + m; }); return Math.max(0, (b - a) / 60); };
+// overnight: a timed job or visit whose end time is earlier than its start time ends the next morning (e.g. 10 PM – 6 AM)
+const overnight = (j) => !!(j && !j.anytime && !j.allDay && j.startTime && j.endTime && j.endTime < j.startTime);
+const nextDay = (j) => (overnight(j) ? ' (next day)' : '');
+// a job's End field: says "Ends the next day" while it's earlier than the Start field next to it
+const overnightHint = (end) => { const box = end.closest('.jv-row, .row3, .m-two, form'); const st = box && box.querySelector('[name=startTime], [data-v=startTime]'); if (!st) return;
+  let tip = end.parentElement.querySelector('.ovn-tip'); const on = !end.disabled && !st.disabled && !!end.value && !!st.value && end.value < st.value;
+  if (on && !tip) { tip = document.createElement('small'); tip.className = 'ovn-tip muted'; tip.textContent = 'Ends the next day'; end.insertAdjacentElement('afterend', tip); } if (tip) tip.hidden = !on; };
+document.addEventListener('input', (e) => { const t = e.target; if (!t.matches || !t.matches('input[type=time]')) return; const box = t.closest('.jv-row, .row3, .m-two, form'); if (box) box.querySelectorAll('[data-overnight]').forEach(overnightHint); });
+const endOfDay = (j) => (overnight(j) ? '24:00' : j.endTime); // how far it runs on the day it starts, for overlap checks
+const hoursOf = (j) => { const [a, b] = [j.startTime, j.endTime].map((t) => { const [h, m] = (t || '0:0').split(':').map(Number); return h * 60 + m; }); return Math.max(0, (b - a + (overnight(j) ? 1440 : 0)) / 60); };
 const badge = (s) => `<span class="badge ${esc(s)}">${esc(s === 'device' ? 'from phone' : s)}</span>`; // device: a text sent from the sender's own messaging app
 // US phone numbers as (123) 456-7890 while typing; numbers starting with + (international) are left alone
 const fmtUsPhone = (s) => {
@@ -3845,7 +3854,7 @@ const mnJobHtml = (preset) => { const x = preset.jobExtra || {}; const d0 = pres
 ${canDo('jobs.prices') ? '<h2 class="mn-sh">Product / Service</h2><div class="mn-items"></div>' : ''}
 <h2 class="mn-sh">Schedule</h2><label class="sw-row mn-later"><span>Schedule later</span><input type="checkbox" class="sw" name="later"><i></i></label>
 <div class="mn-when"><div class="jv-cal mn-cal" aria-label="Days of the visits"></div><input type="hidden" name="date" value="">
-<div class="mn-times" hidden><div class="m-two">${mField('Start time', '<input type="time" name="startTime" value="09:00">')}${mField('End time', '<input type="time" name="endTime" value="11:00">')}</div>
+<div class="mn-times" hidden><div class="m-two">${mField('Start time', '<input type="time" name="startTime" value="09:00">')}${mField('End time', '<input type="time" name="endTime" value="11:00" data-overnight>')}</div>
 <label class="m-chk"><input type="checkbox" name="anytime"> Anytime${anytimeInfo()}</label><p class="muted mn-many" hidden></p></div>
 <div class="mn-rep" hidden>${repeatCard({}, d0)}</div></div>
 <button type="button" class="mn-row mn-tap mn-team">${TEAM_ICO()}<div class="mn-c"><strong>Team</strong><span class="mn-tnames"></span></div>${CHEV('M9 6l6 6-6 6')}</button>`; };
@@ -4176,8 +4185,8 @@ function clockedOk(id, body) {
 function jobScheduleOk(id, body) {
   // separate visits: each visit is checked at its own date and times
   const visits = body.days && body.days.length > 1 ? body.days.map((v) => ({ ...body, ...v, anytime: !!(v.anytime || body.allDay) })) : [body];
-  const badV = visits.find((v) => !v.anytime && v.endTime <= v.startTime);
-  if (badV) { toast(visits.length > 1 ? `The visit on ${fmtDate(badV.date)} ends before it starts` : 'End time must be after start time', true); return false; }
+  const badV = visits.find((v) => !v.anytime && v.endTime === v.startTime);
+  if (badV) { toast(visits.length > 1 ? `The visit on ${fmtDate(badV.date)} starts and ends at the same time` : 'The start and end times are the same', true); return false; } // an end time earlier than the start time ends the next morning
   if (visits.length > 1) {
     const seen = new Set(); const twice = visits.find((v) => (seen.has(v.date) ? true : (seen.add(v.date), false)));
     if (twice) { toast(`Two visits are on ${fmtDate(twice.date)}. Make them one visit, or put them in separate jobs.`, true); return false; }
@@ -4207,10 +4216,10 @@ function jobScheduleOk(id, body) {
 const jobTeam = (j) => D.staff.filter((s) => s.status !== 'deactivated' || (j.staffIds || []).includes(s.id));
 const visitDay = (d) => parseD(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 // separate visits: one line each ("Mon, Dec 7, 2026 · 8:00 AM – 12:00 PM")
-const visitsText = (j) => j.days.map((v) => `${visitDay(v.date)}${j.allDay ? ' · All day' : v.anytime ? ' · Anytime' : ` · ${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}`}`);
+const visitsText = (j) => j.days.map((v) => `${visitDay(v.date)}${j.allDay ? ' · All day' : v.anytime ? ' · Anytime' : ` · ${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}${nextDay(v)}`}`);
 /* Separate visits (job form and the phone's Scheduled visit sheet): the first picked day and the times are visit 1; days tapped on the calendar add
    visits on other days, each with its own times. With more than one visit, Ends on / Skip weekends and Repeats are hidden (a job is one or the other). */
-const jvRow = (v) => `<div class="jv-row"><label>Date<input type="date" data-v="date" value="${esc(v.date || '')}" required></label><label>Start<input type="time" data-v="startTime" value="${esc(v.startTime || '09:00')}"></label><label>End<input type="time" data-v="endTime" value="${esc(v.endTime || '11:00')}"></label>
+const jvRow = (v) => `<div class="jv-row"><label>Date<input type="date" data-v="date" value="${esc(v.date || '')}" required></label><label>Start<input type="time" data-v="startTime" value="${esc(v.startTime || '09:00')}"></label><label>End<input type="time" data-v="endTime" value="${esc(v.endTime || '11:00')}" data-overnight></label>
 <label class="switchline jv-any"><input type="checkbox" data-v="anytime" ${v.anytime ? 'checked' : ''}> Anytime</label><button type="button" class="jv-del" aria-label="Remove this visit" title="Remove this visit">✕</button></div>`;
 const visitsEditor = (j) => (j.seriesId ? '' : `<div class="jvisits"><div class="jv-head" ${hasVisits(j) ? '' : 'hidden'}><strong>Visit 1</strong> is the first day, at the start and end above. The other days:</div><div class="jv-list">${hasVisits(j) ? j.days.slice(1).map(jvRow).join('') : ''}</div>
 </div>`);
@@ -4286,7 +4295,7 @@ const visitRowStatus = (j, d, today) => (j.status === 'cancelled' ? ['Cancelled'
   : d < today ? (jobEndDay(j) < today ? ['Late', 'q-declined'] : ['Past', 'q-draft']) : d === today ? ['Today', 'q-converted'] : ['Upcoming', 'q-approved']);
 const visitRows = (j, wrap = (inner) => `<div class="vrow">${inner}</div>`) => { const today = ymd(new Date());
   return jobDayList(j).map((d) => { const v = jobAt(j, d); const [l, cls] = visitRowStatus(j, d, today);
-    const when = j.allDay ? 'All day' : v.anytime ? 'Anytime' : v.startTime ? `${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}` : '';
+    const when = j.allDay ? 'All day' : v.anytime ? 'Anytime' : v.startTime ? `${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}${nextDay(v)}` : '';
     return wrap(`<span class="vrow-d"><strong>${visitDay(d)}</strong>${when ? `<small>${when}</small>` : ''}</span><span class="cstatus ${cls}">${l}</span>`, d); }).join(''); };
 /* a visit of a job with several (phones): its own page under the same job number, laid out like the job page. The visit's status,
    Visit for <client>, the job's title, address and directions, its day and times, Complete Visit and ⋯; then Instructions (its own, or
@@ -4296,7 +4305,7 @@ function mobileVisitPage(j, v) {
   const c = byId(D.clients, j.clientId) || {}; const addr = j.address || c.address || ''; const n = j.days.findIndex((d) => d.date === v.date) + 1;
   const edit = canDo('jobs.edit') && !jobLocked(j); const prices = canDo('jobs.prices'); const d = jobDoc(j);
   const [stL, stC] = visitRowStatus(j, v.date, ymd(new Date())); const team = (v.staffIds && v.staffIds.length ? v.staffIds : j.staffIds || []).map((id) => byId(D.staff, id)).filter(Boolean);
-  const when = `${parseD(v.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${j.allDay ? 'All day' : v.anytime ? 'Anytime' : `${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}`}`;
+  const when = `${parseD(v.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${j.allDay ? 'All day' : v.anytime ? 'Anytime' : `${fmtTime(v.startTime)} – ${fmtTime(v.endTime)}${nextDay(v)}`}`;
   const vt = (k, inner, cls) => (edit ? `<button type="button" class="md-tap ${cls}" data-act="mVisitEdit" data-id="${j.id}" data-d="${v.date}" data-k="${k}">${inner}</button>` : `<div class="${cls}">${inner.replace(ARROW, '')}</div>`);
   const itap = (sec, inner, cls = '', extra = '') => (edit ? mTap('job', j, sec, inner, cls, extra) : `<div class="${cls}">${inner}</div>`);
   const items = (d.items || []).map((it, i) => (it.mx ? mxLineHtml(d.items, it, i) : itap('item', mItemInner(d.items, it, i), `md-item${it.sub ? ' sub' : ''}`, `data-i="${i}"`))).join('');
@@ -4343,7 +4352,7 @@ A.mVisitEdit = (x) => {
     const f = mSheet('Team for this visit', `<div class="m-team">${jobTeam(j).map((s) => `<label class="m-chk"><input type="checkbox" name="staff" value="${s.id}" ${own.includes(s.id) ? 'checked' : ''}>${avatarHtml(s, 32)}<span>${esc(s.name)}</span></label>`).join('') || '<p class="muted">Add team members on Manage Team first.</p>'}</div>`, { foot: mSaveBtn() });
     return onSubmit(f, (fd) => { const staff = fd.getAll('staff'); const J = j.staffIds || []; const same = staff.length === J.length && staff.every((id) => J.includes(id)); return save({ staffIds: same ? [] : staff }, 'Team saved', true); }); // the job's team: nothing of its own
   }
-  const f = mSheet('Visit date and time', `${mField('Date', `<input type="date" name="date" value="${esc(v.date)}">`)}<div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(v.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(v.endTime || '11:00')}">`)}</div>
+  const f = mSheet('Visit date and time', `${mField('Date', `<input type="date" name="date" value="${esc(v.date)}">`)}<div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(v.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(v.endTime || '11:00')}" data-overnight>`)}</div>
 <label class="m-chk"><input type="checkbox" name="anytime" ${v.anytime ? 'checked' : ''}> Anytime</label>`, { full: true, foot: mSaveBtn() });
   const sync = () => { f.startTime.disabled = f.endTime.disabled = f.anytime.checked; }; f.anytime.addEventListener('change', sync); sync();
   onSubmit(f, (fd) => { const date = fd.get('date'); if (!date) throw new Error('Choose a date'); if (date !== v.date && j.days.some((d) => d.date === date)) throw new Error(`There’s already a visit on ${fmtDate(date)}`);
@@ -4359,7 +4368,7 @@ A.mVisitMore = (x) => {
 };
 
 // the job page's When: separate visits one per line
-const visitText = (j) => hasVisits(j) ? `${j.days.length} visits: ${visitsText(j).join('; ')}` : `${!j.date ? 'No date' : jobEndDay(j) > j.date ? `${visitDay(j.date)} – ${visitDay(jobEndDay(j))} (${jobDayList(j).length} days${j.skipWeekends ? ', weekdays' : ''})` : visitDay(j.date)}${j.allDay ? ' · All day' : j.anytime ? ' · Anytime' : j.startTime ? ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}` : ''}`;
+const visitText = (j) => hasVisits(j) ? `${j.days.length} visits: ${visitsText(j).join('; ')}` : `${!j.date ? 'No date' : jobEndDay(j) > j.date ? `${visitDay(j.date)} – ${visitDay(jobEndDay(j))} (${jobDayList(j).length} days${j.skipWeekends ? ', weekdays' : ''})` : visitDay(j.date)}${j.allDay ? ' · All day' : j.anytime ? ' · Anytime' : j.startTime ? ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}${nextDay(j)}` : ''}`;
 Object.assign(M_EDIT, {
   jobDetails(kind, j) {
     const c = byId(D.clients, j.clientId) || {};
@@ -4375,7 +4384,7 @@ ${mField('Status', `<select name="status">${[['scheduled', 'Scheduled'], ['compl
   },
   visit(kind, j) {
     const f = mSheet('Scheduled visit', `${jvCalBox(j)}${mField('Date', `<input type="date" name="date" value="${esc(j.date || ymd(new Date()))}">`)}
-<div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}">`)}</div>
+<div class="m-two">${mField('Start', `<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}">`)}${mField('End', `<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}" data-overnight>`)}</div>
 <div class="jdays">${mField('Ends on (if it runs several days)', `<input type="date" name="endDate" value="${esc(hasVisits(j) ? '' : j.endDate || '')}">`)}<label class="m-chk"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label></div>
 ${visitsEditor(j)}
 <div class="ad-row"><label class="m-chk"><input type="checkbox" name="anytime" ${j.anytime && !j.allDay ? 'checked' : ''}> Anytime${anytimeInfo()}</label><label class="m-chk"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day${allDayInfo()}</label></div>${repeatCard(j, j.date || ymd(new Date()))}`, { full: true, foot: mSaveBtn() });
@@ -4831,7 +4840,7 @@ function askJobAfterDeposit(id) {
 }
 A.quoteToJob = (d) => {
   const q = byId(D.quotes, d.id);
-  const mb = modal(`Schedule job from ${q.number}`, `<form><div class="row3"><label>Date<input type="date" name="date" required value="${ymd(addDays(new Date(), 1))}"></label><label>Start<input type="time" name="startTime" value="09:00"></label><label>End<input type="time" name="endTime" value="11:00"></label></div>
+  const mb = modal(`Schedule job from ${q.number}`, `<form><div class="row3"><label>Date<input type="date" name="date" required value="${ymd(addDays(new Date(), 1))}"></label><label>Start<input type="time" name="startTime" value="09:00"></label><label>End<input type="time" name="endTime" value="11:00" data-overnight></label></div>
 <div class="chk"><label><input type="checkbox" name="anytime"> Anytime${anytimeInfo()}</label><label><input type="checkbox" name="allDay"> All day${allDayInfo()}</label></div>
 <div class="muted">Assign staff</div><div class="chk">${D.staff.filter((s) => s.status !== 'deactivated').map((s) => `<label><input type="checkbox" name="staff" value="${s.id}">${esc(s.name)}</label>`).join('')}</div>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Create job</button></div></form>`);
@@ -4839,7 +4848,7 @@ A.quoteToJob = (d) => {
   const noTime = () => { f.elements.startTime.disabled = f.elements.endTime.disabled = any.checked || f.elements.allDay.checked; }; any.addEventListener('change', noTime); f.elements.allDay.addEventListener('change', noTime);
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const fd = new FormData(e.target);
-    if (!any.checked && !f.elements.allDay.checked && fd.get('endTime') <= fd.get('startTime')) { toast('End time must be after start time', true); return; }
+    if (!any.checked && !f.elements.allDay.checked && fd.get('endTime') === fd.get('startTime')) { toast('The start and end times are the same', true); return; }
     const job = await api('POST', `/api/quotes/${q.id}/convert-to-job`, { date: fd.get('date'), startTime: fd.get('startTime') || '', endTime: fd.get('endTime') || '', anytime: any.checked || f.elements.allDay.checked, allDay: f.elements.allDay.checked, staffIds: fd.getAll('staff') });
     closeModal(); toast('Job scheduled'); navigate('/jobs/edit?id=' + job.id);
   });
@@ -5078,9 +5087,9 @@ A.payQr = async (d) => {
 function jobConflicts(job) {
   if (hasVisits(job) || D.jobs.some(hasVisits)) {
     return D.jobs.filter((j) => j.id !== job.id && j.status !== 'completed' && !!job.date && (j.staffIds || []).some((s) => (job.staffIds || []).includes(s))
-      && jobDayList(job).some((d) => { if (!jobOn(j, d)) return false; const a = jobAt(job, d); const b = jobAt(j, d); return b.startTime < a.endTime && a.startTime < b.endTime; })); // the same test as one-day jobs, per day
+      && jobDayList(job).some((d) => { if (!jobOn(j, d)) return false; const a = jobAt(job, d); const b = jobAt(j, d); return b.startTime < endOfDay(a) && a.startTime < endOfDay(b); })); // the same test as one-day jobs, per day
   }
-  return D.jobs.filter((j) => j.id !== job.id && j.status !== 'completed' && !!job.date && j.date <= jobEndDay(job) && job.date <= jobEndDay(j) && j.staffIds.some((s) => (job.staffIds || []).includes(s)) && j.startTime < job.endTime && job.startTime < j.endTime);
+  return D.jobs.filter((j) => j.id !== job.id && j.status !== 'completed' && !!job.date && j.date <= jobEndDay(job) && job.date <= jobEndDay(j) && j.staffIds.some((s) => (job.staffIds || []).includes(s)) && j.startTime < endOfDay(job) && job.startTime < endOfDay(j));
 }
 /* ===== job page (layout modeled on Jobber's job page) at /jobs/new and /jobs/edit?id=… ===== */
 /* ===== the job page at /jobs/edit (computers): read-only like the quote and invoice pages; a section's pencil edits just that
@@ -5396,7 +5405,7 @@ ${j.status === 'scheduled' ? `<button type="button" class="btn alt need-jobs-edi
 <dt>From quote</dt><dd>${!j.id && canDo('jobs.edit') ? `<select name="quoteId" class="jquote" aria-label="From quote">${jobQuoteOpts(j.clientId || p.clientId, j.quoteId)}</select>` : q ? `<a href="/quotes/view?id=${q.id}" data-link>${esc(q.number)}</a>` : '<span class="muted">—</span>'}</dd>${sentMeta(j)}</dl></div>
 ${!canDo('jobs.prices') ? '' : itemsCard(items, '<div class="jdeposit"></div>', j.taxRate !== undefined ? j : q || j)}
 <div class="qcard"><h2>Scheduled visit</h2>${jvCalBox(j)}<div class="row3 jv-times"><label>Date<input type="date" name="date" required value="${esc(j.date || p.date || ymd(new Date()))}"></label>
-<label>Start<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}"></label><label>End<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}"></label></div>
+<label>Start<input type="time" name="startTime" value="${esc(j.startTime || '09:00')}"></label><label>End<input type="time" name="endTime" value="${esc(j.endTime || '11:00')}" data-overnight></label></div>
 <div class="row3 jdays"><label>Ends on <span class="muted">(if it runs several days)</span><input type="date" name="endDate" value="${esc(hasVisits(j) ? '' : j.endDate || '')}"></label><label class="switchline jskip"><input type="checkbox" name="skipWeekends" ${j.skipWeekends ? 'checked' : ''}> Skip weekends</label></div>
 ${visitsEditor(j)}
 <div class="ad-row"><label class="switchline"><input type="checkbox" name="anytime" ${j.anytime && !j.allDay ? 'checked' : ''}> Anytime${anytimeInfo()}</label><label class="switchline"><input type="checkbox" name="allDay" ${j.allDay ? 'checked' : ''}> All day${allDayInfo()}</label></div>
@@ -6045,7 +6054,7 @@ PAGES['/jobs'] = {
     const th = (k, label, cls = '') => `<th class="${cls}"><button class="th-btn" data-act="jobSort" data-k="${k}">${label} <span class="sort ${v.sort === k ? 'on' : ''}">${v.sort === k ? (v.dir > 0 ? '▲' : '▼') : '⇅'}</span></button></th>`;
     const team = (j) => (j.staffIds || []).map((id) => byId(D.staff, id)).filter(Boolean).map((s) => s.name).join(', ');
     const dash = '<span class="muted">—</span>'; const sub = (s) => (s ? `<div class="muted sm-l">${s}</div>` : '');
-    const when = (j) => (j.status === 'completed' ? 'Completed ' + fmtDate(jobEndDay(j)) : hasVisits(j) ? jobDates(j) : jobDates(j) + (j.allDay ? ' · All day' : j.anytime || !j.startTime ? ' · Anytime' : ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}`));
+    const when = (j) => (j.status === 'completed' ? 'Completed ' + fmtDate(jobEndDay(j)) : hasVisits(j) ? jobDates(j) : jobDates(j) + (j.allDay ? ' · All day' : j.anytime || !j.startTime ? ' · Anytime' : ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}${nextDay(j)}`));
     const stCell = (j) => { const st = jobStatus(j); const n = st === 'late' ? daysSince(jobEndDay(j)) : 0;
       return `<span class="cstatus ${J_CLASS[st]}">${st === 'late' ? (n === 1 ? '1 day late' : `${n} days late`) : J_STATUS[st]}</span>`; };
     let cols = []; const has = (k) => cols.some((c) => c.k === k);
@@ -6054,7 +6063,7 @@ PAGES['/jobs'] = {
       { k: 'number', label: 'Job number', th: th('number', 'Job'), td: (j) => `<td style="white-space:nowrap">${esc(j.number)}${j.seriesId ? ' ' + RP_ICON : ''}${has('schedule') ? '' : sub(esc(when(j))) + (team(j) && !has('team') ? sub(esc(team(j))) : '')}</td>` },
       { k: 'title', label: 'Title', off: true, th: '<th>Title</th>', td: (j) => `<td>${esc(j.title || '')}</td>` },
       { k: 'property', label: 'Property', off: true, th: '<th>Property</th>', td: (j) => `<td>${esc(j.address || (byId(D.clients, j.clientId) || {}).address || '')}</td>` },
-      { k: 'schedule', label: 'Schedule', off: true, th: th('schedule', 'Schedule'), td: (j) => `<td>${j.status === 'completed' ? '<div class="sched-done">Completed</div>' : ''}${jobDates(j)}${j.status !== 'completed' ? `<div class="muted">${esc(fmtTime(j.startTime))} – ${esc(fmtTime(j.endTime))}</div>` : ''}${team(j) && !has('team') ? `<div class="muted">${esc(team(j))}</div>` : ''}</td>` },
+      { k: 'schedule', label: 'Schedule', off: true, th: th('schedule', 'Schedule'), td: (j) => `<td>${j.status === 'completed' ? '<div class="sched-done">Completed</div>' : ''}${jobDates(j)}${j.status !== 'completed' ? `<div class="muted">${esc(fmtTime(j.startTime))} – ${esc(fmtTime(j.endTime) + nextDay(j))}</div>` : ''}${team(j) && !has('team') ? `<div class="muted">${esc(team(j))}</div>` : ''}</td>` },
       { k: 'team', label: 'Team', off: true, th: '<th>Team</th>', td: (j) => `<td>${team(j) ? esc(team(j)) : dash}</td>` },
       { k: 'status', label: 'Status', th: th('status', 'Status'), td: (j) => `<td>${stCell(j)}</td>` },
       { k: 'invoiced', label: 'Invoiced', off: true, th: '<th>Invoiced</th>', td: (j) => { const inv = jobInvoices(j); return `<td>${inv.length ? inv.map((i) => esc(i.number)).join(', ') : dash}</td>`; } },

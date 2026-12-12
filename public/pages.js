@@ -192,7 +192,12 @@ function scShiftJob(el, upd, toDay) {
 function scItems(day) {
   const shownStaff = (ids) => { const list = ids || []; return list.length ? list.some((id) => !scState.hidden.includes(id)) : !scState.hidden.includes('none'); };
   const out = [];
-  for (const j0 of D.jobs) if (jobOn(j0, day) && j0.status !== 'cancelled' && shownStaff(j0.staffIds)) { const j = jobAt(j0, day); out.push({ kind: 'job', id: j.id, title: j.title, sub: [clientName(j.clientId), jobDayOf(j, day)].filter(Boolean).join(' · '), allDay: !!j.allDay, start: j.startTime, end: j.endTime, anytime: !!j.anytime, staffIds: j.staffIds || [], done: j.status === 'completed' }); }
+  const prev = ymd(addDays(parseD(day), -1));
+  for (const j0 of D.jobs) {
+    if (j0.status === 'cancelled' || !shownStaff(j0.staffIds)) continue;
+    if (jobOn(j0, day)) { const j = jobAt(j0, day); const on = overnight(j); out.push({ kind: 'job', id: j.id, title: j.title, sub: [clientName(j.clientId), jobDayOf(j, day)].filter(Boolean).join(' · '), allDay: !!j.allDay, start: j.startTime, end: on ? '24:00' : j.endTime, realEnd: j.endTime, overnight: on, anytime: !!j.anytime, staffIds: j.staffIds || [], done: j.status === 'completed' }); }
+    if (jobOn(j0, prev)) { const j = jobAt(j0, prev); if (overnight(j) && j.endTime > '00:00') out.push({ kind: 'job', id: j.id, title: j.title, sub: [clientName(j.clientId), 'Continued from the night before'].filter(Boolean).join(' · '), allDay: false, start: '00:00', end: j.endTime, realStart: j.startTime, tail: true, anytime: false, staffIds: j.staffIds || [], done: j.status === 'completed' }); } // its next-morning part
+  }
   for (const t of D.tasks || []) if (t.date === day && shownStaff(t.staffIds)) out.push({ kind: 'task', id: t.id, title: t.title, sub: t.clientId ? clientName(t.clientId) : t.address || '', start: t.startTime, end: t.endTime, anytime: !!t.anytime, allDay: !!t.allDay, staffIds: t.staffIds || [], done: !!t.done });
   for (const e of D.events || []) if (e.date === day) out.push({ kind: 'event', id: e.id, title: e.title, sub: '', start: e.startTime, end: e.endTime, anytime: !!e.anytime, allDay: !!e.allDay, staffIds: [] });
   return out;
@@ -285,7 +290,7 @@ PAGES['/calendar'] = {
 ${wait.length > SC_WAIT_MAX ? `<a class="sc-wmore" href="/quotes" data-link>+${wait.length - SC_WAIT_MAX} more on Quotes</a>` : ''}<p class="muted sc-tip">Drag one onto the calendar to schedule it.</p></div>` : '';
     // Team: a person's photo, name and booked hours over their column
     const personHead = (c) => { const s = c.s && c.s !== 'events' ? byId(D.staff, c.s) : null; const its = scColItems(c);
-      const mins = its.filter((x) => !x.anytime && x.start).reduce((t, x) => t + Math.max(0, scMin(x.end) - scMin(x.start)), 0); const jobs = its.filter((x) => x.kind === 'job').length;
+      const mins = its.filter((x) => !x.anytime && x.start).reduce((t, x) => t + Math.max(0, scMin(x.end) - scMin(x.start)), 0); const jobs = its.filter((x) => x.kind === 'job' && !x.tail).length; // an overnight job's hours count on each day it runs then
       const sub = c.s === 'events' ? `${its.length} event${its.length === 1 ? '' : 's'}` : `${jobs} job${jobs === 1 ? '' : 's'}${mins ? ` · ${+(mins / 60).toFixed(1)} h` : ''}`;
       return `<div class="sc-dh sc-ph">${s ? avatarHtml(s, 26) : `<span class="avatar" style="background:${c.s ? '#7c3aed' : '#64748b'};width:26px;height:26px;font-size:12px">${c.s ? '★' : '?'}</span>`}<div class="sc-pn">${esc(s ? s.name : c.s ? 'Events' : 'Unassigned')}</div><div class="sc-pc">${sub}</div></div>`; };
     const dayHead = (d) => `<div class="sc-dh${ymd(d) === today ? ' today' : ''}"><span>${d.toLocaleDateString('en-US', { weekday: 'short' })}</span><b>${d.getDate()}</b></div>`;
@@ -295,8 +300,9 @@ ${wait.length > SC_WAIT_MAX ? `<a class="sc-wmore" href="/quotes" data-link>+${w
       return `<div class="sc-lane" data-d="${c.d}"${scSAttr(c)}>${holTag(c.d)}${off.map((st) => `<span class="sc-off" title="Approved time off">${esc(c.s ? 'Off' : st.name.split(' ')[0] + ' off')}</span>`).join('')}${it.map((x) => `<div class="sc-chip k-${x.kind}${x.done ? ' done' : ''}" style="--c:${esc(scColColor(x, c))}" data-kind="${x.kind}" data-id="${x.id}"${scSAttr(c)} ${edit ? 'data-drag="1"' : ''}>${esc(x.title)}</div>`).join('')}</div>`; };
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     const col = (c) => `<div class="sc-col${c.d === today && !team ? ' today' : ''}" data-d="${c.d}"${scSAttr(c)}>${scLayout(scColItems(c).filter((x) => !x.anytime && x.start)).map((x) => { const top = (Math.max(x.s, SC_START * 60) - SC_START * 60) / 60 * SC_HOUR; const h = Math.max(18, (Math.min(x.e, SC_END * 60) - Math.max(x.s, SC_START * 60)) / 60 * SC_HOUR);
-      return `<div class="sc-item k-${x.kind}${x.done ? ' done' : ''}" style="--c:${esc(scColColor(x, c))};top:${top}px;height:${h}px;left:calc(${(100 / x.cols) * x.col}% + 2px);width:calc(${100 / x.cols}% - 4px)" data-kind="${x.kind}" data-id="${x.id}" data-start="${x.start}" data-end="${scTime(x.e)}"${scSAttr(c)} ${edit ? 'data-drag="1"' : ''} title="${esc(`${fmtTime(x.start)}–${fmtTime(x.end)} · ${x.title}${x.sub ? ' · ' + x.sub : ''}`)}">
-<span class="sc-t">${esc(fmtTime(x.start))}</span><strong>${esc(x.title)}</strong>${x.sub && h > 40 ? `<span class="sc-s">${esc(x.sub)}</span>` : ''}${edit ? '<span class="sc-rz" title="Drag to change how long it takes"></span>' : ''}</div>`; }).join('')}${c.d === today && nowMin >= SC_START * 60 && nowMin < SC_END * 60 ? `<div class="sc-now" style="top:${(nowMin - SC_START * 60) / 60 * SC_HOUR}px"></div>` : ''}</div>`;
+      const span = x.tail ? `${fmtTime(x.realStart)} (night before)–${fmtTime(x.end)}` : `${fmtTime(x.start)}–${fmtTime(x.realEnd || x.end)}${x.overnight ? ' (next day)' : ''}`; const drag = edit && !x.tail; // an overnight job's morning part opens it, and moves with it
+      return `<div class="sc-item k-${x.kind}${x.done ? ' done' : ''}${x.tail ? ' sc-tail' : ''}" style="--c:${esc(scColColor(x, c))};top:${top}px;height:${h}px;left:calc(${(100 / x.cols) * x.col}% + 2px);width:calc(${100 / x.cols}% - 4px)" data-kind="${x.kind}" data-id="${x.id}" data-start="${x.start}" data-end="${scTime(x.e)}"${x.overnight ? ` data-dur="${(scMin(x.realEnd) - scMin(x.start) + 1440) % 1440}"` : ''}${scSAttr(c)} ${drag ? 'data-drag="1"' : ''} title="${esc(`${span} · ${x.title}${x.sub ? ' · ' + x.sub : ''}`)}">
+<span class="sc-t">${esc(x.tail ? `Until ${fmtTime(x.end)}` : fmtTime(x.start))}</span><strong>${esc(x.title)}</strong>${x.sub && h > 40 ? `<span class="sc-s">${esc(x.sub)}</span>` : ''}${drag && !x.overnight ? '<span class="sc-rz" title="Drag to change how long it takes"></span>' : ''}</div>`; }).join('')}${c.d === today && nowMin >= SC_START * 60 && nowMin < SC_END * 60 ? `<div class="sc-now" style="top:${(nowMin - SC_START * 60) / 60 * SC_HOUR}px"></div>` : ''}</div>`;
     const grid = team && !cols.length ? '<div class="card muted">Everyone is hidden. Tick team members under Team calendars to see their day.</div>' : `<div class="sc-grid${team ? ' team' : ''}${onePick ? ' one' : ''}" style="--days:${cols.length}">
 <div class="sc-head"><div class="sc-gut">${esc(Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop().replace('_', ' '))}</div>${team ? cols.map(personHead).join('') : days.map(dayHead).join('')}</div>
 <div class="sc-head sc-anyrow"><div class="sc-gut">Anytime</div>${cols.map(lane).join('')}</div>
@@ -344,7 +350,7 @@ function scWire(main, edit) {
       if (e.button !== 0) return;
       if (el.dataset.drag && e.target.closest('.sc-rz')) return scResize(el, e);
       const sx = e.clientX; const sy = e.clientY; const box = el.getBoundingClientRect(); const grabY = sy - box.top; let ghost = null; let target = null;
-      const isChip = el.classList.contains('sc-chip'); const dur = isChip ? 60 : scMin(el.dataset.end) - scMin(el.dataset.start);
+      const isChip = el.classList.contains('sc-chip'); const dur = isChip ? 60 : el.dataset.dur ? Number(el.dataset.dur) : scMin(el.dataset.end) - scMin(el.dataset.start); // data-dur: an overnight job's whole length
       const inTeam = el.dataset.s !== undefined; const isEvent = el.dataset.kind === 'event';
       const ok = (c) => !inTeam || (isEvent ? c.dataset.s === 'events' : c.dataset.s !== 'events');
       const move = (m) => {
@@ -357,14 +363,14 @@ function scWire(main, edit) {
         const start = Math.max(SC_START * 60, Math.min(SC_END * 60 - Math.min(dur, 60), Math.round(p.min / 15) * 15));
         target = { day: p.day, s: p.s, start }; const r = p.col.getBoundingClientRect();
         ghost.style.left = r.left + 2 + 'px'; ghost.style.width = r.width - 4 + 'px'; ghost.style.top = r.top + (start - SC_START * 60) / 60 * SC_HOUR + 'px';
-        const t = ghost.querySelector('.sc-t'); if (t) t.textContent = `${fmtTime(scTime(start))}–${fmtTime(scTime(start + dur))}`;
+        const t = ghost.querySelector('.sc-t'); if (t) t.textContent = `${fmtTime(scTime(start))}–${fmtTime(scTime((start + dur) % 1440))}`;
       };
       const up = async () => {
         removeEventListener('pointermove', move); removeEventListener('pointerup', up);
         if (!ghost) { scOpen(el.dataset.kind, el.dataset.id, sx, sy); return; } // a click
         ghost.remove(); el.classList.remove('sc-dragging'); scDragged = true; setTimeout(() => { scDragged = false; }, 0);
         if (!target) return;
-        const upd = target.anytime ? { date: target.day, anytime: true } : { date: target.day, startTime: scTime(target.start), endTime: scTime(target.start + dur), anytime: false };
+        const upd = target.anytime ? { date: target.day, anytime: true } : { date: target.day, startTime: scTime(target.start), endTime: scTime((target.start + dur) % 1440), anytime: false }; // past midnight: it ends the next morning
         // Team: dropped in someone else's column, so it goes from this column's person to theirs (others on it stay)
         let who = '';
         if (inTeam && !isEvent && target.s !== el.dataset.s) {
@@ -454,7 +460,7 @@ function scMonthHtml(first, today, edit) {
   const order = (x) => (x.anytime || !x.start ? -1 : scMin(x.start));
   const short = (t) => fmtTime(t).replace(':00', '').replace(/ ?([AP])M/i, (m, ap) => ap.toLowerCase());
   const cell = (d) => { const s = ymd(d);
-    const its = scItems(s).sort((a, b) => order(a) - order(b));
+    const its = scItems(s).filter((x) => !x.tail).sort((a, b) => order(a) - order(b)); // an overnight job shows once, on the night it starts
     const off = D.staff.filter((st) => staffActive(st) && !scState.hidden.includes(st.id) && offOn(st.id, s));
     const shown = its.length > SC_MONTH_MAX + 1 ? its.slice(0, SC_MONTH_MAX) : its;
     return `<div class="sc-mc${d.getMonth() !== first.getMonth() ? ' out' : ''}${s === today ? ' today' : ''}" data-d="${s}">
@@ -508,7 +514,7 @@ const loadLeaflet = () => dmLeaflet || (dmLeaflet = new Promise((ok, no) => {
 }));
 const dmAgo = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 6e4)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`; };
 const dmMin = (j) => (j.anytime || !j.startTime ? 1440 : scMin(j.startTime));
-const dmWhen = (j) => (j.anytime || !j.startTime ? (j.allDay ? 'All day' : 'Anytime') : `${fmtTime(j.startTime)}–${fmtTime(j.endTime)}`);
+const dmWhen = (j) => (j.anytime || !j.startTime ? (j.allDay ? 'All day' : 'Anytime') : `${fmtTime(j.startTime)}–${fmtTime(j.endTime)}${nextDay(j)}`);
 // Google Maps directions through a person's stops in order, starting from where the phone is (Google allows 9 stops between)
 const dmDirections = (stops) => { const a = stops.map((j) => j.address).filter(Boolean).slice(0, 10); if (!a.length) return '';
   return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(a[a.length - 1])}${a.length > 1 ? '&waypoints=' + encodeURIComponent(a.slice(0, -1).join('|')) : ''}`; };
@@ -678,7 +684,7 @@ ${kind === 'survey' ? `<label class="qc-any"><input type="checkbox" name="svyEma
     f.addEventListener('submit', async (e) => {
       e.preventDefault(); const v = read();
       if ((kind === 'job' || kind === 'survey') && !v.clientId) return toast('Choose a client from the list', true);
-      if (!v.anytime && v.endTime <= v.startTime) return toast('The end time must be after the start time', true);
+      if (!v.anytime && (kind === 'job' ? v.endTime === v.startTime : v.endTime <= v.startTime)) return toast(kind === 'job' ? 'The start and end times are the same' : 'The end time must be after the start time', true); // a job ending earlier than it starts runs overnight
       const btn = $('.qc-foot .btn:not(.alt):not(.danger)', box); btn.disabled = true;
       try {
         if (kind === 'survey') { // a new draft quote first, when that's picked, so the survey belongs to it
@@ -3385,7 +3391,7 @@ ${p.client.smsConsent ? `<p class="cp-sub" style="margin:4px 0 12px">${pt('You g
 <div class="cp-actions"><button type="button" class="cp-btn ghost" data-cp="requests">${pt('Cancel')}</button><button class="cp-btn primary">${pt('Send request')}</button></div></form>`,
     estimates: () => (quotes.length ? head(pt('Estimates & quotes')) + `<div class="cp-list">${quotes.map((q) => { const est = q.stage === 'estimate'; return row(`${esc(q.title || (est ? pt('Estimate') : pt('Quote')))} <span class="cp-num">${est ? pt('Estimate #{number}', { number: esc(q.number) }) : pt('Quote #{number}', { number: esc(q.number) })}</span>`, [pt('Sent {date}', { date: cpDate((q.sentAt || q.createdAt).slice(0, 10)) }), pt('Total {amount}', { amount: money(q.total) }), !est && q.depositFee > 0 ? (q.depositPaidAt ? pt('Deposit paid {amount}', { amount: money(q.depositPaidAmount ?? q.depositFee) }) : pt('Deposit {amount}', { amount: money(q.depositFee) })) : ''], `${cpBadge(q.status)}<a class="cp-btn ${q.status === 'sent' ? 'primary' : ''}" href="${esc(q.link)}">${q.status === 'sent' ? pt('Review') : pt('View')}</a>`); }).join('')}</div>`
       : cpEmpty('estimates', pt('No estimates or quotes yet'), pt('When we send you an estimate or quote, you can review and approve it here.'))),
-    appointments: () => (p.jobs.length ? head(pt('Appointments')) + (upcoming.length ? `<h3 class="cp-sec">${pt('Upcoming')}</h3><div class="cp-list">${upcoming.map((j) => row(esc(j.title), [`${cpDate(j.date)}${j.anytime || !j.startTime ? '' : ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}`}`, esc(j.address)], cpBadge('scheduled'))).join('')}</div>` : '')
+    appointments: () => (p.jobs.length ? head(pt('Appointments')) + (upcoming.length ? `<h3 class="cp-sec">${pt('Upcoming')}</h3><div class="cp-list">${upcoming.map((j) => row(esc(j.title), [`${cpDate(j.date)}${j.anytime || !j.startTime ? '' : ` · ${fmtTime(j.startTime)} – ${fmtTime(j.endTime)}${nextDay(j)}`}`, esc(j.address)], cpBadge('scheduled'))).join('')}</div>` : '')
       + (past.length ? `<h3 class="cp-sec">${pt('Past')}</h3><div class="cp-list">${past.map((j) => row(esc(j.title), [cpDate(j.date), esc(j.address)], `${cpBadge(j.status)}${(j.forms || []).map((f) => `<button type="button" class="cp-btn" data-cp-form="${esc(j.id)}:${esc(f.id)}">${esc(f.name)}</button>`).join('')}${rvBtn(j.id)}`)).join('')}</div>` : '')
       : cpEmpty('appointments', pt('No appointments'), pt('Your scheduled visits will show up here.'))),
     invoices: () => (invoices.length ? head(pt('Invoices')) + (openInv.length ? `<div class="cp-due"><span>${pt('Balance due')}</span><strong>${money(openInv.reduce((s, i) => s + (i.balanceDue ?? i.total), 0))}</strong></div>` : '')
