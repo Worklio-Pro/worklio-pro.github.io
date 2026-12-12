@@ -2794,6 +2794,24 @@ function withSends(col) {
   }
   return (d) => (by.has(d.id) ? { ...d, sends: by.get(d.id) } : d);
 }
+// ---------- subcontractors (Subcontractor hours on a job): their email, and when they were asked for their W-9 so the business can file a 1099 ----------
+// db.subcontractors: [{ id, name, email, taxEmailAt, taxEmailTo }], one per name (case ignored); the names themselves come from Subcontractor expenses
+const W9_LINK = 'https://www.irs.gov/pub/irs-pdf/fw9.pdf';
+const subFind = (name) => (db.subcontractors || []).find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
+app.get('/api/expenses/subcontractors', (req, res) => res.json(tenancy.has('expenses') ? db.subcontractors || [] : []));
+app.post('/api/expenses/subcontractors/tax-email', async (req, res) => {
+  if (!tenancy.has('expenses')) return res.status(403).json({ error: 'Expenses aren’t included in your plan' });
+  const b = req.body || {}; const name = String(b.name || '').trim().slice(0, 120); const to = String(b.email || '').trim().slice(0, 200);
+  if (!name) return res.status(400).json({ error: 'Enter the subcontractor’s name' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.status(400).json({ error: 'Enter the subcontractor’s email address' });
+  const m = renderEmail('subTaxForm', { sub_name: name, company_name: db.company.name || '', w9_link: W9_LINK });
+  const r = await notify({ clientId: null, channel: 'email', kind: 'subTaxForm', refId: '', refNumber: '', subject: m.subject, body: m.body, html: m.html, to });
+  if (r) r.clientName = name; // the Notifications Log shows who it went to
+  if (r && r.status === 'failed') { save(); return res.status(502).json({ error: r.detail || 'The email didn’t go out. Try again.' }); }
+  if (!db.subcontractors) db.subcontractors = [];
+  let s = subFind(name); if (!s) { s = { id: uid(), name }; db.subcontractors.push(s); }
+  Object.assign(s, { email: to, taxEmailAt: new Date().toISOString(), taxEmailTo: to, taxEmailBy: (currentUser(req) || {}).name || '' }); save(); res.json(s);
+});
 app.get('/api/:col', (req, res, next) => {
   const col = req.params.col;
   if (!COLLECTIONS.includes(col)) return next();
@@ -3302,6 +3320,12 @@ const EMAIL_TEMPLATES = {
     body: '# We replied to your review\n\nHello {{client_name}},\n\nThanks for your review of {{work}}. Here\x27s our reply:\n\n> {{reply}}\n\n[See your review]({{link}})\n\nThank you,\n{{company_name}}',
     vars: { client_name: 'Client name', company_name: 'Your business name', company_email: 'Your business email', work: 'The job or invoice title', reply: 'Your reply', link: 'Link to their review' },
   },
+  subTaxForm: { // a new subcontractor (Subcontractor hours on a job): their W-9, so the business can file their 1099
+    label: '1099 tax form request', description: 'Sent when you email a subcontractor for their W-9, so you can file their 1099.',
+    subject: 'W-9 needed for your 1099 from {{company_name}}',
+    body: '# We need your W-9\n\nHello {{sub_name}},\n\nThanks for working with {{company_name}}. So we can file a Form 1099-NEC for what we pay you, please send us a completed and signed Form W-9 with your legal name, address and taxpayer ID number.\n\n[Get Form W-9 from the IRS]({{w9_link}})\n\nReply to this email with the completed form attached. If you have any questions, reach us at {{company_email}}.\n\nThank you,\n{{company_name}}',
+    vars: { sub_name: 'Subcontractor’s name', company_name: 'Your business name', company_email: 'Your business email', w9_link: 'Link to Form W-9 on irs.gov' },
+  },
   portal: {
     label: 'Client portal login', description: 'Sent when you choose Send Login Email on a client’s profile.',
     subject: 'Your client portal for {{company_name}}',
@@ -3311,7 +3335,7 @@ const EMAIL_TEMPLATES = {
 };
 // Settings → Message Templates groups them like this (anything not listed goes under General)
 const TEMPLATE_GROUPS = { surveyBooked: 'Requests', surveyReminder: 'Requests', surveyCancelled: 'Requests', quote: 'Quotes', estimate: 'Quotes',
-  reminder: 'Jobs', onMyWay: 'Jobs', workOrder: 'Jobs', workOrderSigned: 'Jobs', changeOrder: 'Jobs', changeOrderSigned: 'Jobs', jobSignedOff: 'Jobs',
+  reminder: 'Jobs', onMyWay: 'Jobs', workOrder: 'Jobs', workOrderSigned: 'Jobs', changeOrder: 'Jobs', changeOrderSigned: 'Jobs', jobSignedOff: 'Jobs', subTaxForm: 'Jobs',
   invoice: 'Invoices', receipt: 'Invoices', lateFee: 'Invoices', reviewRequest: 'Reviews', reviewReply: 'Reviews', portal: 'General' };
 // the text message version of a template (the Text Message tab), for the ones that also go out as a text. Saved in db.smsTemplates under the
 // same keys as the emails. Quote, estimate, invoice and receipt texts get "View your … here" and the link added under the message

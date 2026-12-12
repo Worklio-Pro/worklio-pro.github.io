@@ -203,6 +203,7 @@ async function loadAll() {
   const res = await Promise.all(names.map((n) => (me && me.collections && !me.collections.includes(n) ? [] : api('GET', '/api/' + n))));
   const out = {}; names.forEach((n, i) => { out[n] = res[i]; });
   // time off (a plan feature): approved time off for the schedule and job warnings; requests waiting for whoever approves
+  out.subs = planHas('expenses') && !(me && me.collections && !me.collections.includes('expenses')) ? await api('GET', '/api/expenses/subcontractors').catch(() => []) : []; // subcontractors' emails and 1099 requests
   out.changeOrders = canDo('changeOrders') ? await api('GET', '/api/change-orders').catch(() => []) : []; // change orders on jobs
   out.timeOff = []; out.timeOffWaiting = 0;
   out.msgUnread = planHas('sms') && canDo('messages') && msgsOn() ? ((await api('GET', '/api/messages/unread').catch(() => null)) || {}).n || 0 : 0; // client texts nobody has opened yet (Messages)
@@ -5636,6 +5637,7 @@ const coSigned = (c) => (c.status !== 'approved' ? (c.status === 'sent' ? `Email
 const canSubs = () => memberCan('/expenses') && !planLocked('/expenses');
 const subHrs = (h) => `${Math.round(h * 100) / 100} h`;
 const subLine = (e) => `${subHrs(e.hours)} × ${money(e.rate)}/h`;
+const subRec = (name) => (D.subs || []).find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase()); // their email, and when they were asked for a W-9
 const jobSubs = (j) => (D.expenses || []).filter((e) => e.jobId === j.id && e.hours).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 // the subcontractors logged before, each with the rate used last
 const subNames = () => { const m = new Map(); [...(D.expenses || [])].filter((e) => e.category === 'Subcontractor' && e.vendor).sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach((e) => { const k = e.vendor.trim(); const was = m.get(k.toLowerCase()); m.set(k.toLowerCase(), { name: k, rate: e.hours ? e.rate : was ? was.rate : null }); }); return [...m.values()]; };
@@ -5645,9 +5647,12 @@ function subCard(j, phone) {
   const rows = L.map((e) => `<button type="button" class="co-row" data-act="subEdit" data-id="${e.id}"><span class="co-l"><strong>${esc(e.vendor)}</strong><small class="muted">${esc(fmtDate(e.date))} · ${esc(subLine(e))}${e.description ? ` · ${esc(e.description)}` : ''}</small></span><span class="co-r"><span>${money(e.amount)}</span></span></button>`).join('');
   const hrs = L.reduce((t, e) => t + e.hours, 0); const cost = L.reduce((t, e) => t + (Number(e.amount) || 0), 0);
   const sum = L.length ? `<div class="co-sum co-grand"><span>${subHrs(hrs)} in all</span><span>${money(cost)}</span></div>` : '';
+  const who = [...new Map(L.map((e) => [e.vendor.trim().toLowerCase(), e.vendor.trim()])).values()];
+  const tax = who.length ? `<div class="sub-tax"><h3>1099 tax forms</h3>${who.map((n) => { const r = subRec(n); const sent = r && r.taxEmailAt;
+    return `<div class="sub-tr"><span><strong>${esc(n)}</strong><small class="muted">${sent ? `W-9 requested ${esc(fmtDate(sent.slice(0, 10)))} · ${esc(r.taxEmailTo)}` : 'Not asked for a W-9 yet'}</small></span><button type="button" class="btn alt sm" data-act="subTax" data-name="${esc(n)}">${sent ? 'Resend' : 'Email for W-9'}</button></div>`; }).join('')}</div>` : '';
   const empty = '<p class="muted co-empty">No subcontractor hours yet. Log them here and they’re added to the job’s expenses.</p>';
-  return phone ? `<section class="md-block co-card sub-card"><div class="md-lh"><h2 class="md-sh" style="margin:0">Subcontractor hours</h2>${add}</div>${rows || empty}${sum}</section>`
-    : `<div class="qcard co-card sub-card"><div class="qcard-h"><h2>Subcontractor hours</h2>${add}</div>${rows || empty}${sum}</div>`;
+  return phone ? `<section class="md-block co-card sub-card"><div class="md-lh"><h2 class="md-sh" style="margin:0">Subcontractor hours</h2>${add}</div>${rows || empty}${sum}${tax}</section>`
+    : `<div class="qcard co-card sub-card"><div class="qcard-h"><h2>Subcontractor hours</h2>${add}</div>${rows || empty}${sum}${tax}</div>`;
 }
 function subForm(j, x) {
   x = x || {}; const names = subNames(); const last = names.length === 1 ? names[0] : null;
@@ -5655,18 +5660,37 @@ function subForm(j, x) {
 <label>Subcontractor<input name="vendor" list="subNameList" required autocomplete="off" placeholder="Name or company" value="${esc(x.vendor || (last ? last.name : ''))}"></label><datalist id="subNameList">${names.map((n) => `<option value="${esc(n.name)}">`).join('')}</datalist>
 <div class="row3"><label>Date<input type="date" name="date" required value="${esc(x.date || ymd(new Date()))}"></label><label>Hours<input type="number" name="hours" step="0.25" min="0.25" max="1000" required inputmode="decimal" value="${x.hours ?? ''}"></label><label>Hourly rate ($)<input type="number" name="rate" step="0.01" min="0" required inputmode="decimal" value="${x.rate ?? (last && last.rate != null ? last.rate : '')}"></label></div>
 <p class="sub-total"><span>Expense</span><strong>${money(x.amount || 0)}</strong></p>
+<div class="sub-new" hidden><label>Their email <span class="muted">(for 1099 paperwork)</span><input type="email" name="email" autocomplete="off" placeholder="name@example.com"></label>
+<label class="m-chk"><input type="checkbox" name="taxEmail"> Email them for a W-9 so you can file their 1099</label></div>
 <label>Note <span class="muted">(optional)</span><input name="description" maxlength="300" placeholder="e.g. Electrical rough-in" value="${esc(x.description || '')}"></label>
 <div class="foot">${x.id ? `<button type="button" class="btn danger" data-act="delExpense" data-id="${x.id}">Delete</button>` : ''}<button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save</button></div></form>`);
   const f = $('form', mb); const total = () => { const h = Number(f.hours.value) || 0; const r = Number(f.rate.value) || 0; $('.sub-total strong', f).textContent = money(Math.round(h * r * 100) / 100); };
   f.addEventListener('input', total); total();
+  // someone not asked for a W-9 yet: their email, and the 1099 email ticked when they're new
+  const box = $('.sub-new', f); let wasNew = null;
+  const newSub = () => { const n = f.vendor.value.trim(); const r = subRec(n); const asked = !!(r && r.taxEmailAt); box.hidden = !n || asked;
+    const isNew = !!n && !names.some((y) => y.name.toLowerCase() === n.toLowerCase()); if (isNew !== wasNew) { f.taxEmail.checked = isNew; wasNew = isNew; } if (r && r.email && !f.email.value) f.email.value = r.email; };
+  f.vendor.addEventListener('input', newSub); newSub();
+  f.email.addEventListener('input', () => { if (f.email.value.trim()) f.taxEmail.checked = true; });
   f.vendor.addEventListener('change', () => { const n = names.find((y) => y.name.toLowerCase() === f.vendor.value.trim().toLowerCase()); if (n && n.rate != null && !f.rate.value) { f.rate.value = n.rate; total(); } }); // their usual rate
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = Object.fromEntries(new FormData(f)); const btn = $('.foot .btn:not(.alt):not(.danger)', f); btn.disabled = true;
+    const mail = !box.hidden && f.taxEmail.checked; const to = String(b.email || '').trim(); delete b.email; delete b.taxEmail;
+    if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { btn.disabled = false; return toast('Enter their email address, or untick the W-9 email', true); }
     const body = { ...b, vendor: b.vendor.trim(), hours: Number(b.hours), rate: Number(b.rate), category: 'Subcontractor', jobId: j.id, quoteId: null };
-    try { const saved = x.id ? await api('PUT', '/api/expenses/' + x.id, body) : await api('POST', '/api/expenses', body); closeModal(); toast(`${subHrs(saved.hours)} logged · ${money(saved.amount)} ${x.id ? 'in' : 'added to'} the job’s expenses`); refresh(); }
+    try { const saved = x.id ? await api('PUT', '/api/expenses/' + x.id, body) : await api('POST', '/api/expenses', body); closeModal();
+      let sent = ''; if (mail) { try { await api('POST', '/api/expenses/subcontractors/tax-email', { name: body.vendor, email: to }); sent = ` · W-9 request emailed to ${to}`; } catch (err) { toast(`Hours saved, but the W-9 email didn’t go out: ${err.message}`, true); refresh(); return; } }
+      toast(`${subHrs(saved.hours)} logged · ${money(saved.amount)} ${x.id ? 'in' : 'added to'} the job’s expenses${sent}`); refresh(); }
     catch (err) { btn.disabled = false; toast(err.message, true); }
   });
 }
+A.subTax = (d) => { const name = d.name; const r = subRec(name);
+  const mb = modal('Email for a W-9', `<form><p style="margin-top:0">This emails <strong>${esc(name)}</strong> asking for a completed Form W-9 (with a link to it on irs.gov), so you can file their 1099. Replies come to your business email.</p>
+${r && r.taxEmailAt ? `<p class="muted">Last sent ${esc(fmtDate(r.taxEmailAt.slice(0, 10)))} to ${esc(r.taxEmailTo)}.</p>` : ''}<label>Their email<input type="email" name="email" required value="${esc((r && r.email) || '')}" placeholder="name@example.com"></label>
+<p class="muted sm">Change the wording under Settings → Email Templates (1099 tax form request).</p>
+<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Send email</button></div></form>`);
+  const f = $('form', mb); f.addEventListener('submit', async (e) => { e.preventDefault(); const btn = $('.foot .btn:not(.alt)', f); btn.disabled = true;
+    try { await api('POST', '/api/expenses/subcontractors/tax-email', { name, email: f.email.value.trim() }); closeModal(); toast(`W-9 request emailed to ${f.email.value.trim()}`); refresh(); } catch (err) { btn.disabled = false; toast(err.message, true); } }); };
 A.subNew = (d) => { const j = byId(D.jobs, d.id); if (j) subForm(j); };
 A.subEdit = (d) => { const x = byId(D.expenses, d.id); const j = x && byId(D.jobs, x.jobId); if (j) subForm(j, x); };
 // the Change orders card on the job page (phone: a section like Billing)
