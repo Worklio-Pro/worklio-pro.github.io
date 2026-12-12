@@ -1516,7 +1516,7 @@ PAGES['/expenses'] = {
     if (v.sort === 'date' && v.dir < 0) { let m = ''; list.forEach((e) => { const k = e.date.slice(0, 7); if (k !== m) { m = k; const inM = list.filter((x) => x.date.slice(0, 7) === k);
       body += `<tr class="lgrp"><td colspan="5"><div><strong>${parseD(k + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</strong><span class="muted">${inM.length} expense${inM.length === 1 ? '' : 's'} · ${money(sum(inM))}</span></div></td></tr>`; } body += row(e); }); } else body = list.map(row).join('');
     const chg = lastMonth ? `<span class="chg ${thisMonth <= lastMonth ? 'up' : 'down'}">${thisMonth >= lastMonth ? '↑' : '↓'} ${Math.abs(Math.round(((thisMonth - lastMonth) / lastMonth) * 100))}%</span>` : '';
-    main.innerHTML = `<div class="head"><div><h1>Expense Tracker</h1><p class="sub">Log material costs, subcontractor fees and other spending against specific projects.</p></div><div class="actions"><button type="button" class="btn alt" data-act="subList">Subcontractors</button><button class="btn" data-act="newExpense">+ Log expense</button></div></div>
+    main.innerHTML = `<div class="head"><div><h1>Expense Tracker</h1><p class="sub">Log material costs, subcontractor fees and other spending against specific projects.</p></div><div class="actions">${subsOn() ? '<button type="button" class="btn alt" data-act="subList">Subcontractors</button>' : ''}<button class="btn" data-act="newExpense">+ Log expense</button></div></div>
 <div class="lstrip ls-all"><span>This month <strong>${money(thisMonth)}</strong> ${chg}</span><span>Last month <strong>${money(lastMonth)}</strong></span><span>This year <strong>${money(sum(D.expenses.filter((e) => e.date >= yStart)))}</strong></span>
 <span>Not on a job <strong>${general.length}</strong>${general.length ? ` · ${money(sum(general))}` : ''}</span><a href="/reports/view?r=pl" data-link>Profit &amp; loss →</a></div>
 <div class="ltabs" role="tablist" aria-label="Expense category">${['all', ...cats].map((c) => { const l = c === 'all' ? base : base.filter((e) => e.category === c);
@@ -3705,6 +3705,19 @@ function wireReferrals() {
 const teamLocCard = (c) => (!planHas('teamLocation') ? '' : `<div class="card" id="team-location"><h2>Team location${betaTagHtml('teamLocation')}</h2><p class="muted" style="margin-top:0">See where your team was when they clocked in, clocked out or sent On My Way. Timesheets show how far each one was from the job${planHas('dispatchMap') ? ', and Calendar → Map shows everyone’s last known spot today' : ''}.</p>
 <form id="tlf">${switchRow('on', 'Save location at clock in, clock out and On My Way', !!c.teamLocation)}</form>
 <p class="muted sm" style="margin:10px 0 0">Location is never tracked in between or off the clock. Each person’s phone asks them first, and the Timesheets page tells them it’s on. If someone says no, they can still clock in. Some states require telling employees in writing that you record their location.</p></div>`);
+// App Settings → General → Subcontractors (company.subcontractors, on unless turned off): Subcontractor hours on jobs, Expenses → Subcontractors
+// and the W-9 email for 1099s. Off hides them; hours already logged stay as Subcontractor expenses
+const subsCard = (c) => (!planHas('expenses') ? '' : `<div class="card" id="subcontractors"><h2>Subcontractors</h2><p class="muted" style="margin-top:0">Log subcontractor hours on jobs, saved as job expenses (hours × hourly rate), and email subcontractors for a W-9 so you can file their 1099.</p>
+<form id="subsf">${switchRow('on', 'Subcontractor hours and 1099 emails', c.subcontractors !== false)}</form>
+<p class="muted sm" style="margin:10px 0 0">Turning this off hides the Subcontractor hours card on jobs and the Subcontractors list on Expenses. Hours already logged stay in Expenses.</p></div>`);
+function wireSubs() {
+  const f = $('#subsf'); if (!f) return;
+  f.addEventListener('submit', (e) => e.preventDefault());
+  f.addEventListener('change', async () => {
+    const on = new FormData(f).getAll('on').includes('on');
+    try { const saved = await api('PUT', '/api/company', { subcontractors: on }); company = { ...company, ...saved }; toast(on ? 'Subcontractors are on' : 'Subcontractors are off'); } catch (err) { toast(err.message, true); }
+  });
+}
 function wireTeamLoc() {
   const f = $('#tlf'); if (!f) return;
   f.addEventListener('submit', (e) => e.preventDefault());
@@ -3780,11 +3793,11 @@ async function companyPage(main, full) {
 <div class="row3"><label>Venmo username<input form="cf" name="venmoHandle" value="${esc(c.venmoHandle ? '@' + c.venmoHandle : '')}" placeholder="@YourBusiness" autocomplete="off"></label><label>Cash App $Cashtag<input form="cf" name="cashappTag" value="${esc(c.cashappTag ? '$' + c.cashappTag : '')}" placeholder="$YourBusiness" autocomplete="off"></label><label>PayPal.me name<input form="cf" name="paypalHandle" value="${esc(c.paypalHandle ? 'paypal.me/' + c.paypalHandle : '')}" placeholder="paypal.me/YourBusiness" autocomplete="off"></label></div></div>` : '';
   main.innerHTML = `<div class="head"><div><h1>${full ? 'App Settings' : 'Company settings'}</h1>${full ? '<p class="sub">Defaults, branding and payments for every quote and invoice. Business details and social media are on <a href="/settings/company" data-link>Company Profile</a>.</p>' : ''}</div></div>
 ${full ? `<div class="as-tabs" role="tablist">${AS_TABS.map(([t, n]) => `<button type="button" role="tab" data-as-tab="${t}" aria-controls="as-${t}">${n}</button>`).join('')}</div>
-<div class="as-panel" id="as-general" role="tabpanel"><div class="as-cols"><div class="as-col">${regionalBox(c)}${languagesBox(c)}${referralCard(c)}${mxCard()}</div><div class="as-col">${defaultsBox}${surveyCard(c)}${prefixBox}${teamLocCard(c)}${mcCard()}</div></div></div>
+<div class="as-panel" id="as-general" role="tabpanel"><div class="as-cols"><div class="as-col">${regionalBox(c)}${languagesBox(c)}${referralCard(c)}${mxCard()}${subsCard(c)}</div><div class="as-col">${defaultsBox}${surveyCard(c)}${prefixBox}${teamLocCard(c)}${mcCard()}</div></div></div>
 <div class="as-panel" id="as-branding" role="tabpanel"><div class="as-cols"><div class="as-col">${brandBox || `<div class="card" id="logo-colors"><h2>Logo and colors</h2><p class="muted" style="margin:0">Your own logo and brand and accent colors on quotes, invoices, emails and the client portal come with a plan that includes Branding.</p></div>`}</div><div class="as-col">${webAddressCard(c.account)}</div></div></div>
 <div class="as-panel" id="as-payments" role="tabpanel"><div class="as-cols"><div class="as-col">${payCard(integ)}${depositCard(c)}${taxCard(c)}${zelleBox}</div><div class="as-col">${savedDiscCard()}${appsBox}${lateFeeCard(c)}</div></div></div>
 <form id="cf"></form>` :`<form id="cf" class="cs-form">${companySettingsHtml(c)}</form>`}`;
-  if (full) { wireLateFees(); wireMx(); wireTeamLoc(); wireReferrals(); wireMissedCalls(); wireAsTabs(main); }
+  if (full) { wireLateFees(); wireMx(); wireTeamLoc(); wireSubs(); wireReferrals(); wireMissedCalls(); wireAsTabs(main); }
   $$('.prefix-row input').forEach((i) => i.addEventListener('input', () => { i.nextElementSibling.textContent = 'e.g. ' + i.value.trim() + i.dataset.sample; }));
   const ind = $('#cf select[name=industry]', main); if (ind) ind.addEventListener('change', () => { $('#cf [data-other]', main).hidden = ind.value !== 'other'; });
   if (!full) { // Company Profile saves on its own: a field as soon as it changes, the business hours with their pencil

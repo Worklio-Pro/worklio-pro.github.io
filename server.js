@@ -2405,7 +2405,7 @@ app.put('/api/company', (req, res) => {
   if ((b.teamLocation === true || b.teamLocation === 'on' || b.teamLocation === 'true') && !tenancy.has('teamLocation')) return res.status(403).json({ error: 'Team location isn’t included in your plan' });
   if (b.survey && typeof b.survey === 'object') db.company.survey = cleanSurvey(b.survey); // App Settings → Site visits
   if (b.workflow && typeof b.workflow === 'object') { db.company.workflow = cleanWorkflow(b.workflow); db.company.quoteEstimateFirst = db.company.workflow.steps.estimate; delete b.quoteEstimateFirst; } // Settings → How You Work
-  for (const k of ['addressPrivate', 'showHours', 'teamLocation', 'quoteEstimateFirst', 'logoHasName']) if (k in b) db.company[k] = b[k] === true || b[k] === 'on' || b[k] === 'true';
+  for (const k of ['addressPrivate', 'showHours', 'teamLocation', 'quoteEstimateFirst', 'logoHasName', 'subcontractors']) if (k in b) db.company[k] = b[k] === true || b[k] === 'on' || b[k] === 'true';
   // App Settings → Defaults → Deposit on new quotes: $ / % / products + % of labor, and the amount (0: no deposit)
   if ('quoteDepositType' in b) db.company.quoteDepositType = DEP_TYPES.includes(b.quoteDepositType) ? b.quoteDepositType : 'flat';
   if ('quoteDepositValue' in b) db.company.quoteDepositValue = Math.max(0, Number(b.quoteDepositValue) || 0);
@@ -2797,10 +2797,12 @@ function withSends(col) {
 // ---------- subcontractors (Subcontractor hours on a job): their email, and when they were asked for their W-9 so the business can file a 1099 ----------
 // db.subcontractors: [{ id, name, email, taxEmailAt, taxEmailTo }], one per name (case ignored); the names themselves come from Subcontractor expenses
 const W9_LINK = 'https://www.irs.gov/pub/irs-pdf/fw9.pdf';
+const subsOn = () => tenancy.has('expenses') && db.company.subcontractors !== false; // App Settings → General → Subcontractors (on unless turned off)
 const subFind = (name) => (db.subcontractors || []).find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
 app.get('/api/expenses/subcontractors', (req, res) => res.json(tenancy.has('expenses') ? db.subcontractors || [] : []));
 app.post('/api/expenses/subcontractors/tax-email', async (req, res) => {
   if (!tenancy.has('expenses')) return res.status(403).json({ error: 'Expenses aren’t included in your plan' });
+  if (!subsOn()) return res.status(403).json({ error: 'Subcontractors are turned off in App Settings → General' });
   const b = req.body || {}; const name = String(b.name || '').trim().slice(0, 120); const to = String(b.email || '').trim().slice(0, 200);
   if (!name) return res.status(400).json({ error: 'Enter the subcontractor’s name' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.status(400).json({ error: 'Enter the subcontractor’s email address' });

@@ -5634,7 +5634,8 @@ const coBadge = (c) => `<span class="cstatus ${CO_ST[c.status][1]}">${CO_ST[c.st
 const coSigned = (c) => (c.status !== 'approved' ? (c.status === 'sent' ? `Emailed ${fmtStamp(c.sentAt)}${c.viewedAt ? ' · viewed' : ''}` : c.status === 'declined' ? `Declined ${fmtStamp(c.declinedAt)}` : `Written by ${c.createdBy || 'the team'}`)
   : c.signature ? `Signed by ${c.signature.name} · ${fmtStamp(c.signature.signedAt)}${c.signature.via === 'online' ? ' · online' : ''}` : `Marked approved by ${c.approvedBy || 'the business'} · ${fmtStamp(c.approvedAt)}`);
 /* ===== Subcontractor hours on a job: each entry is a Subcontractor expense on the job (hours × hourly rate), so it shows in Expenses and the job's profit ===== */
-const canSubs = () => memberCan('/expenses') && !planLocked('/expenses');
+const subsOn = () => company.subcontractors !== false; // App Settings → General → Subcontractors (on unless turned off)
+const canSubs = () => subsOn() && memberCan('/expenses') && !planLocked('/expenses');
 const subHrs = (h) => `${Math.round(h * 100) / 100} h`;
 const subLine = (e) => `${subHrs(e.hours)} × ${money(e.rate)}/h`;
 const subRec = (name) => (D.subs || []).find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase()); // their email, and when they were asked for a W-9
