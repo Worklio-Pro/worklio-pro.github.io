@@ -3721,7 +3721,7 @@ function wireSp() {
   const f = $('#spf'); if (!f) return;
   f.addEventListener('submit', (e) => e.preventDefault());
   f.addEventListener('change', async () => {
-    const box = $('[name=on]', f); const on = box.checked;
+    const box = $('input[type=checkbox][name=on]', f); const on = box.checked;
     try { const saved = await api('PUT', '/api/company', { servicePlans: on }); company = { ...company, ...saved }; toast(on ? 'Service plans are on' : 'Service plans are off'); fillSide(location.pathname); } catch (err) { box.checked = !on; toast(err.message, true); }
   });
 }
