@@ -2405,7 +2405,9 @@ app.put('/api/company', (req, res) => {
   if ((b.teamLocation === true || b.teamLocation === 'on' || b.teamLocation === 'true') && !tenancy.has('teamLocation')) return res.status(403).json({ error: 'Team location isn’t included in your plan' });
   if (b.survey && typeof b.survey === 'object') db.company.survey = cleanSurvey(b.survey); // App Settings → Site visits
   if (b.workflow && typeof b.workflow === 'object') { db.company.workflow = cleanWorkflow(b.workflow); db.company.quoteEstimateFirst = db.company.workflow.steps.estimate; delete b.quoteEstimateFirst; } // Settings → How You Work
-  for (const k of ['addressPrivate', 'showHours', 'teamLocation', 'quoteEstimateFirst', 'logoHasName', 'subcontractors']) if (k in b) db.company[k] = b[k] === true || b[k] === 'on' || b[k] === 'true';
+  // App Settings → General → Service plans: can't be turned off while a client is on one (it still bills and schedules visits)
+  if ('servicePlans' in b && !(b.servicePlans === true || b.servicePlans === 'on' || b.servicePlans === 'true')) { const n = (db.memberships || []).filter((m) => m.status === 'active').length; if (n) return res.status(400).json({ error: `${n} client${n === 1 ? ' is' : 's are'} on a service plan. End ${n === 1 ? 'that plan' : 'those plans'} first, then turn Service plans off.` }); }
+  for (const k of ['addressPrivate', 'showHours', 'teamLocation', 'quoteEstimateFirst', 'logoHasName', 'subcontractors', 'servicePlans']) if (k in b) db.company[k] = b[k] === true || b[k] === 'on' || b[k] === 'true';
   // App Settings → Defaults → Deposit on new quotes: $ / % / products + % of labor, and the amount (0: no deposit)
   if ('quoteDepositType' in b) db.company.quoteDepositType = DEP_TYPES.includes(b.quoteDepositType) ? b.quoteDepositType : 'flat';
   if ('quoteDepositValue' in b) db.company.quoteDepositValue = Math.max(0, Number(b.quoteDepositValue) || 0);

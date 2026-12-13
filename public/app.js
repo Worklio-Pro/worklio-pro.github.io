@@ -300,7 +300,9 @@ const planLocked = (path) => !!(company.account && (company.account.lockedPages 
 // owners and admins see the pages their plan leaves out in the menus, with a lock; opening one shows what it does and how to get it
 const showLocked = () => isAdminMe();
 const msgsOn = () => !(company.account && company.account.messagesOn === false); // Alpha can turn the Messages inbox off for everyone
-const navOk = (p) => (p !== '/messages' || msgsOn()) && (!planLocked(p) || showLocked());
+// App Settings → General → Service plans (company.servicePlans, on unless turned off): off hides the page, its menu item, the client page card and the report
+const spOn = () => company.servicePlans !== false;
+const navOk = (p) => (p !== '/messages' || msgsOn()) && (p !== '/service-plans' || spOn()) && (!planLocked(p) || showLocked());
 const LOCK_IC = '<path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="10" rx="2"/>';
 const lockTag = (p) => (planLocked(p) ? `<span class="nav-lock" title="Not in your plan" aria-label="Not in your plan">${svgIcon(LOCK_IC, 14)}</span>` : '');
 // a feature marked Beta in Alpha (for a tag on a feature that has no page of its own, e.g. the Calendar's Map view)
@@ -873,6 +875,7 @@ async function render() {
   pausedOverlay(path, portal);
   if (pausedNow() && !portal && !isAdminMe()) { document.title = 'Account paused'; main.innerHTML = `<div class="card paused-card">${svgIcon(ICONS.shield, 28)}<h1>Your company’s account is paused</h1><p class="muted">You can’t use ${esc(company.name || 'your company')}’s account right now. Contact your company owner or admin to get it running again.</p></div>`; return; }
   if (pausedNow() && !portal && isAdminMe() && /\/(new|edit|import)$/.test(path)) { toast('Your account is paused. Choose a plan to make changes again.', true); history.replaceState({}, '', '/settings/billing'); return render(); }
+  if (!portal && path === '/service-plans' && !spOn()) { history.replaceState({}, '', isAdminMe() ? '/settings#service-plans' : '/business-overview'); return render(); } // turned off in App Settings
   if (!portal && path.startsWith('/marketing/') && !mkHub()) { history.replaceState({}, '', '/social-posts'); return render(); } // the hub is off: its own pages go to Marketing (social posts) as before
   if (page && !memberCan(path)) { document.title = 'No access'; main.innerHTML = `<div class="card"><h1>You don't have access to this page</h1><p class="muted">Your access level doesn't include this page. Ask the account owner if you need more access.</p><p><a href="/calendar" data-link>Go to the job calendar</a></p></div>`; return; }
   if (page && planLocked(path) && mkPage(path) && typeof mkLockedPage === 'function') { document.title = page.title; await mkLockedPage(main, path); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); return; } // a feature in Beta says so on its upgrade page too
@@ -2404,7 +2407,7 @@ PAGES['/clients/view'] = {
     if (!c) { main.innerHTML = '<div class="card"><h1>Client not found</h1><p><a href="/clients" data-link>Back to Clients</a></p></div>'; return; }
     if (cvState.id !== c.id) cvState = { id: c.id, tab: 'info', types: [], status: 'all', prop: '', propQ: '', sType: 'all', sStatus: 'all', edit: '' };
     const v = cvState; const CI = cvIcons(); const edit = canDo('clients.edit'); const today = ymd(new Date());
-    const [reqs, notifs, plansV] = await Promise.all([api('GET', `/api/clients/${c.id}/requests`).catch(() => []), canDo('notifications') ? api('GET', '/api/notifications').catch(() => null) : null, planHas('servicePlans') && canDo('servicePlans') ? api('GET', '/api/service-plans').catch(() => null) : null]);
+    const [reqs, notifs, plansV] = await Promise.all([api('GET', `/api/clients/${c.id}/requests`).catch(() => []), canDo('notifications') ? api('GET', '/api/notifications').catch(() => null) : null, planHas('servicePlans') && spOn() && canDo('servicePlans') ? api('GET', '/api/service-plans').catch(() => null) : null]);
     if (plansV) SP = plansV; const members = plansV ? plansV.memberships.filter((m) => m.clientId === c.id && m.status === 'active') : null;
     const msgs = notifs && notifs.filter((n) => n.clientId === c.id); window.__notifs = notifs || [];
     const invoices = D.invoices.filter((x) => x.clientId === c.id);

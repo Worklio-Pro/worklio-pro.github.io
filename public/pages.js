@@ -1697,6 +1697,7 @@ PAGES['/reports'] = {
     const stars = rptStars(); const all = RPT_HUB.flatMap(([g, L]) => L.map((x) => [g, x]));
     const tile = (g, [k, name, desc, o = {}]) => {
       if (o.href && !memberCan(o.href) && planHas(o.feature)) return ''; // a page of its own this login can't open
+      if (o.feature === 'servicePlans' && !spOn()) return ''; // Service plans turned off in App Settings
       const locked = o.feature && !planHas(o.feature); const on = stars.includes(k);
       return `<div class="rpt-tile rt-${RPT_GROUP[g][0]}${locked ? ' off' : ''}" data-g="${esc(g)}" data-find="${esc((name + ' ' + desc + ' ' + g).toLowerCase())}">
 <span class="rt-ic">${svgIcon(RPT_ICON[k] || RPT_ICON.overview, 20)}</span>
@@ -3710,6 +3711,19 @@ const teamLocCard = (c) => (!planHas('teamLocation') ? '' : `<div class="card" i
 const subsCard = (c) => (!planHas('expenses') ? '' : `<div class="card" id="subcontractors"><h2>Subcontractors</h2><p class="muted" style="margin-top:0">Log subcontractor hours on jobs, saved as job expenses (hours × hourly rate), and email subcontractors for a W-9 so you can file their 1099.</p>
 <form id="subsf">${switchRow('on', 'Subcontractor hours and 1099 emails', c.subcontractors !== false)}</form>
 <p class="muted sm" style="margin:10px 0 0">Turning this off hides the Subcontractor hours card on jobs and the Subcontractors list on Expenses. Hours already logged stay in Expenses.</p></div>`);
+// App Settings → General → Service plans (company.servicePlans, on unless turned off). Off hides Service Plans everywhere; the server
+// won't turn it off while a client is on a plan, since those plans still bill and schedule visits
+const spCard = (c) => (!planHas('servicePlans') ? '' : `<div class="card" id="service-plans"><h2>Service plans</h2><p class="muted" style="margin-top:0">Sell maintenance plans billed monthly, quarterly or yearly, with visits included.</p>
+<form id="spf">${switchRow('on', 'Service plans', c.servicePlans !== false)}</form>
+<p class="muted sm" style="margin:10px 0 0">Turning this off hides Service Plans in the menu, on client pages and in Reports. End any active plans first. Your plans are kept if you turn it back on.</p></div>`);
+function wireSp() {
+  const f = $('#spf'); if (!f) return;
+  f.addEventListener('submit', (e) => e.preventDefault());
+  f.addEventListener('change', async () => {
+    const box = $('[name=on]', f); const on = box.checked;
+    try { const saved = await api('PUT', '/api/company', { servicePlans: on }); company = { ...company, ...saved }; toast(on ? 'Service plans are on' : 'Service plans are off'); fillSide(location.pathname); } catch (err) { box.checked = !on; toast(err.message, true); }
+  });
+}
 function wireSubs() {
   const f = $('#subsf'); if (!f) return;
   f.addEventListener('submit', (e) => e.preventDefault());
@@ -3793,11 +3807,11 @@ async function companyPage(main, full) {
 <div class="row3"><label>Venmo username<input form="cf" name="venmoHandle" value="${esc(c.venmoHandle ? '@' + c.venmoHandle : '')}" placeholder="@YourBusiness" autocomplete="off"></label><label>Cash App $Cashtag<input form="cf" name="cashappTag" value="${esc(c.cashappTag ? '$' + c.cashappTag : '')}" placeholder="$YourBusiness" autocomplete="off"></label><label>PayPal.me name<input form="cf" name="paypalHandle" value="${esc(c.paypalHandle ? 'paypal.me/' + c.paypalHandle : '')}" placeholder="paypal.me/YourBusiness" autocomplete="off"></label></div></div>` : '';
   main.innerHTML = `<div class="head"><div><h1>${full ? 'App Settings' : 'Company settings'}</h1>${full ? '<p class="sub">Defaults, branding and payments for every quote and invoice. Business details and social media are on <a href="/settings/company" data-link>Company Profile</a>.</p>' : ''}</div></div>
 ${full ? `<div class="as-tabs" role="tablist">${AS_TABS.map(([t, n]) => `<button type="button" role="tab" data-as-tab="${t}" aria-controls="as-${t}">${n}</button>`).join('')}</div>
-<div class="as-panel" id="as-general" role="tabpanel"><div class="as-cols"><div class="as-col">${regionalBox(c)}${languagesBox(c)}${referralCard(c)}${mxCard()}${subsCard(c)}</div><div class="as-col">${defaultsBox}${surveyCard(c)}${prefixBox}${teamLocCard(c)}${mcCard()}</div></div></div>
+<div class="as-panel" id="as-general" role="tabpanel"><div class="as-cols"><div class="as-col">${regionalBox(c)}${languagesBox(c)}${referralCard(c)}${mxCard()}${subsCard(c)}${spCard(c)}</div><div class="as-col">${defaultsBox}${surveyCard(c)}${prefixBox}${teamLocCard(c)}${mcCard()}</div></div></div>
 <div class="as-panel" id="as-branding" role="tabpanel"><div class="as-cols"><div class="as-col">${brandBox || `<div class="card" id="logo-colors"><h2>Logo and colors</h2><p class="muted" style="margin:0">Your own logo and brand and accent colors on quotes, invoices, emails and the client portal come with a plan that includes Branding.</p></div>`}</div><div class="as-col">${webAddressCard(c.account)}</div></div></div>
 <div class="as-panel" id="as-payments" role="tabpanel"><div class="as-cols"><div class="as-col">${payCard(integ)}${depositCard(c)}${taxCard(c)}${zelleBox}</div><div class="as-col">${savedDiscCard()}${appsBox}${lateFeeCard(c)}</div></div></div>
 <form id="cf"></form>` :`<form id="cf" class="cs-form">${companySettingsHtml(c)}</form>`}`;
-  if (full) { wireLateFees(); wireMx(); wireTeamLoc(); wireSubs(); wireReferrals(); wireMissedCalls(); wireAsTabs(main); }
+  if (full) { wireLateFees(); wireMx(); wireTeamLoc(); wireSubs(); wireSp(); wireReferrals(); wireMissedCalls(); wireAsTabs(main); }
   $$('.prefix-row input').forEach((i) => i.addEventListener('input', () => { i.nextElementSibling.textContent = 'e.g. ' + i.value.trim() + i.dataset.sample; }));
   const ind = $('#cf select[name=industry]', main); if (ind) ind.addEventListener('change', () => { $('#cf [data-other]', main).hidden = ind.value !== 'other'; });
   if (!full) { // Company Profile saves on its own: a field as soon as it changes, the business hours with their pencil
