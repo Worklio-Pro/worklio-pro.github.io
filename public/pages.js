@@ -3713,9 +3713,10 @@ const subsCard = (c) => (!planHas('expenses') ? '' : `<div class="card" id="subc
 <p class="muted sm" style="margin:10px 0 0">Turning this off hides the Subcontractor hours card on jobs and the Subcontractors list on Expenses. Hours already logged stay in Expenses.</p></div>`);
 // App Settings → General → Service plans (company.servicePlans, on unless turned off). Off hides Service Plans everywhere; the server
 // won't turn it off while a client is on a plan, since those plans still bill and schedule visits
-const spCard = (c) => (!planHas('servicePlans') ? '' : `<div class="card" id="service-plans"><h2>Service plans</h2><p class="muted" style="margin-top:0">Sell maintenance plans billed monthly, quarterly or yearly, with visits included.</p>
+// shown on every plan: on a plan without Service Plans, off hides its locked menu item
+const spCard = (c) => (!isAdminMe() ? '' : `<div class="card" id="service-plans"><h2>Service plans</h2><p class="muted" style="margin-top:0">Sell maintenance plans billed monthly, quarterly or yearly, with visits included.</p>
 <form id="spf">${switchRow('on', 'Service plans', c.servicePlans !== false)}</form>
-<p class="muted sm" style="margin:10px 0 0">Turning this off hides Service Plans in the menu, on client pages and in Reports. End any active plans first. Your plans are kept if you turn it back on.</p></div>`);
+<p class="muted sm" style="margin:10px 0 0">Turning this off hides Service Plans in the menu, on client pages and in Reports. End any active plans first. Your plans are kept if you turn it back on.${planHas('servicePlans') ? '' : ' Service plans aren’t in your current plan, so the menu shows them with a lock until you turn this off.'}</p></div>`);
 function wireSp() {
   const f = $('#spf'); if (!f) return;
   f.addEventListener('submit', (e) => e.preventDefault());
