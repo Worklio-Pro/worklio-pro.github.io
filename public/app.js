@@ -1061,11 +1061,18 @@ let qrLook = null;
 A.businessQr = async () => {
   const url = qrLink(); const name = company.name || (company.account && company.account.productName) || 'Your business';
   const body = modal('QR code', `<div class="qr-pop"><h2>${esc(name)}</h2><div class="qr-img" id="qrImg">${qrLook ? qrStyled(url, qrLook) : qrSvg(url)}</div>${['owner', 'admin'].includes(role()) ? '<button type="button" class="qr-edit" data-act="qrEditPage">' + svgIcon('<path d="M17 3a2.85 2.85 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>', 18) + '<span>Edit business page</span></button>' : ''}
-<div class="qr-acts"><a href="${esc(pageLink())}?preview=1">${svgIcon(ICONS.eye)}<span>Preview</span></a><button type="button" data-act="qrDownload">${svgIcon(ICONS.download)}<span>Download</span></button><button type="button" data-act="qrCopy">${svgIcon(ICONS.link)}<span>Copy link</span></button></div></div>`);
+<div class="qr-acts"><a href="${esc(pageLink())}?preview=1">${svgIcon(ICONS.eye)}<span>Preview</span></a><button type="button" data-act="qrDownload">${svgIcon(ICONS.download)}<span>Download</span></button><button type="button" data-act="qrCopy">${svgIcon(ICONS.link)}<span>Copy link</span></button>${navigator.share ? `<button type="button" data-act="qrShare">${svgIcon(SHARE_IC)}<span>Share</span></button>` : ''}</div></div>`);
   body.closest('.modal').classList.add('qr-modal');
   try { const V = await api('GET', '/api/business-page'); qrLook = qrStyleFor(V.page.qr, V.companyLogo); const box = $('#qrImg'); if (box) box.innerHTML = qrStyled(url, qrLook) || qrSvg(url); } catch (e) { /* keep the plain code */ }
 };
 A.qrDownload = async () => { const a = document.createElement('a'); a.href = qrLook ? await qrStyledPng(qrLink(), await qrInline(qrLook)).catch(() => qrPng(qrLink())) : qrPng(qrLink()); a.download = `${(company.name || 'qr-code').replace(/[^\w-]+/g, '-').toLowerCase()}-qr.png`; a.click(); };
+// Share (phones and browsers that have a share sheet): the Business Page link through Messages, Mail, WhatsApp and the rest
+const SHARE_IC = '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>';
+A.qrShare = async () => {
+  const name = company.name || 'our business';
+  try { await navigator.share({ title: name, text: `Here’s ${name}’s page:`, url: pageLink() }); }
+  catch (e) { if (e && e.name !== 'AbortError') A.qrCopy(); } // closing the share sheet is fine; anything else copies the link instead
+};
 A.qrCopy = async () => { await navigator.clipboard.writeText(pageLink()); toast('Link copied'); };
 A.qrEditPage = () => { closeModal(); navigate('/settings/business-page'); }; // hidden on phones (styles.css), like the Business Page
 A.feedbackForm = () => feedbackForm();
