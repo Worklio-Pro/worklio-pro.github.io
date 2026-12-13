@@ -445,6 +445,17 @@ function sideHtml(path) {
   new MutationObserver(() => { if (document.body.classList.contains('kb-open') && !typing(document.activeElement)) kbSync(); }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener('click', () => setTimeout(() => { if (document.body.classList.contains('kb-open')) kbSync(); }, 400), true);
   if (vv) { let r = 0; vv.addEventListener('resize', () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => { const was = document.body.classList.contains('kb-open'); if (kbSync()) keepInView(); else if (was || !typing(document.activeElement)) { const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); } }); }); }
+  // the scroll nudge doesn't always work: Safari can still leave bars stuck to the bottom higher up the screen than its real bottom
+  // (after the keyboard closes, or while its address bar shrinks and grows on a scroll). Whenever the visible part of the screen ends
+  // below where Safari thinks the bottom is, move those bars down by the difference (--vv-fix), so they always sit on the real bottom
+  if (vv) {
+    let f = 0, cur = 0;
+    const fix = () => { f = 0; const gap = vv.scale > 1.01 || !phone() || document.body.classList.contains('kb-open') ? 0 : Math.round(vv.offsetTop + vv.height - window.innerHeight);
+      const v = gap > 1 ? gap : 0; if (v !== cur) { cur = v; document.documentElement.style.setProperty('--vv-fix', v + 'px'); } };
+    const queue = () => { if (!f) f = requestAnimationFrame(fix); };
+    vv.addEventListener('resize', queue); vv.addEventListener('scroll', queue); window.addEventListener('scroll', queue, { passive: true }); window.addEventListener('resize', queue);
+    document.addEventListener('focusout', () => setTimeout(queue, 300)); document.addEventListener('touchend', () => setTimeout(queue, 350), { passive: true });
+  }
 })();
 // and --bnav-space: how much of the bottom of the screen it takes while it shows (0 when hidden), so pop-ups leave room for it
 if (window.ResizeObserver && document.getElementById('bnav')) new ResizeObserver(() => { const b = document.getElementById('bnav'); const r = b.getBoundingClientRect();
