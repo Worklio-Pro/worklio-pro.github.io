@@ -1901,12 +1901,24 @@ app.post('/api/account/supporter-thanks', (req, res) => {
   if (u.role === 'owner' && !req._support) supporters.thanksSeen(tenancy.current());
   res.json({ ok: true });
 });
+// the owner hasn't confirmed their email: "Resend the email" on the bar in the app sends a fresh link (once a minute, 5 a day at most)
+app.post('/api/auth/resend-verify', (req, res) => {
+  const u = currentUser(req); if (!u) return res.status(401).json({ error: 'Please log in' });
+  if (u.role !== 'owner' || req._support) return res.status(403).json({ error: 'Only the owner can do this' });
+  if (u.emailVerifiedAt || !u.emailVerify) return res.json({ ok: true, confirmed: true });
+  const v = u.emailVerify; const day = new Date().toISOString().slice(0, 10); const sent = (v.resent || []).filter((x) => x.startsWith(day));
+  if (sent.length && Date.now() - Date.parse(sent[sent.length - 1]) < 60e3) return res.status(429).json({ error: 'We just sent it. Give it a minute, and check your spam folder.' });
+  if (sent.length >= 5) return res.status(429).json({ error: 'We’ve sent it 5 times today. Try again tomorrow, or check your spam folder.' });
+  v.resent = [...sent, new Date().toISOString()];
+  sendTemplate('verifyEmail', u.email, { name: u.name, business: db.company.name || tenancy.current().name, link: newVerifyLink(u), account_url: baseUrl() }, { server: true })
+    .then(() => res.json({ ok: true, email: u.email })).catch((e) => res.status(500).json({ error: e.message || 'The email couldn’t be sent' }));
+});
 app.post('/api/auth/tour', (req, res) => {
   const u = currentUser(req); if (!u) return res.status(401).json({ error: 'Please log in' });
   if (!req._support && !u.tourAt) { u.tourAt = iso(new Date()); save(); }
   res.json({ ok: true });
 });
-app.get('/api/auth/me', (req, res) => (currentUser(req) ? res.json({ ...publicUser(currentUser(req)), ...accessOf(currentUser(req)), tourNew: tourNew(currentUser(req), req), supporterThanks: currentUser(req).role === 'owner' && !req._support ? supporters.thanks(tenancy.current()) : null, ...(req._support ? { support: { adminName: req._support.adminName, expires: req._support.expires } } : {}) }) : res.status(401).json({ error: 'Please log in' })));
+app.get('/api/auth/me', (req, res) => (currentUser(req) ? res.json({ ...publicUser(currentUser(req)), ...accessOf(currentUser(req)), tourNew: tourNew(currentUser(req), req), emailUnconfirmed: currentUser(req).role === 'owner' && !!currentUser(req).emailVerify && !currentUser(req).emailVerifiedAt, supporterThanks: currentUser(req).role === 'owner' && !req._support ? supporters.thanks(tenancy.current()) : null, ...(req._support ? { support: { adminName: req._support.adminName, expires: req._support.expires } } : {}) }) : res.status(401).json({ error: 'Please log in' })));
 app.post('/api/auth/setup', (req, res) => { // first run only: create the owner account
   if (db.users.length) return res.status(403).json({ error: 'An account already exists. Log in instead.' });
   const { name, email, password } = req.body || {};
@@ -1931,9 +1943,9 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/auth/verify-email', (req, res) => {
-  const h = sha(String(req.query.token || '')); const u = db.users.find((x) => x.emailVerify && x.emailVerify.hash === h);
+  const h = sha(String(req.query.token || '')); const u = db.users.find((x) => x.emailVerify && verifyTokens(x).some((v) => v.hash === h));
   const login = `<a href="/login?email=${encodeURIComponent(u ? u.email : '')}">Log in</a>`;
-  if (!u || u.emailVerify.expires < Date.now()) return res.status(400).send(notice('This link doesn’t work', `It was already used or is more than 7 days old. ${login} and you can keep using your account.`));
+  if (!u || verifyTokens(u).find((v) => v.hash === h).expires < Date.now()) return res.status(400).send(notice('This link doesn’t work', `It was already used or is more than 7 days old. ${login} and you can keep using your account.`));
   delete u.emailVerify; u.emailVerifiedAt = new Date().toISOString(); save();
   sendTemplate('welcome', u.email, { name: u.name, business: db.company.name || tenancy.current().name, account_url: baseUrl() }, { server: true }).catch(() => {});
   res.send(notice('Email confirmed', `Thanks, ${esc(u.name)}. Your email address is confirmed. ${login}`));
@@ -7777,8 +7789,32 @@ function sendVerifyEmail(t) {
     if (!u.welcomeDue) return Promise.resolve(null); delete u.welcomeDue; save();
     return sendTemplate('welcome', u.email, { name: u.name, business: db.company.name || t.name, account_url: baseUrl() }, { server: true }).catch(() => null);
   }
-  const tok = crypto.randomBytes(32).toString('hex'); u.emailVerify = { hash: sha(tok), expires: Date.now() + 7 * 864e5 }; save();
-  return sendTemplate('verifyEmail', u.email, { name: u.name, business: db.company.name || t.name, link: `${baseUrl()}/api/auth/verify-email?token=${tok}`, account_url: baseUrl() }, { server: true }).catch(() => null);
+  return sendTemplate('verifyEmail', u.email, { name: u.name, business: db.company.name || t.name, link: newVerifyLink(u), account_url: baseUrl() }, { server: true }).catch(() => null);
+}
+// the confirm links an owner was sent: each works for 7 days, so an older email's link still works after a reminder or a resend.
+// (Accounts from before this kept one link in emailVerify.hash.)
+const verifyTokens = (u) => (u.emailVerify ? u.emailVerify.tokens || (u.emailVerify.hash ? [{ hash: u.emailVerify.hash, expires: u.emailVerify.expires }] : []) : []);
+function newVerifyLink(u) {
+  const tok = crypto.randomBytes(32).toString('hex'); const { hash, expires, ...v } = u.emailVerify || { firstAt: new Date().toISOString() };
+  const tokens = [...verifyTokens(u).filter((x) => x.expires > Date.now()), { hash: sha(tok), expires: Date.now() + 7 * 864e5 }].slice(-5);
+  u.emailVerify = { ...v, tokens }; save();
+  return `${baseUrl()}/api/auth/verify-email?token=${tok}`;
+}
+// an owner who hasn't confirmed their email gets a reminder with a fresh link 2 days and 6 days after the first one (3 days apart at least), then no more
+const VERIFY_REMIND_DAYS = [2, 6];
+function remindUnconfirmed() {
+  for (const t of tenancy.platform().tenants) {
+    if (t.status !== 'active' || tenancy.isDefault(t)) continue;
+    tenancy.run(t, () => {
+      const u = db.users.find((x) => x.role === 'owner'); if (!u || !u.email || u.emailVerifiedAt || !u.emailVerify) return;
+      const v = u.emailVerify; const n = v.reminded || 0; if (n >= VERIFY_REMIND_DAYS.length) return;
+      const since = Date.parse(v.firstAt || u.createdAt || ''); const age = Date.now() - since;
+      if (!since || age < VERIFY_REMIND_DAYS[n] * 864e5 || age > 30 * 864e5) return; // signed up over a month ago: no surprise reminders
+      if (v.remindedAt && Date.now() - Date.parse(v.remindedAt) < 3 * 864e5) return; // at least 3 days between reminders
+      v.reminded = n + 1; v.remindedAt = new Date().toISOString(); save();
+      sendTemplate('verifyReminder', u.email, { name: u.name, business: db.company.name || t.name, link: newVerifyLink(u), account_url: baseUrl() }, { server: true }).catch(() => {});
+    });
+  }
 }
 // a plan payment didn't go through (the billing webhook in lib/platform.js): tell the owner, with a link to update the card
 function sendBillingFailed(t, issue) {
@@ -7929,6 +7965,7 @@ if (rts > 0) { // lost the phone and the backup codes: node server.js --reset-pl
   for (const [k, s] of Object.entries(P.sessions)) if (s.adminId === a.id) delete P.sessions[k]; // log out everywhere
   tenancy.savePlatform(); console.log(`Two-step login reset for ${a.email}: the next login scans a new QR code`); process.exit(0);
 }
+setTimeout(speed.job('Confirm email reminders', remindUnconfirmed), 25e3); setInterval(speed.job('Confirm email reminders', remindUnconfirmed), 3600e3); // owners who haven't confirmed their email: a reminder on day 2 and day 6
 setTimeout(speed.job('Access ending reminders', remindExpiring), 10e3); setInterval(speed.job('Access ending reminders', remindExpiring), 3600e3); // reminder emails before an account's last day of access
 setTimeout(speed.job('Automations', () => bizAuto.runAll().catch((e) => console.error('automations:', e.message))), 30e3); setInterval(speed.job('Automations', () => bizAuto.runAll().catch((e) => console.error('automations:', e.message))), 3600e3); // checks every automation hourly
 const jobPostsMonthly = () => { for (const t of tenancy.platform().tenants) if (t.status === 'active') tenancy.run(t, () => { try { jobPosts.monthlyReport(); } catch (e) { console.error('job posts:', e.message); } }); };

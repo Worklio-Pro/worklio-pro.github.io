@@ -822,7 +822,9 @@ table.domains td{vertical-align:middle}.dom-acts{display:flex;gap:6px;justify-co
 #expiryBar{display:flex;align-items:center;gap:12px;padding:8px 28px;background:var(--info-bg);color:var(--info-fg);border-bottom:1px solid var(--line);font-size:14px}#expiryBar span{flex:1}#expiryBar a:not(.btn){color:inherit}#expiryBar .btn{white-space:nowrap}#expiryBar[hidden]{display:none}
 #textsBar{display:flex;align-items:center;gap:12px;padding:8px 28px;background:var(--info-bg);color:var(--info-fg);border-bottom:1px solid var(--line);font-size:14px}#textsBar span{flex:1}#textsBar .btn{white-space:nowrap}#textsBar[hidden]{display:none}
 #textsBar.full{background:var(--warn-bg);color:var(--warn-fg);border-bottom-color:var(--warn-border)}#textsBar .tb-x{background:none;border:0;color:inherit;font-size:20px;line-height:1;padding:2px 6px;cursor:pointer;opacity:.75}#textsBar .tb-x:hover{opacity:1}
-@media (max-width:900px){#expiryBar,#textsBar{padding:8px 14px;flex-wrap:wrap}}
+#confirmBar{display:flex;align-items:center;gap:12px;padding:8px 28px;background:var(--info-bg);color:var(--info-fg);border-bottom:1px solid var(--line);font-size:14px}#confirmBar span{flex:1}#confirmBar .btn{white-space:nowrap}#confirmBar[hidden]{display:none}
+#confirmBar .tb-x{background:none;border:0;color:inherit;font-size:20px;line-height:1;padding:2px 6px;cursor:pointer;opacity:.75}#confirmBar .tb-x:hover{opacity:1}
+@media (max-width:900px){#expiryBar,#textsBar,#confirmBar{padding:8px 14px;flex-wrap:wrap}}
 #installBar{margin:10px 12px 0;padding:12px 6px 12px 12px;border:1px solid color-mix(in srgb,var(--brand) 22%,var(--line));border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--brand) 9%,var(--card)),var(--card) 70%);color:var(--text);font-size:14px;line-height:1.4;box-shadow:0 6px 20px rgba(15,23,42,.08)}#installBar[hidden]{display:none}
 .ib-card{margin-top:12px;padding:12px;border:1px solid color-mix(in srgb,var(--brand) 22%,var(--line));border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--brand) 9%,var(--card)),var(--card) 70%);font-size:14px;line-height:1.4}
 .ib-head{display:flex;align-items:center;gap:12px}
@@ -2584,7 +2586,7 @@ tr:hover>.racts>div,tr:focus-within>.racts>div,.racts>div:has(details[open]){opa
 .p404-acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .p404-acts a.btn{text-decoration:none}
 /* Page not found shows nothing but the Worklio Pro logo, Yoya and the message: no menus, bars or chat */
-body.p404-only :is(#side,#sideMiniBtn,#menuBtn,#topbar,#bnav,#installBar,#supportBar,#expiryBar,#textsBar,#chat-root){display:none!important}
+body.p404-only :is(#side,#sideMiniBtn,#menuBtn,#topbar,#bnav,#installBar,#supportBar,#expiryBar,#textsBar,#confirmBar,#chat-root){display:none!important}
 .p404-logo{display:inline-flex;align-items:center;gap:10px;margin:8px 0 18px;--logo-h:44px;--logo-w:240px;font-size:24px;font-weight:800;color:var(--text);text-decoration:none}
 /* client form: Communication heading with the Communication settings link at the right of its row */
 .ce-commh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:16px 0 8px}.ce-commh h4{margin:0}
