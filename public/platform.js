@@ -277,9 +277,9 @@ ${D.devMode ? `<div class="note">Running locally: accounts open at <code>&lt;add
 <div class="card"><div class="l">Top industries</div><div style="margin-top:8px;font-size:14px">${top || 'None chosen yet'}</div></div></div>
 <div class="acc-tools"><label>Industry<select id="accInd"><option value="">All industries (${D.accounts.length})</option>${[...D.industries, { slug: 'none', name: 'Not set yet' }].map((i) => `<option value="${esc(i.slug)}" ${i.slug === accIndustry ? 'selected' : ''}>${esc(i.name)} (${count(i.slug)})</option>`).join('')}</select></label>
 <button type="button" class="btn alt sm" data-act="accountsCsv">Download CSV</button><span class="sm">${accIndustry ? `${shown.length} of ${D.accounts.length} accounts` : ''}</span></div>
-<div class="card"><p class="sm muted acc-hint">Select a business to manage it.</p><div class="tablewrap"><table class="acc acc-list"><thead><tr><th>Business</th><th>Web address</th><th>Plan</th><th>Status</th></tr></thead><tbody>
+<div class="card"><p class="sm muted acc-hint">Select a business to manage it.</p><div class="tablewrap"><table class="acc acc-list"><thead><tr><th>Business</th><th>Industry</th><th>Plan</th><th>Status</th></tr></thead><tbody>
 ${shown.map((a) => `<tr data-id="${a.id}" tabindex="0" aria-label="Manage ${esc(a.name)}"><td class="acc-biz"><div class="nm">${esc(a.name)}${a.isDefault ? ' <span class="pf-chip">Your own account</span>' : ''}</div><div class="sm">${a.owner ? `${esc(a.owner.name)} · ${esc(a.owner.email)}${a.owner.active ? '' : ' · <em>invite not accepted</em>'}${a.owner.unconfirmed ? ' · <em>email not confirmed</em>' : ''}` : 'No owner login yet'}</div></td>
-<td><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(host(a.url))}</a>${a.domains.length ? `<div class="chips">${a.domains.map((d) => `<span class="pf-chip ${d.verified ? 'ok' : 'wait'}" title="${d.verified ? 'Connected' : 'Waiting for DNS'}">${esc(d.host)}</span>`).join('')}</div>` : ''}</td>
+<td>${esc(indLabel(a)) || '<span class="muted">Not set yet</span>'}</td>
 <td><select data-plan="${a.id}" aria-label="Plan for ${esc(a.name)}">${D.plans.map((p) => `<option value="${esc(p.id)}" ${p.id === a.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></td>
 <td class="acc-st">${statusChip(a)}${a.support.length ? ` <span class="pf-chip ${a.support.some((r) => r.status === 'granted') ? 'ok' : 'wait'}" title="Support Access">${a.support.some((r) => r.status === 'granted') ? 'Support access' : 'Access requested'}</span>` : ''}</td>
 </tr>`).join('') || `<tr><td colspan="4" class="muted">${accIndustry ? 'No accounts in this industry.' : 'No accounts yet.'}</td></tr>`}
@@ -289,7 +289,7 @@ ${shown.map((a) => `<tr data-id="${a.id}" tabindex="0" aria-label="Manage ${esc(
   wirePlanSelects(main);
   if (delOpen) A.delList();
   $('#accInd', main).addEventListener('change', (e) => { accIndustry = e.target.value; accountsView(main); });
-  // select a row (click, tap, or Enter/Space) to manage the business; its link and plan menu still work on their own.
+  // select a row (click, tap, or Enter/Space) to manage the business; its plan menu still works on its own.
   // On phones the row shows only the business and its status.
   $$('.acc tbody tr[data-id]', main).forEach((tr) => {
     tr.addEventListener('click', (e) => { if (!e.target.closest('a,button,select')) A.editAccount({ id: tr.dataset.id }); });
