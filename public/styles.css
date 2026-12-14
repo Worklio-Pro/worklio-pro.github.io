@@ -2920,6 +2920,9 @@ body.p404-only #billingBar{display:none!important}
  #bnav a,#bnav button{padding:8px 2px;border-radius:999px;transition:background .15s,transform .1s}
  #bnav a.on,#bnav button[aria-expanded="true"]{background:color-mix(in srgb,var(--brand) 13%,transparent)}
  #bnav a:active,#bnav button:active{transform:scale(.94)}
+ /* icons only: the names stay as aria-labels for screen readers */
+ #bnav a>span:not(.bnav-dot),#bnav button>span:not(.bnav-dot){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ #bnav a,#bnav button{position:relative;padding:12px 2px}#bnav .bnav-dot{top:8px}
  #main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
  /* the More menu runs behind the see-through tab bar, like a native app */
  #side{bottom:0;padding-bottom:calc(var(--bnav-h,90px) + var(--bnav-gap) + 24px)}

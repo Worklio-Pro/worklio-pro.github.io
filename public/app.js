@@ -521,7 +521,7 @@ function closeNewSheet() { const el = $('#newSheet'); if (el) el.remove(); const
 function renderBottomNav(path) {
   const items = [...BNAV.filter(([p]) => !['/quotes', '/jobs'].includes(p) && memberCan(p) && !planLocked(p)).slice(0, 2), BNAV_SEARCH];
   closeNewSheet();
-  $('#bnav').innerHTML = items.map(([p, l, d]) => { const on = p === path || (!navPaths.includes(path) && path.startsWith(p + '/')); return `${p === '/search' && newItems().length ? NEW_BTN(false) : ''}<a href="${p}" data-link class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${bico(iconOf(p) || d)}<span>${l}</span></a>`; }).join('')
+  $('#bnav').innerHTML = items.map(([p, l, d]) => { const on = p === path || (!navPaths.includes(path) && path.startsWith(p + '/')); return `${p === '/search' && newItems().length ? NEW_BTN(false) : ''}<a href="${p}" data-link class="${on ? 'on' : ''}" aria-label="${l}"${on ? ' aria-current="page"' : ''}>${bico(iconOf(p) || d)}<span>${l}</span></a>`; }).join('')
     + `<button type="button" data-act="toggleSide" aria-label="More menu" aria-expanded="false">${bico('<path d="M4 6h16M4 12h16M4 18h16"/>')}<span>More</span></button>`;
 }
 /* ===== a page the plan leaves out: what the feature does for the business, a sample of the page, and the plan that has it.
