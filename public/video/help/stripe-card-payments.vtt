@@ -1,0 +1,38 @@
+WEBVTT
+
+1
+00:00:00.450 --> 00:00:04.100
+Here’s how to let your clients pay you by card, with Stripe.
+
+2
+00:00:05.300 --> 00:00:11.150
+Go to Settings, then App Settings, and open the Payments tab. Card payments is at the top.
+
+3
+00:00:12.350 --> 00:00:16.000
+Click Connect with Stripe. You’ll go to Stripe’s secure site.
+
+4
+00:00:17.200 --> 00:00:24.600
+There, set up your Stripe account: your business details, and the bank account your payouts go to. Then you come back here.
+
+5
+00:00:25.800 --> 00:00:28.500
+Card payments now shows Connected.
+
+6
+00:00:29.700 --> 00:00:37.100
+Every invoice and quote deposit can now be paid by card. You can switch it off for one invoice under Client payments.
+
+7
+00:00:38.300 --> 00:00:45.675
+Your client gets a button to pay by card. The money goes to your Stripe account, and the invoice is marked paid for you.
+
+8
+00:00:46.875 --> 00:00:51.500
+The Payments page shows every card payment, and the payouts to your bank.
+
+9
+00:00:52.700 --> 00:00:57.375
+Find more how-to videos and articles in Worklio Pro’s Help Center.
+
