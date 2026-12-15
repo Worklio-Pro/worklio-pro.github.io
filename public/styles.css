@@ -3356,5 +3356,6 @@ body.p404-only #billingBar{display:none!important}
 .msheet .jv-row>label:not(.jv-any):focus-within{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
 .msheet .jv-row>label:not(.jv-any) input{width:100%;height:auto;min-height:0;border:0;border-radius:0;padding:2px 0;margin:0;background:none;box-shadow:none;font-size:17px;line-height:normal;color:var(--text);outline:0}
 .msheet .jv-row>label:not(.jv-any) input::-webkit-date-and-time-value,.msheet .jv-row>label:not(.jv-any) input::-webkit-datetime-edit{line-height:normal;text-align:left}
-.msheet .jv-any{grid-column:1;align-self:center;margin:0!important}
+.msheet .jv-any{grid-column:1;align-self:center;margin:0!important;display:flex;align-items:center;gap:10px;font-weight:400;line-height:1.2}
+.msheet .jv-any input{margin:0}
 .msheet .jv-del{grid-column:2;justify-self:end;align-self:center;margin:0}
