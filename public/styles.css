@@ -3347,3 +3347,14 @@ body.p404-only #billingBar{display:none!important}
 .qc-page .qc-grip{display:none}.qc-page .qc-x{order:-1;width:40px;height:40px;border-radius:50%;background:var(--surface-2,var(--card));font-size:0;display:grid;place-items:center}
 .qc-page .qc-x svg{width:22px;height:22px}
 .qc-page .qc-h{font-size:24px;text-transform:none}
+
+/* phone's Scheduled visit sheet: the other days' Date / Start / End look like the boxed fields above them (label inside the box,
+   "Ends the next day" inside the End box), Start and End side by side at the same width and height, Anytime and ✕ on the line below */
+.msheet .jv-row{grid-template-columns:1fr 1fr;gap:12px;align-items:stretch;padding-bottom:12px}
+.msheet .jv-row>label:first-child{grid-column:1/-1}
+.msheet .jv-row>label:not(.jv-any){display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;font-weight:400;color:var(--muted);cursor:text}
+.msheet .jv-row>label:not(.jv-any):focus-within{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+.msheet .jv-row>label:not(.jv-any) input{width:100%;height:auto;min-height:0;border:0;border-radius:0;padding:2px 0;margin:0;background:none;box-shadow:none;font-size:17px;line-height:normal;color:var(--text);outline:0}
+.msheet .jv-row>label:not(.jv-any) input::-webkit-date-and-time-value,.msheet .jv-row>label:not(.jv-any) input::-webkit-datetime-edit{line-height:normal;text-align:left}
+.msheet .jv-any{grid-column:1;align-self:center;margin:0!important}
+.msheet .jv-del{grid-column:2;justify-self:end;align-self:center;margin:0}
