@@ -3359,3 +3359,13 @@ body.p404-only #billingBar{display:none!important}
 .msheet .jv-any{grid-column:1;align-self:center;margin:0!important;display:flex;align-items:center;gap:10px;font-weight:400;line-height:1.2}
 .msheet .jv-any input{margin:0}
 .msheet .jv-del{grid-column:2;justify-self:end;align-self:center;margin:0}
+
+/* the other visit days (job form): "Ends the next day" hangs under the End box instead of taking room in the row, so End stays level with Start.
+   On a phone, Start and End share the width evenly and Anytime and ✕ get their own line, below the note */
+.jv-row>label{position:relative}
+.jv-row .ovn-tip{position:absolute;top:100%;left:0;white-space:nowrap}
+.jv-row:has(.ovn-tip:not([hidden])){padding-bottom:26px}
+.jv-any{display:flex;align-items:center;gap:8px;font-weight:400}.jv-any input{margin:0}
+@media (max-width:700px){.jv-row{grid-template-columns:1fr 1fr;align-items:start}.jv-row>label:has(.ovn-tip:not([hidden])){margin-bottom:20px}.jv-row:has(.ovn-tip:not([hidden])){padding-bottom:8px}
+ .jv-row>.jv-any{grid-column:1}.jv-row>.jv-del{grid-column:2;justify-self:end}.jv-row>.jv-any,.jv-row>.jv-del{align-self:center;margin:0!important}}
+.msheet .jv-row .ovn-tip{position:static;white-space:normal}.msheet .jv-row>label:has(.ovn-tip:not([hidden])){margin-bottom:0}.msheet .jv-row:has(.ovn-tip:not([hidden])){padding-bottom:12px}
