@@ -2623,7 +2623,7 @@ ${EC.ai ? `<details class="ec-ai"${c.id || c.body ? '' : ' open'}><summary>✨ W
 <label>Subject<input name="subject" maxlength="150" value="${esc(c.subject)}" placeholder="e.g. Time for your spring tune-up"></label>
 <label>Message<textarea name="body" rows="12" maxlength="10000" placeholder="Hi {{first_name}},">${esc(c.body)}</textarea></label>
 <div class="ab-vars ec-vars"><span class="muted">Insert:</span>${Object.entries(EC.vars).map(([k, l]) => `<button type="button" class="ab-var" data-v="${k}" title="${esc(l)}">${esc(l)}</button>`).join('')}</div>
-<p class="muted ec-tip">**Bold**, and links as [text](https://…). Your logo, unsubscribe link and mailing address${EC.mailing ? '' : ' (add it in Settings → Company Profile → Company details)'} are added for you. Replies go to ${EC.replyTo ? esc(EC.replyTo) : 'your business email'}.</p></section>
+<p class="muted ec-tip">**Bold**, and links as [text](https://…). Your logo, unsubscribe link and mailing address${EC.mailing ? '' : ' (add it in Settings → Company Profile → Company details: the address, or a separate mailing address such as a PO box)'} are added for you. Replies go to ${EC.replyTo ? esc(EC.replyTo) : 'your business email'}.</p></section>
 <section class="card ec-step"><h2><span class="ec-num">3</span>Send</h2>
 <div class="ec-send"><button type="button" class="btn" id="ecNow">Send now</button><span class="muted">or</span><label class="ec-at">Schedule for<input type="datetime-local" name="at" min="${localKey(minAt)}" value="${esc(sched ? c.sendAt : localKey(tomorrow9))}"></label><button type="button" class="btn alt" id="ecLater">${sched ? 'Change time' : 'Schedule'}</button>${sched ? '<button type="button" class="btn ghost" id="ecUnsched">Back to draft</button>' : ''}</div>
 <p class="muted"><button type="button" class="linkbtn" id="ecTest">Email me a test</button> to see it in your own inbox first.</p></section>
@@ -3722,6 +3722,8 @@ ${industryHtml(c)}
 <div class="fl-split">${fl('City', `<input name="addrCity" value="${v('addrCity')}">`)}${fl('State', `<input name="addrState" value="${v('addrState')}">`)}</div>
 <div class="fl-split">${fl('Zip code', `<input name="addrZip" value="${v('addrZip')}">`)}${flSelect('Country', 'addrCountry', [...new Set([...COUNTRIES, country])].map((x) => [x, x]), country)}</div></div>
 ${switchRow('addressPrivate', 'Keep address private', c.addressPrivate, 'We won’t show your address to clients in the client portal.')}
+${fl('Mailing address for marketing emails (optional)', `<input name="marketingAddress" value="${v('marketingAddress')}" placeholder="Leave blank to use the address above" autocomplete="off">`)}
+<p class="muted cs-note">The law requires a postal address at the bottom of email campaigns. Use a PO box or private mailbox here if you’d rather not show the address above.</p>
 <hr class="cs-hr"><div data-hours-root><div class="cs-hours-h"><h3>Business hours</h3>${hoursPencil('business hours')}</div><p class="muted cs-note">Your usual opening times.</p>
 ${autoHoursHtml(businessHours(c), 'Closed')}${hoursFoot}</div>
 ${switchRow('showHours', 'Show business hours', c.showHours, 'Display your business hours and upcoming holiday hours on the client portal.')}

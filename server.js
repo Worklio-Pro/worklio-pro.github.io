@@ -2407,7 +2407,8 @@ app.put('/api/company', (req, res) => {
     db.company.social = social;
   }
   const allowed = ['name', 'email', 'phone', 'website', 'address', 'logo', 'taxRate', 'paymentTermsDays', 'invoiceFooter', 'brandColor', 'accentColor', 'zelleRecipient', 'zelleName', 'quoteDisclaimer', 'invoiceDisclaimer', ...Object.keys(PREFIX_DEFAULTS),
-    ...ADDRESS_PARTS, 'taxIdName', 'taxIdNumber', 'taxName', 'taxDescription', 'hours', 'holidays', 'clientLang', ...Object.keys(REGIONAL)];
+    ...ADDRESS_PARTS, 'taxIdName', 'taxIdNumber', 'taxName', 'taxDescription', 'hours', 'holidays', 'clientLang', ...Object.keys(REGIONAL),
+    'marketingAddress']; // marketingAddress: the mailing address at the bottom of Email campaigns (lib/email-campaigns.js), e.g. a PO box; blank uses the company address
   if ('clientLang' in b && !i18n.valid(b.clientLang)) return res.status(400).json({ error: 'Choose one of the languages listed' });
   const handles = {}; // Venmo / Cash App / PayPal.me: a pasted link and a leading @ or $ are fine
   for (const m of PAY_APPS) if (m.field in b) { const h = payHandle(b[m.field], m.host); if (h === null) return res.status(400).json({ error: `Enter your ${m.label} ${m.what}, like ${m.eg}` }); handles[m.field] = h; }
