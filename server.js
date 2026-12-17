@@ -2341,6 +2341,7 @@ function accountInfo() {
     aiDescriptions: tenancy.aiOn('aiDescriptions'), aiRewrite: tenancy.aiOn('aiRewrite'), // Alpha → Settings → Integrations → AI
     navIcons: iconsLib.navIcons(), navOrder: iconsLib.order(), // the menu's icons, order and sections (Alpha → Settings → Menu)
     productName: tenancy.platform().settings.productName, product: brandLib.brand(), contactEmail: tenancy.platform().settings.contactEmail, helpUrl: tenancy.helpUrl(), ideasUrl: tenancy.ideasUrl(), languages: i18n.list(), managed: !tenancy.isDefault(),
+    campaignsOn: campaigns.offered(), // Alpha → Settings → Integrations → Email campaigns: off, Marketing → Email campaigns shows Coming soon
     marketingAddon: marketingInfo(t), marketingHub: marketingOffered() || featuresHas(t, 'marketingSuite'), // the Marketing hub: off when no plan on the pricing page includes the suite and this account doesn't have it
     // the Marketing suite: included in the plan, or the paid add-on (Marketing tabs, Account and billing)
     matrixPricing: matrixAllowed(t), matrixAddon: matrixInfo(t), // matrix line items: included by Alpha, or the paid add-on
@@ -5582,6 +5583,7 @@ app.get('/api/marketing', async (req, res) => {
     businessPage: { on: true, scans: (db.businessPage && db.businessPage.scans) || 0 },
     booking: { on: has('onlineBooking') },
     plan: has('marketingSuite') ? mkPlan.counts() : null,
+    campaigns: has('marketingSuite') && campaigns.offered() ? campaigns.counts() : null,
   };
   const out = { suite: has('marketingSuite'), tools };
   if (out.suite) { // Performance: where the last 90 days' new clients came from, and what they've paid since
@@ -6967,14 +6969,55 @@ app.post('/api/automations/test', autoRoute((req) => bizAuto.test(req.body || {}
 app.put('/api/automations/:id', autoRoute((req) => { bizAuto.update(req.params.id, req.body || {}); return bizAuto.view(); }));
 app.post('/api/automations/:id', autoRoute((req) => { bizAuto.setEnabled(req.params.id, !!(req.body || {}).on); return bizAuto.view(); }));
 app.delete('/api/automations/:id', autoRoute((req) => { bizAuto.remove(req.params.id); return bizAuto.view(); }));
-// the unsubscribe link in automation emails: a button, not a plain visit, so email scanners that open links don't unsubscribe anyone
-const autoUnsubPage = (c, tk) => {
-  const off = bizAuto.isOptedOut(c);
-  return shell('Email preferences', `<h1>${off ? 'You’re unsubscribed' : 'Unsubscribe?'}</h1><p class="muted">${off ? `You won’t get automated emails from ${esc(db.company.name)}. You’ll still get quotes and invoices they send you.` : `Stop automated emails from ${esc(db.company.name)}, such as reminders and follow-ups. You’ll still get quotes and invoices they send you.`}</p>
-<form method="post" action="/p/automations/${esc(tk)}${off ? '?on=1' : ''}"><button class="btn" type="submit">${off ? 'Subscribe again' : 'Unsubscribe'}</button></form>`);
+// the unsubscribe link in automation and campaign emails (?m=<campaign id> on campaign emails, to count it there): a button, not a plain
+// visit, so email scanners that open links don't unsubscribe anyone. Gmail's and Yahoo's one-click Unsubscribe POSTs to the same link
+const autoUnsubPage = (c, tk, m) => {
+  const off = bizAuto.isOptedOut(c); const mq = /^[0-9a-f]{10}$/.test(m || '') ? m : '';
+  return shell('Email preferences', `<h1>${off ? 'You’re unsubscribed' : 'Unsubscribe?'}</h1><p class="muted">${off ? `You won’t get marketing or automated emails from ${esc(db.company.name)}. You’ll still get quotes and invoices they send you.` : `Stop marketing emails and automated emails, such as reminders and follow-ups, from ${esc(db.company.name)}. You’ll still get quotes and invoices they send you.`}</p>
+<form method="post" action="/p/automations/${esc(tk)}${off ? '?on=1' : mq ? `?m=${mq}` : ''}"><button class="btn" type="submit">${off ? 'Subscribe again' : 'Unsubscribe'}</button></form>`);
 };
-app.get('/p/automations/:token', (req, res) => { const c = bizAuto.clientByToken(req.params.token); if (!c) return res.status(404).send(shell('Link not found', '<h1>This link isn’t valid</h1>')); res.send(autoUnsubPage(c, req.params.token)); });
-app.post('/p/automations/:token', (req, res) => { const c = bizAuto.clientByToken(req.params.token); if (!c) return res.status(404).send(shell('Link not found', '<h1>This link isn’t valid</h1>')); bizAuto.setOptOut(c, !req.query.on); res.send(autoUnsubPage(c, req.params.token)); });
+app.get('/p/automations/:token', (req, res) => { const c = bizAuto.clientByToken(req.params.token); if (!c) return res.status(404).send(shell('Link not found', '<h1>This link isn’t valid</h1>')); res.send(autoUnsubPage(c, req.params.token, req.query.m)); });
+app.post('/p/automations/:token', (req, res) => {
+  const c = bizAuto.clientByToken(req.params.token); if (!c) return res.status(404).send(shell('Link not found', '<h1>This link isn’t valid</h1>'));
+  bizAuto.setOptOut(c, !req.query.on); if (!req.query.on && req.query.m) campaigns.unsubscribed(String(req.query.m), c);
+  res.send(autoUnsubPage(c, req.params.token, req.query.m));
+});
+
+// ---------- Email campaigns (lib/email-campaigns.js, sent through Amazon SES: lib/ses.js): Marketing → Email campaigns ----------
+// Owner and admins, with the Marketing suite. Alpha → Settings → Integrations → Email campaigns offers it and holds the SES keys.
+const campaigns = require('./lib/email-campaigns')({ db, save, uid, tenancy, localNow, baseUrl, renderEmail, portalLink, findClient, aiClient, sendEmail, paidByClient, pushTo, bookingUrl,
+  isOptedOut: (c) => bizAuto.isOptedOut(c), setOptOut: (c, off) => bizAuto.setOptOut(c, off), platformUrl: () => tenancy.platformUrl() });
+const campRoute = (fn) => async (req, res) => {
+  try {
+    if (!isAdmin(currentUser(req))) throw Object.assign(new Error('Only the account owner or an admin can use Email campaigns'), { status: 403 });
+    if (!tenancy.has('marketingSuite')) throw Object.assign(new Error('Email campaigns are part of the Marketing suite'), { status: 403 });
+    res.json(await fn(req));
+  } catch (e) { if (!e.status) console.error('email campaigns:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong' }); }
+};
+const campKick = () => setTimeout(() => campaigns.tick().catch((e) => console.error('email campaigns:', e.message)), 500); // "Send now" starts within a second, not at the next minute
+app.get('/api/campaigns', campRoute(() => campaigns.view()));
+app.get('/api/campaigns/:id', campRoute((req) => campaigns.one(req.params.id)));
+app.post('/api/campaigns', campRoute((req) => campaigns.one(campaigns.save(req.body || {}, currentUser(req)).id)));
+app.post('/api/campaigns/preview', campRoute((req) => campaigns.preview(req.body || {})));
+app.post('/api/campaigns/render', campRoute((req) => campaigns.render(req.body || {})));
+app.post('/api/campaigns/test', campRoute((req) => campaigns.test(req.body || {}, currentUser(req).email)));
+app.post('/api/campaigns/write', campRoute((req) => campaigns.write(req.body || {})));
+app.post('/api/campaigns/:id/send', campRoute((req) => { const c = campaigns.schedule(req.params.id, (req.body || {}).at); if (!(req.body || {}).at) { campaigns.startNow(c.id); campKick(); } return campaigns.one(c.id); }));
+app.post('/api/campaigns/:id/unschedule', campRoute((req) => campaigns.one(campaigns.unschedule(req.params.id).id)));
+app.post('/api/campaigns/:id/stop', campRoute((req) => campaigns.one(campaigns.stop(req.params.id).id)));
+app.post('/api/campaigns/:id/copy', campRoute((req) => campaigns.one(campaigns.copy(req.params.id, currentUser(req)).id)));
+app.delete('/api/campaigns/:id', campRoute((req) => { campaigns.remove(req.params.id); return { ok: true }; }));
+// opens (a 1×1 GIF) and clicks (the campaign's own link n, so it can't be used to send anyone elsewhere)
+const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+app.get('/p/em/:cid/:k/o.gif', (req, res) => { try { campaigns.opened(req.params.cid, req.params.k); } catch (e) { /* still the picture */ } res.setHeader('Content-Type', 'image/gif'); res.setHeader('Cache-Control', 'no-store'); res.end(PIXEL); });
+app.get('/p/em/:cid/:k/l/:n', (req, res) => { const url = campaigns.clicked(req.params.cid, req.params.k, req.params.n); if (!url) return res.status(404).send(shell('Link not found', '<h1>This link isn’t valid</h1>')); res.redirect(url); });
+// Amazon SNS → /api/site/ses-events on the platform address (lib/platform.js): a bounce or complaint, put in the account it belongs to
+async function sesEvent(raw) {
+  const r = await require('./lib/ses').snsEvent(raw); const ev = r.event; if (!ev) return r;
+  const t = (ev.tags.t && tenancy.platform().tenants.find((x) => x.id === ev.tags.t));
+  for (const x of t ? [t] : tenancy.platform().tenants) await tenancy.run(x, () => campaigns.event(ev)); // no tag (an older email): every account checks it by its message ID and address
+  return r;
+}
 app.get('/api/social-posts', (req, res) => {
   const f = connOf('facebook'); const i = connOf('instagram'); const bs = connOf('bluesky'); const g = connOf('google'); const x = connOf('x');
   const net = Object.fromEntries(Object.keys(networks.NETWORKS).map((k) => { const c = connOf(k); return [k, c ? { name: c.name || '', username: c.username || '' } : null]; }));
@@ -7865,6 +7908,7 @@ const platformApp = require('./lib/platform')({
   planItem, seatItem, seatParams, extraCount, extraLines, matrixItem, addonItem, syncSeats, // a subscription’s plan line, extra logins line and add-on lines
   dataImport, // Alpha → an account → Import data
   callBoxView, checkCallBox, mcOn, gvAllowed, // Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call mailbox (Google Voice)
+  sesEvent, campaignsAlpha: () => campaigns.alphaView(), campaignResume: (t, b) => tenancy.run(t, () => campaigns.alphaResume(b)), // Alpha → Settings → Integrations → Email campaigns
 });
 // the visitor's own address. On SiteGround (and most hosts) the app sits behind the host's proxy, so every request arrives from the proxy's
 // address and login limits would lump all visitors together. When the request comes from this machine or a private network (the proxy),
@@ -7973,6 +8017,7 @@ const jobPostsMonthly = () => { for (const t of tenancy.platform().tenants) if (
 let planBusy = false;
 const planTick = async () => { if (planBusy) return; planBusy = true; try { for (const t of tenancy.platform().tenants) if (t.status === 'active') await tenancy.run(t, async () => { try { await mkPlan.tick(); } catch (e) { console.error('marketing plan:', e.message); } }); } finally { planBusy = false; } };
 setTimeout(speed.job('Missed-call mailbox', checkCallBox), 15e3); setInterval(speed.job('Missed-call mailbox', checkCallBox), 60e3); // Google Voice missed-call emails (Missed-call text-back)
+setTimeout(speed.job('Email campaigns', () => campaigns.tick().catch((e) => console.error('email campaigns:', e.message))), 40e3); setInterval(speed.job('Email campaigns', () => campaigns.tick().catch((e) => console.error('email campaigns:', e.message))), 60e3); // Email campaigns: start the ones that are due, send queued emails
 setTimeout(speed.job('Marketing plan', planTick), 60e3); setInterval(speed.job('Marketing plan', planTick), 60e3);
 // domains set up through Cloudflare: every 5 minutes, any not working yet is checked, and the owner is emailed once it is (no need to press Check)
 async function syncCfDomains() {

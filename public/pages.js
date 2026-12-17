@@ -2478,13 +2478,14 @@ A.jpRewrite = async (d, el) => {
 /* ===== Marketing: one place for every marketing tool, in tabs (Dashboard, Performance, Plan, Reviews, Email campaigns, Website, More).
    The Marketing suite (planHas('marketingSuite'): included in Unlimited, an add-on for the other plans) is Performance plus the pieces
    still being built, which show what they'll do with a Coming soon badge. A tab the plan doesn't include keeps the tabs and says how to get it. ===== */
-const MK_SOON = { '/marketing/email': 1, '/marketing/website': 1 };
+const MK_SOON = { '/marketing/website': 1 };
+const mkSoon = (p) => !!MK_SOON[p] || (p === '/marketing/email' && !(company.account && company.account.campaignsOn)); // Email campaigns: until Alpha offers it
 const MK_MAIN = [['/marketing/dashboard', 'Dashboard'], ['/marketing/performance', 'Performance'], ['/marketing/plan', 'Plan'], ['/reviews', 'Reviews'], ['/marketing/email', 'Email Campaigns'], ['/marketing/website', 'Website']];
 const MK_MORE = [['/social-posts', 'Social posting'], ['/marketing/referrals', 'Referrals'], ['/automations', 'Automations']];
-const mkTabOn = (p, path) => p === path || (p === '/automations' && path === '/automations/edit');
+const mkTabOn = (p, path) => p === path || (p === '/automations' && path === '/automations/edit') || (p === '/marketing/email' && path.startsWith('/marketing/email/'));
 function mkTabs(path) {
   const ok = ([p]) => memberCan(p.startsWith('/marketing/') ? '/marketing/dashboard' : p);
-  const a = ([p, l]) => `<a href="${p}" data-link class="${mkTabOn(p, path) ? 'on' : ''}"${mkTabOn(p, path) ? ' aria-current="page"' : ''}>${l}${MK_SOON[p] ? '<span class="mk-soon">Soon</span>' : ''}</a>`;
+  const a = ([p, l]) => `<a href="${p}" data-link class="${mkTabOn(p, path) ? 'on' : ''}"${mkTabOn(p, path) ? ' aria-current="page"' : ''}>${l}${mkSoon(p) ? '<span class="mk-soon">Soon</span>' : ''}</a>`;
   const more = MK_MORE.filter(ok); const inMore = more.some(([p]) => mkTabOn(p, path));
   // phones: one button with the page you're on, opening a list of every tab (More's too) in the page instead of a strip to scroll
   const all = [...MK_MAIN.filter(ok), ...more]; const cur = all.find(([p]) => mkTabOn(p, path));
@@ -2542,11 +2543,173 @@ function mkPitchHtml(path, { soon, suite, locked }) {
 // called by render() for a Marketing page the plan doesn't include
 async function mkLockedPage(main, path) {
   const p = path === '/automations/edit' ? '/automations' : path;
-  main.innerHTML = mkTabs(path) + (MK_PITCH[p] ? mkPitchHtml(p, { soon: !!MK_SOON[p], suite: ['/automations', '/marketing/referrals', '/reviews', '/social-posts'].includes(p), locked: true }) : `<div class="card upgrade-card"><h1>This isn’t in your plan</h1>${mkGetIt(false)}</div>`);
+  main.innerHTML = mkTabs(path) + (MK_PITCH[p] ? mkPitchHtml(p, { soon: mkSoon(p), suite: ['/automations', '/marketing/referrals', '/reviews', '/social-posts'].includes(p), locked: true }) : `<div class="card upgrade-card"><h1>This isn’t in your plan</h1>${mkGetIt(false)}</div>`);
 }
 const mkSoonPage = (path, title) => ({ title, render(main) { main.innerHTML = mkTabs(path) + mkPitchHtml(path, { soon: true, suite: !planHas('marketingSuite'), locked: !planHas('marketingSuite') }); } });
-PAGES['/marketing/email'] = mkSoonPage('/marketing/email', 'Email campaigns');
 PAGES['/marketing/website'] = mkSoonPage('/marketing/website', 'Website');
+
+/* ===== Marketing → Email campaigns (lib/email-campaigns.js): one email to a group of clients. The list (Drafts, Scheduled, Sent),
+   the composer (1 Who gets it, 2 The email, 3 Send) and each campaign's results. Nobody approves a campaign: Send now sends it.
+   Off in Alpha (company.account.campaignsOn false): Coming soon, as before. ===== */
+const ecOn = () => !!(company.account && company.account.campaignsOn);
+let EC = null; // GET /api/campaigns
+const ecN = (n) => Number(n || 0).toLocaleString('en-US');
+const ecPct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '–');
+const ecWhen = (k) => { if (!k) return ''; const d = new Date(k.length === 16 ? k + ':00' : k); return d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+const EC_STATUS = { draft: ['Draft', 'neutral'], scheduled: ['Scheduled', 'info'], sending: ['Sending', 'info'], paused: ['Paused', 'bad'], sent: ['Sent', 'ok'] };
+const ecBadge = (c) => { const [l, k] = EC_STATUS[c.status] || [c.status, 'neutral']; return `<span class="ec-badge ec-${k}">${l}</span>`; };
+const ecDay = (iso) => (iso ? new Date(iso).toLocaleDateString('en-CA') : ''); // a saved time → this computer's YYYY-MM-DD, for fmtDate
+const ecPlain = (t) => String(t || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => `[${k.replace(/_/g, ' ')}]`); // {{first_name}} → [first name], for showing a subject
+const ecTabOf = (c) => (c.status === 'draft' ? 'draft' : c.status === 'scheduled' ? 'scheduled' : 'sent');
+const ecState = { tab: '' };
+function ecSoon(main, path) { main.innerHTML = mkTabs(path) + mkPitchHtml('/marketing/email', { soon: true, suite: !planHas('marketingSuite'), locked: !planHas('marketingSuite') }); }
+const ecLocked = (main, path) => { if (!ecOn() || !planHas('marketingSuite')) { ecSoon(main, path); return true; } return false; };
+
+PAGES['/marketing/email'] = {
+  title: 'Email campaigns',
+  async render(main) {
+    if (ecLocked(main, '/marketing/email')) return;
+    EC = await api('GET', '/api/campaigns');
+    const L = EC.campaigns; const by = (t) => L.filter((c) => ecTabOf(c) === t);
+    const tabs = [['draft', 'Drafts'], ['scheduled', 'Scheduled'], ['sent', 'Sent']];
+    if (!ecState.tab) ecState.tab = by('scheduled').length || L.some((c) => c.status === 'sending' || c.status === 'paused') ? (L.some((c) => c.status === 'sending' || c.status === 'paused') ? 'sent' : 'scheduled') : by('draft').length ? 'draft' : 'sent';
+    const rows = by(ecState.tab);
+    const left = Math.max(0, EC.limit - EC.used);
+    const results = (c) => c.counts.sent ? `<span>${ecN(c.counts.sent)} sent</span><span>${ecPct(c.counts.opened, c.counts.sent)} opened</span><span>${ecPct(c.counts.clicked, c.counts.sent)} clicked</span>${c.booked ? `<span class="ec-win">${ecN(c.booked)} booked</span>` : ''}${c.revenue ? `<span class="ec-win">${money(c.revenue)} paid</span>` : ''}` : '';
+    const when = (c) => c.status === 'scheduled' ? `Sends ${ecWhen(c.sendAt)}` : c.status === 'draft' ? `Edited ${fmtDate(ecDay(c.updatedAt))}` : c.status === 'sending' ? 'Going out now' : c.status === 'paused' ? 'Paused: too many bounces or spam reports' : `Sent ${fmtDate(ecDay(c.startedAt))}`;
+    const row = (c) => `<a class="ec-row" href="${c.status === 'draft' || c.status === 'scheduled' ? '/marketing/email/edit' : '/marketing/email/view'}?id=${c.id}" data-link><div class="ec-main"><strong>${esc(c.name)}</strong><div class="muted">${esc(c.audienceText)} · ${esc(when(c))}</div>${c.counts.sent ? `<div class="ec-res">${results(c)}</div>` : ''}</div>${ecBadge(c)}<span class="ab-go" aria-hidden="true">›</span></a>`;
+    const starters = Object.entries(EC.starters).map(([k, s]) => `<a class="ab-starter" href="/marketing/email/edit?k=${k}" data-link><strong>${esc(s.name)}</strong><span class="muted">${esc(EC.audiences[s.audience.kind].label)}${s.audience.months ? `: ${s.audience.months} months` : ''}</span></a>`).join('');
+    main.innerHTML = `${mkTabs('/marketing/email')}<div class="head"><div><h1>Email campaigns</h1><p class="sub">Email a group of your clients: past clients, a tag, or everyone. Write it yourself or let AI draft it, then send it now or pick a time.</p></div><div class="actions"><a class="btn" href="/marketing/email/edit" data-link>New campaign</a></div></div>
+${EC.simulated ? '<p class="ec-note">Test mode: campaign emails are recorded here but not delivered.</p>' : ''}
+<div class="lstrip"><span class="ls-l">This month</span><span><strong>${ecN(EC.used)}</strong> of ${ecN(EC.limit)} campaign emails sent</span><span><strong>${ecN(left)}</strong> left</span></div>
+${L.length ? `<div class="ltabs" role="tablist" aria-label="Campaigns">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${ecState.tab === k}" class="ltab${ecState.tab === k ? ' on' : ''}" data-act="ecTab" data-t="${k}"><span class="lt-t">${l}<span class="lt-n">${by(k).length}</span></span></button>`).join('')}</div>
+<div class="card">${rows.length ? `<div class="ab-list">${rows.map(row).join('')}</div>` : `<p class="muted">${ecState.tab === 'draft' ? 'No drafts.' : ecState.tab === 'scheduled' ? 'Nothing scheduled.' : 'Nothing sent yet.'}</p>`}</div>` : ''}
+<div class="card"><h2>${L.length ? 'Start from a ready-made campaign' : 'Start with a ready-made campaign'}</h2><p class="muted">Each one picks who gets it and has a first draft you can change${EC.ai ? ', or have AI write a fresh one' : ''}.</p><div class="ab-starters">${starters}</div></div>`;
+  },
+};
+A.ecTab = (d) => { ecState.tab = d.t; refresh(); };
+
+// ---------- the composer ----------
+PAGES['/marketing/email/edit'] = {
+  title: 'Email campaign',
+  async render(main) {
+    if (ecLocked(main, '/marketing/email/edit')) return;
+    EC = await api('GET', '/api/campaigns');
+    const id = qp('id'); let c = null;
+    if (id) { try { c = await api('GET', `/api/campaigns/${encodeURIComponent(id)}`); } catch (e) { main.innerHTML = `${mkTabs('/marketing/email')}<a class="back" href="/marketing/email" data-link>← Email campaigns</a><div class="card"><h2>Campaign not found</h2><p class="muted">It may have been deleted.</p></div>`; return; }
+      if (c.status !== 'draft' && c.status !== 'scheduled') { history.replaceState({}, '', `/marketing/email/view?id=${c.id}`); return PAGES['/marketing/email/view'].render(main); } } // already gone out: its results (in place, so the page isn't drawn twice)
+    const st = EC.starters[qp('k')];
+    ecEditor(main, c || (st ? { name: st.name, subject: st.subject, body: st.body, audience: { ...st.audience }, starter: qp('k') } : { name: '', subject: '', body: '', audience: { kind: 'quiet', months: 6 } }));
+  },
+};
+function ecEditor(main, c) {
+  const months = [3, 6, 9, 11, 12, 18, 24].map((m) => `<option value="${m}" ${Number(c.audience.months || 6) === m ? 'selected' : ''}>${m} months</option>`).join('');
+  const kinds = Object.entries(EC.audiences).filter(([k]) => (k !== 'tag' || EC.tags.length) && (k !== 'service' || EC.services.length)).map(([k, a]) => `<option value="${k}" ${c.audience.kind === k ? 'selected' : ''}>${esc(a.label)}</option>`).join('');
+  const sched = c.status === 'scheduled';
+  const minAt = new Date(Date.now() + 10 * 60e3); const pad = (n) => String(n).padStart(2, '0'); const localKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const tomorrow9 = new Date(); tomorrow9.setDate(tomorrow9.getDate() + 1); tomorrow9.setHours(9, 0, 0, 0);
+  main.innerHTML = `${mkTabs('/marketing/email/edit')}<div class="head ec-head"><div><a class="back" href="/marketing/email" data-link>← Email campaigns</a><input class="wf-name" name="name" form="ecf" maxlength="80" placeholder="Name this campaign (only you see it)" value="${esc(c.name)}" aria-label="Campaign name">${sched ? `<p class="sub">Scheduled for ${esc(ecWhen(c.sendAt))}. Changes are saved for that send.</p>` : ''}</div><div class="actions">${c.id ? '<button type="button" class="btn alt" id="ecDel">Delete</button>' : ''}<button type="button" class="btn alt" id="ecSave">${sched ? 'Save changes' : 'Save draft'}</button></div></div>
+${EC.simulated ? '<p class="ec-note">Test mode: campaign emails are recorded here but not delivered.</p>' : ''}
+<form id="ecf" class="ec-grid" autocomplete="off">
+<div class="ec-col">
+<section class="card ec-step"><h2><span class="ec-num">1</span>Who gets it</h2>
+<div class="row"><label>Send to<select name="kind">${kinds}</select></label>
+<label data-for="quiet">Last job at least<select name="months">${months}</select></label>
+<label data-for="tag">Tag<select name="tag">${EC.tags.map((t) => `<option ${c.audience.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+<label data-for="service">Service<select name="service">${EC.services.map((t) => `<option ${c.audience.service === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
+<div id="ecWho" class="ec-who muted">Counting…</div></section>
+<section class="card ec-step"><h2><span class="ec-num">2</span>The email</h2>
+${EC.ai ? `<details class="ec-ai"${c.id || c.body ? '' : ' open'}><summary>✨ Write it for me</summary><label>What do you want to say? (optional)<textarea name="notes" rows="3" maxlength="1500" placeholder="e.g. We’re booking spring AC tune-ups now. 10% off for anyone who books before March 31."></textarea></label><button type="button" class="btn alt sm" id="ecWrite">Write it</button> <span class="muted" id="ecWriteNote">AI writes a subject and message from your business, your services and the season. You can change anything after.</span></details>` : ''}
+<label>Subject<input name="subject" maxlength="150" value="${esc(c.subject)}" placeholder="e.g. Time for your spring tune-up"></label>
+<label>Message<textarea name="body" rows="12" maxlength="10000" placeholder="Hi {{first_name}},">${esc(c.body)}</textarea></label>
+<div class="ab-vars ec-vars"><span class="muted">Insert:</span>${Object.entries(EC.vars).map(([k, l]) => `<button type="button" class="ab-var" data-v="${k}" title="${esc(l)}">${esc(l)}</button>`).join('')}</div>
+<p class="muted ec-tip">**Bold**, and links as [text](https://…). Your logo, unsubscribe link and mailing address${EC.mailing ? '' : ' (add it in Settings → Company Profile → Company details)'} are added for you. Replies go to ${EC.replyTo ? esc(EC.replyTo) : 'your business email'}.</p></section>
+<section class="card ec-step"><h2><span class="ec-num">3</span>Send</h2>
+<div class="ec-send"><button type="button" class="btn" id="ecNow">Send now</button><span class="muted">or</span><label class="ec-at">Schedule for<input type="datetime-local" name="at" min="${localKey(minAt)}" value="${esc(sched ? c.sendAt : localKey(tomorrow9))}"></label><button type="button" class="btn alt" id="ecLater">${sched ? 'Change time' : 'Schedule'}</button>${sched ? '<button type="button" class="btn ghost" id="ecUnsched">Back to draft</button>' : ''}</div>
+<p class="muted"><button type="button" class="linkbtn" id="ecTest">Email me a test</button> to see it in your own inbox first.</p></section>
+</div>
+<aside class="ec-col ec-prev"><div class="card"><div class="ec-ph"><h2>Preview</h2><span class="muted" id="ecAs"></span></div><p class="ec-subj" id="ecSubj"></p><iframe id="ecFrame" title="Email preview" sandbox=""></iframe></div></aside>
+</form>`;
+  const f = $('#ecf', main); const E = f.elements; let saved = c.id || ''; let last = E.body;
+  const nameIn = $('input[name=name]', main);
+  const aud = () => { const k = E.kind.value; return { kind: k, ...(k === 'quiet' ? { months: Number(E.months.value) } : {}), ...(k === 'tag' ? { tag: E.tag.value } : {}), ...(k === 'service' ? { service: E.service.value } : {}) }; };
+  const data = () => ({ id: saved || undefined, name: nameIn.value.trim() || 'Untitled campaign', subject: E.subject.value, body: E.body.value, audience: aud(), starter: c.starter || '' });
+  const showFor = () => $$('[data-for]', f).forEach((l) => { l.hidden = l.dataset.for !== E.kind.value; });
+  let whoN = 0;
+  const who = async () => {
+    showFor(); const box = $('#ecWho', f);
+    try {
+      const r = await api('POST', '/api/campaigns/preview', { audience: aud() }); whoN = r.count;
+      const sk = Object.entries({ unsubscribed: 'unsubscribed', noEmail: 'no email address', bounced: 'email bounced before', duplicate: 'same email as another client' }).filter(([k]) => r.skip[k]).map(([k, l]) => `${ecN(r.skip[k])} ${l}`);
+      box.innerHTML = r.count ? `<strong>${nOf(r.count, 'client')}</strong> ${r.count === 1 ? 'gets' : 'get'} this${r.sample.length ? `: ${esc(r.sample.slice(0, 5).join(', '))}${r.count > 5 ? ` and ${ecN(r.count - 5)} more` : ''}` : ''}.${sk.length ? ` <span>Left out: ${sk.join(', ')}.</span>` : ''}${r.count > r.left ? ` <span class="ec-warn">Only ${ecN(r.left)} campaign emails are left this month.</span>` : ''}`
+        : `<span class="ec-warn">Nobody in this group can get it${r.matched ? ` (${ecN(r.matched)} matched, but ${sk.join(', ')})` : ''}. Try another group.</span>`;
+    } catch (e) { box.textContent = e.message; }
+    prev();
+  };
+  let pt = 0;
+  const prev = () => { clearTimeout(pt); pt = setTimeout(async () => {
+    try { const r = await api('POST', '/api/campaigns/render', data()); $('#ecSubj', main).textContent = r.subject || '(no subject)'; $('#ecAs', main).textContent = `As ${r.as} sees it`; $('#ecFrame', main).srcdoc = r.html; }
+    catch (e) { $('#ecSubj', main).textContent = e.message; }
+  }, 500); };
+  const nOf = (n, w) => `${ecN(n)} ${w}${n === 1 ? '' : 's'}`;
+  f.addEventListener('change', (e) => { if (['kind', 'months', 'tag', 'service'].includes(e.target.name)) who(); });
+  f.addEventListener('input', (e) => { if (e.target.name === 'subject' || e.target.name === 'body') prev(); });
+  E.body.addEventListener('focus', () => { last = E.body; }); E.subject.addEventListener('focus', () => { last = E.subject; });
+  $$('[data-v]', f).forEach((b) => b.addEventListener('click', () => { const t = last; const v = `{{${b.dataset.v}}}`; const s = t.selectionStart ?? t.value.length; t.value = t.value.slice(0, s) + v + t.value.slice(t.selectionEnd ?? s); t.focus(); t.selectionStart = t.selectionEnd = s + v.length; prev(); }));
+  const save = async () => { const r = await api('POST', '/api/campaigns', data()); saved = r.id; if (!qp('id')) history.replaceState({}, '', `/marketing/email/edit?id=${r.id}`); return r; };
+  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; } };
+  $('#ecSave', main).addEventListener('click', (e) => busy(e.currentTarget, async () => { await save(); toast('Saved'); }));
+  const del = $('#ecDel', main); if (del) del.addEventListener('click', (e) => busy(e.currentTarget, async () => { if (!confirm('Delete this campaign?')) return; await api('DELETE', `/api/campaigns/${saved}`); toast('Deleted'); navigate('/marketing/email'); }));
+  $('#ecNow', main).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (!E.subject.value.trim() || !E.body.value.trim()) throw new Error('Write a subject and a message first');
+    if (!whoN) throw new Error('Nobody in this group can get it. Choose another group.');
+    if (!confirm(`Send “${E.subject.value.trim()}” to ${nOf(whoN, 'client')} now?`)) return;
+    await save(); await api('POST', `/api/campaigns/${saved}/send`, {}); toast('Sending now'); ecState.tab = 'sent'; navigate(`/marketing/email/view?id=${saved}`);
+  }));
+  $('#ecLater', main).addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (!E.at.value) throw new Error('Choose a date and time');
+    await save(); const r = await api('POST', `/api/campaigns/${saved}/send`, { at: E.at.value }); toast(`Scheduled for ${ecWhen(r.sendAt)}`); ecState.tab = 'scheduled'; navigate('/marketing/email');
+  }));
+  const un = $('#ecUnsched', main); if (un) un.addEventListener('click', (e) => busy(e.currentTarget, async () => { await api('POST', `/api/campaigns/${saved}/unschedule`, {}); toast('Back to draft: it won’t send'); refresh(); }));
+  $('#ecTest', main).addEventListener('click', (e) => busy(e.currentTarget, async () => { const r = await api('POST', '/api/campaigns/test', data()); toast(r.status === 'sent' ? `Test sent to ${r.to}` : `Test recorded (${r.status}): email isn’t set up here`); }));
+  const w = $('#ecWrite', main);
+  if (w) w.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if ((E.subject.value.trim() || E.body.value.trim()) && !confirm('Replace the subject and message with a new draft?')) return;
+    const note = $('#ecWriteNote', main); note.textContent = 'Writing…';
+    try { const r = await api('POST', '/api/campaigns/write', { starter: c.starter || '', notes: E.notes.value, audience: aud() }); E.subject.value = r.subject; E.body.value = r.body; note.textContent = 'Done. Read it over and change anything you like.'; prev(); }
+    catch (x) { note.textContent = ''; throw x; }
+  }));
+  who();
+}
+
+// ---------- one campaign's results ----------
+PAGES['/marketing/email/view'] = {
+  title: 'Email campaign',
+  async render(main) {
+    if (ecLocked(main, '/marketing/email/view')) return;
+    let c; try { c = await api('GET', `/api/campaigns/${encodeURIComponent(qp('id') || '')}`); } catch (e) { main.innerHTML = `${mkTabs('/marketing/email')}<a class="back" href="/marketing/email" data-link>← Email campaigns</a><div class="card"><h2>Campaign not found</h2><p class="muted">It may have been deleted.</p></div>`; return; }
+    if (c.status === 'draft' || c.status === 'scheduled') { history.replaceState({}, '', `/marketing/email/edit?id=${c.id}`); return PAGES['/marketing/email/edit'].render(main); }
+    const n = c.counts; const tile = (v, l, sub) => `<div class="ec-tile"><strong>${v}</strong><span>${l}</span>${sub ? `<small class="muted">${sub}</small>` : ''}</div>`;
+    const S = { sent: 'Sent', queued: 'Waiting', failed: 'Didn’t send', skipped: 'Left out', bounced: 'Bounced', over: 'Over the monthly limit', stopped: 'Stopped' };
+    const live = c.status === 'sending' || c.status === 'paused';
+    main.innerHTML = `${mkTabs('/marketing/email/view')}<div class="head"><div><a class="back" href="/marketing/email" data-link>← Email campaigns</a><h1>${esc(c.name)} ${ecBadge(c)}</h1><p class="sub">“${esc(ecPlain(c.subject))}” · ${esc(c.audienceText)} · ${c.finishedAt ? `sent ${esc(ecWhen(c.startedAt))}` : `started ${esc(ecWhen(c.startedAt))}`}</p></div>
+<div class="actions">${live ? '<button type="button" class="btn alt" data-act="ecStop">Stop sending</button>' : ''}<button type="button" class="btn alt" data-act="ecCopy">Copy</button>${live ? '' : '<button type="button" class="btn alt" data-act="ecDelete">Delete</button>'}</div></div>
+${c.status === 'paused' ? `<div class="card ec-paused"><strong>Paused</strong><p>${c.paused && c.paused.why === 'complaint' ? 'Too many people marked this email as spam' : 'Too many of these emails bounced (the addresses don’t exist)'}, so the rest are on hold to protect your sending. We’ve been told and will look at it. You can stop the rest now.</p></div>` : ''}
+${c.status === 'sending' ? `<p class="ec-note">Going out now: ${ecN(n.sent)} of ${ecN(n.total - n.skipped - n.over)} sent. This page updates every few seconds.</p>` : ''}
+${c.over ? `<p class="ec-note">${ecN(c.over)} clients didn’t get it: this month’s campaign emails ran out.</p>` : ''}
+<div class="ec-tiles">${tile(ecN(n.sent), 'sent')}${tile(ecPct(n.opened, n.sent), 'opened', `${ecN(n.opened)} people`)}${tile(ecPct(n.clicked, n.sent), 'clicked a link', `${ecN(n.clicked)} people`)}${tile(ecN(c.booked || 0), 'booked work', 'within 30 days')}${tile(money(c.revenue || 0), 'paid by them', 'within 30 days')}</div>
+<p class="muted ec-tip">${ecN(n.unsubscribed)} unsubscribed · ${ecN(n.bounced)} bounced${n.complained ? ` · ${ecN(n.complained)} marked it as spam` : ''}${n.failed ? ` · ${ecN(n.failed)} didn’t send` : ''}. Opens are a rough count: some email apps (like Apple Mail) report every email as opened, and others never do.</p>
+${(c.clients || []).length ? `<div class="card"><h2>Booked after getting it</h2><p>${c.clients.map((x) => `<a href="/clients/view?id=${x.id}" data-link>${esc(x.name)}</a>`).join(', ')}</p></div>` : ''}
+${(c.links || []).length ? `<div class="card"><h2>Links</h2><div class="tablewrap"><table><tr><th>Link</th><th>People who clicked</th></tr>${c.links.map((l) => `<tr><td class="ec-url">${esc(l.url)}</td><td>${ecN(l.clicks)}</td></tr>`).join('')}</table></div></div>` : ''}
+<div class="card"><h2>Who got it</h2>${c.recent.length ? `<div class="tablewrap"><table><tr><th>Client</th><th>Email</th><th>Status</th><th>Opened</th><th>Clicked</th></tr>${c.recent.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${esc(S[r.s] || r.s)}${r.d ? ` <small class="muted">${esc(r.d)}</small>` : ''}${r.u ? ' <small class="muted">Unsubscribed</small>' : ''}${r.x ? ' <small class="muted">Marked as spam</small>' : ''}</td><td>${r.o ? '✓' : ''}</td><td>${r.ck ? '✓' : ''}</td></tr>`).join('')}</table></div>${n.total > c.recent.length ? `<p class="muted">Showing the latest ${c.recent.length}.</p>` : ''}` : '<p class="muted">Nothing has gone out yet.</p>'}</div>`;
+    clearTimeout(ecState.poll);
+    if (c.status === 'sending') ecState.poll = setTimeout(() => { if (location.pathname === '/marketing/email/view' && qp('id') === c.id) refresh(); }, 4000);
+  },
+};
+A.ecStop = async () => { if (!confirm('Stop sending? Clients who haven’t got it yet won’t.')) return; await api('POST', `/api/campaigns/${qp('id')}/stop`, {}); toast('Stopped'); refresh(); };
+A.ecCopy = async () => { const r = await api('POST', `/api/campaigns/${qp('id')}/copy`, {}); toast('Copied to a new draft'); navigate(`/marketing/email/edit?id=${r.id}`); };
+A.ecDelete = async () => { if (!confirm('Delete this campaign and its results?')) return; await api('DELETE', `/api/campaigns/${qp('id')}`); toast('Deleted'); navigate('/marketing/email'); };
+
 
 /* ===== Marketing → Plan (lib/marketing-plan.js): a week of suggested posts. Each is checked, changed if needed, and approved; approved
    posts go out at their day and time. Tabs: Needs action (didn't go out), To approve, Scheduled, Posted, Skipped. ===== */
@@ -2883,7 +3046,7 @@ const MK_BENEFITS = [
   ['auto', 'Win more quotes', 'Follow-ups go out on their own when a quote has no reply, so jobs don’t slip away while you’re busy.', '/automations'],
   ['gift', 'Turn clients into referrals', 'Every client gets a link to share. Reward them with a credit when a friend books, and watch word of mouth grow.', '/marketing/referrals'],
   ['chart', 'Know what’s working', 'See which marketing brings in paying clients and what they’ve paid you, so you spend time and money on what works.', '/marketing/performance'],
-  ['mail', 'Bring past clients back', 'Email campaigns written by AI remind past clients it’s time for their next service. Coming soon.', '/marketing/email'],
+  ['mail', 'Bring past clients back', 'Email campaigns written by AI remind past clients it’s time for their next service.', '/marketing/email'],
   ['cal', 'A plan that fills itself', 'Every week, AI suggests posts for your business and the season. You approve each one, and it goes out on its day.', '/marketing/plan'],
 ];
 function mkBenefits(suite) {
@@ -2924,7 +3087,7 @@ PAGES['/marketing/dashboard'] = {
       ['Win the job', [
         tool('/automations', ic.auto, 'Automations', 'Follow-ups and reminders on their own', onIf(T.automations, T.automations.active && `${mkNum(T.automations.active)} on`)),
         tool('/marketing/referrals', ic.gift, 'Referrals', 'Clients send you friends, and earn a credit', onIf(T.referrals, T.referrals.rewards && 'Rewards on')),
-        tool('/marketing/email', ic.mail, 'Email campaigns', 'Bring past clients back', suite ? S.soon : S.up),
+        tool('/marketing/email', ic.mail, 'Email campaigns', 'Bring past clients back', !suite ? S.up : !T.campaigns ? S.soon : T.campaigns.sending ? ['on', 'Sending now'] : T.campaigns.scheduled ? ['on', `${mkNum(T.campaigns.scheduled)} scheduled`] : T.campaigns.sent ? ['on', `${mkNum(T.campaigns.sent)} sent`] : S.set),
         tool('/marketing/plan', ic.cal, 'Marketing plan', 'Suggested posts every week, for you to approve', !suite ? S.up : T.plan && T.plan.failed ? ['set', `${nOfW(T.plan.failed, 'post', 'posts')} didn’t go out`] : T.plan && T.plan.suggested ? ['on', `${mkNum(T.plan.suggested)} to approve`] : T.plan && T.plan.scheduled ? ['on', `${mkNum(T.plan.scheduled)} scheduled`] : ['on', 'On']),
       ]],
     ];

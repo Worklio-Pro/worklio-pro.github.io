@@ -700,6 +700,7 @@ window.addEventListener('beforeunload', (e) => { if (D && draftPlans && plansDir
 // Settings → Integrations: a card per service ([key, name, section title, what it's for]); a card opens that service's settings
 const IG_TABS = [
   ['email', 'Email', 'Email', 'Quotes, invoices, reminders and password resets for every business'],
+  ['campaigns', 'Email campaigns', 'Email campaigns (Amazon SES)', 'Marketing → Email campaigns, sent through Amazon SES'],
   ['sms', 'Text messages', 'Text messages (Twilio)', 'Every business’s texts to clients, from your Twilio number'],
   ['stripe', 'Stripe', 'Stripe', 'Plan payments at sign-up and businesses’ card payments'],
   ['google', 'Google', 'Google Business Profile', 'Google reviews, posts and online booking on Google'],
@@ -720,6 +721,7 @@ const IG_TABS = [
   ['marketplace', 'App Marketplace', 'App Marketplace', 'The App Marketplace in every account, and Home Depot prices'],
 ];
 const IG_ICONS = {
+  campaigns: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="10" fill="#232F3E"/><rect x="10" y="13" width="22" height="16" rx="2.5" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M11 15l10 7 10-7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 35c6 3 14 3 20-1" fill="none" stroke="#FF9900" stroke-width="2.6" stroke-linecap="round"/><path d="M33 31l3 3-4 1" fill="none" stroke="#FF9900" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   email: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="10" fill="var(--brand)"/><rect x="11" y="15" width="26" height="18" rx="2.5" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M12 17l12 9 12-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>',
   sms: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#F22F46"/><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="3.2"/><circle cx="19.6" cy="19.6" r="3.1" fill="#fff"/><circle cx="28.4" cy="19.6" r="3.1" fill="#fff"/><circle cx="19.6" cy="28.4" r="3.1" fill="#fff"/><circle cx="28.4" cy="28.4" r="3.1" fill="#fff"/></svg>',
   stripe: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="10" fill="#635BFF"/><path fill="#fff" d="M22.4 19.6c0-1.2 1-1.7 2.6-1.7 2.3 0 5.2.7 7.5 1.9v-7c-2.5-1-5-1.4-7.5-1.4-6.1 0-10.2 3.2-10.2 8.6 0 8.4 11.5 7 11.5 10.7 0 1.4-1.2 1.9-2.9 1.9-2.5 0-5.7-1-8.3-2.4v7.1c2.8 1.2 5.6 1.7 8.3 1.7 6.3 0 10.6-3.1 10.6-8.6 0-9-11.6-7.4-11.6-10.8z"/></svg>',
@@ -1991,6 +1993,18 @@ ${I.mailServer ? `<p class="ig-env">Using your mail server below (${esc(I.mailSe
 <div class="row"><label>Send from<input name="from" type="email" value="${esc(I.mailServer ? I.mailServer.from : '')}" placeholder="Same as the username"></label><div></div></div>
 <div class="acts" style="justify-content:flex-start"><button class="btn alt">${I.mailServer ? 'Save mail server' : 'Use this mail server'}</button>${I.mailServer ? `<button type="button" class="btn danger sm" data-act="rmMailServer">${I.envEmail ? `Go back to ${esc(I.envEmail)}` : 'Remove'}</button>` : ''}</div></form>
 <h4>Send a test</h4>${I.email ? '<form id="tEmail" class="inline-form"><label>Test email to<input name="to" type="email" required placeholder="you@example.com"></label><button class="btn alt">Send test email</button></form>' : '<p class="muted ig-p">Set up email first. Until then, emails are recorded in each account’s Notifications Log but not delivered.</p>'}`)}
+${(() => { const C = I.campaigns || {}; const t = (x) => new Date(x).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return ig('Email campaigns (Amazon SES)', on(C.ses, C.offered ? 'Connected, offered' : 'Connected, not offered yet'), `<p class="ig-d">Marketing → Email campaigns: businesses with the Marketing suite email groups of their clients. Campaigns go through Amazon SES, not the Email integration’s mail server, so a campaign marked as spam can’t hurt the delivery of quotes and invoices.</p>
+<label class="sw-row"><span>Offer Email campaigns<small class="muted">Off: businesses see Coming soon on the Email Campaigns tab, and nothing is sent. Scheduled campaigns wait.${C.ses ? '' : ' Set up Amazon SES below first: without it, nothing is delivered (on localhost, sends are recorded as simulated for testing).'}</small></span><input type="checkbox" class="sw" data-camp-on ${C.offered ? 'checked' : ''}><i></i></label>
+<form id="campLimitForm" class="inline-form"><label>Campaign emails a month, per business<input name="limit" type="number" min="100" max="1000000" step="100" value="${esc(C.limit || 2000)}"></label><button class="btn alt">Save</button></form>
+${(C.pauses || []).length ? `<h4>Paused campaigns</h4><p class="muted ig-p">These stopped on their own because too many emails bounced or were marked as spam. Let one carry on only if you know why it happened (say, one bad batch of addresses).</p><ul class="ig-p">${C.pauses.map((p) => `<li><strong>${esc(p.business)}</strong>: ${esc(p.name)}, ${esc(t(p.at))}. ${p.sent} sent, ${p.bounced} bounced, ${p.complained} marked as spam. <button type="button" class="btn alt sm" data-camp-go="${esc(p.tenant)}|${esc(p.campaign)}|1">Carry on</button> <button type="button" class="btn danger sm" data-camp-go="${esc(p.tenant)}|${esc(p.campaign)}|0">Stop the rest</button></li>`).join('')}</ul>` : ''}
+${C.lastError ? `<p class="ig-env" style="color:var(--danger,#dc2626)">Last sending error: ${esc(C.lastError)}</p>` : ''}
+<h4>Set up Amazon SES</h4><ol class="ig-steps"><li>In the <a href="https://console.aws.amazon.com/ses/" target="_blank" rel="noopener">Amazon SES console</a>, pick a region (e.g. us-east-1). Under <strong>Identities</strong>, create a <strong>domain</strong> identity for the domain campaigns come from (e.g. news.workliopro.com), and add the DNS records it shows in Cloudflare (DKIM, and a custom MAIL FROM domain).</li>
+<li>Click <strong>Request production access</strong> (Account dashboard). Until Amazon approves it, SES only sends to addresses you’ve verified.</li>
+<li>In <strong>IAM</strong>, create a user with only the <code>ses:SendEmail</code>, <code>ses:SendRawEmail</code> and <code>ses:GetAccount</code> permissions, and make an access key for it.</li>
+<li>Optional, for bounces and spam reports: create an <strong>SNS topic</strong> with an HTTPS subscription to <code>${esc(C.snsUrl || '')}</code> (it confirms itself), then an SES <strong>configuration set</strong> with an event destination for <em>Bounces</em> and <em>Complaints</em> to that topic, and enter its name below.</li></ol>
+${envForm(I, 'ses', [['AWS_SES_ACCESS_KEY_ID', 'Access key ID', 'AKIA…'], ['AWS_SES_SECRET_ACCESS_KEY', 'Secret access key', '', true], ['AWS_SES_REGION', 'Region', 'us-east-1'], ['SES_FROM', 'Send from', 'hello@news.workliopro.com'], ['SES_CONFIG_SET', 'Configuration set (optional)', 'worklio-campaigns']])}
+${C.ses ? '<p class="ig-p"><button type="button" class="btn ghost sm" data-ses-test>Check the SES account</button> <span id="sesTestOut" class="muted"></span></p>' : ''}`); })()}
 ${ig('Text messages (Twilio)', on(I.sms), `<p class="ig-d">Every business’s texts to clients (on plans with text messages), sent from your Twilio number and starting with the business’s name.</p>
 <ol class="ig-steps"><li>In the <a href="https://console.twilio.com/" target="_blank" rel="noopener">Twilio console</a>, the home page’s <strong>Account Info</strong> shows your <strong>Account SID</strong> and <strong>Auth Token</strong>.</li>
 <li>For <strong>Send from</strong>, use your Twilio number with its country code (e.g. +15125550100), or a Messaging Service SID (starts with MG). US numbers need an approved A2P 10DLC campaign before texts are delivered.</li>
@@ -2075,6 +2089,19 @@ ${I.localhost ? '<p class="muted ig-p" style="margin-top:8px">Stripe can’t rea
   });
   $('#mailForm', box).addEventListener('submit', async (e) => {
     e.preventDefault(); try { await api('PUT', '/api/platform/mail-server', Object.fromEntries(new FormData(e.target))); toast('Mail server saved. Send a test email to check it.'); integrationsCard(box); } catch (x) { toast(x.message, true); }
+  });
+  const campSw = $('[data-camp-on]', box);
+  if (campSw) campSw.addEventListener('change', async () => { try { await api('PUT', '/api/platform/campaigns', { on: campSw.checked }); toast(campSw.checked ? 'Email campaigns are offered to businesses' : 'Email campaigns show Coming soon'); integrationsCard(box); } catch (x) { campSw.checked = !campSw.checked; toast(x.message, true); } });
+  $('#campLimitForm', box).addEventListener('submit', async (e) => { e.preventDefault(); try { await api('PUT', '/api/platform/campaigns', { limit: e.target.elements.limit.value }); toast('Saved'); } catch (x) { toast(x.message, true); } });
+  $$('[data-camp-go]', box).forEach((b) => b.addEventListener('click', async () => {
+    const [tenant, campaign, go] = b.dataset.campGo.split('|'); if (!confirm(go === '1' ? 'Let this campaign carry on sending?' : 'Stop the rest of this campaign? The emails not sent yet won’t go out.')) return;
+    try { await api('POST', '/api/platform/campaigns/paused', { tenant, campaign, resume: go === '1' }); toast(go === '1' ? 'It carries on within a minute' : 'Stopped'); integrationsCard(box); } catch (x) { toast(x.message, true); }
+  }));
+  const sesT = $('[data-ses-test]', box);
+  if (sesT) sesT.addEventListener('click', async () => {
+    const out = $('#sesTestOut', box); out.textContent = 'Checking…';
+    try { const r = await api('POST', '/api/platform/ses-test', {}); out.textContent = r.ok ? `✓ ${r.production ? 'Production access' : 'Still in the sandbox: request production access'}. Up to ${r.perDay.toLocaleString('en-US')} emails a day, ${r.perSecond} a second; ${Math.round(r.sentToday).toLocaleString('en-US')} sent in the last 24 hours.${r.sending ? '' : ' Sending is paused on this account.'}` : `✗ ${r.message}`; }
+    catch (x) { out.textContent = x.message; }
   });
   const mcSw = $('[data-mc-on]', box);
   if (mcSw) mcSw.addEventListener('change', async () => { try { await api('PUT', '/api/platform/missed-calls', { on: mcSw.checked }); toast(mcSw.checked ? 'Missed-call text-back is on' : 'Missed-call text-back is off for every business'); integrationsCard(box); } catch (x) { mcSw.checked = !mcSw.checked; toast(x.message, true); } });
