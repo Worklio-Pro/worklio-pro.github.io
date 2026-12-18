@@ -33,6 +33,19 @@ Each `scripts/<id>.mjs` is a title, an intro line, a start page and a list of sc
 A scene is one screen held while its line is read. See the comment at the top of `record.mjs` for the fields.
 Keep each line to one or two short sentences, and name buttons exactly as the app shows them.
 
+Script-wide options:
+
+- `phone: true` films the app as an iPhone and shows each shot in a phone frame (see `using-on-phone.mjs`).
+- `ai: { … }` gives features that ask Claude (Snap to quote) a fixed answer from `ai-stub.mjs`, since the demo has no AI key.
+  The app's own code still builds the quote from it, with prices from the demo's price list (see `snap-to-quote.mjs`).
+- `h.upload(selector, ...files)` chooses files in a file box (photos, a CSV), with paths relative to this folder.
+
+Don't click a real Send Email or Send Text in a script: the demo app reads the repo's `.env`, so it could really send.
+The Notifications Log has a few sample entries from `seed.mjs` instead.
+
+Use `node record.mjs <id> --dry` to run through the screens without voice or video (shots in `out/<id>/`).
+Use `HV_PORT=3102 ./queue.sh a b c` to record a second batch alongside another one.
+
 If a scene fails, the recorder stops and saves what the screen looked like as `out/<id>/fail<n>.png`.
 
 ## After making videos

@@ -9,6 +9,10 @@
 //   click:  true → click `point` after the shot (the next scene shows what happened)
 //   after:  async (h) => { ... }  run after the shot
 //   scroll: a selector to scroll into view (centred) before the shot
+// Script-wide options:
+//   phone: true   film the app as an iPhone (390 × 844) and show each shot as a phone on the 1920 × 1080 frame
+//   ai: { … }     a stand-in AI answer (ai-stub.mjs) for features that ask Claude, like Snap to quote: the demo has no AI key,
+//                 so the app's own code gets this fixed answer and builds the result from it, as it would from a real one
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -17,6 +21,7 @@ import ffmpegPath from 'ffmpeg-static';
 import { speak } from './tts.mjs';
 import { BASE, DEMO } from './seed.mjs';
 import { startApp, stopApp, freshRun } from './app.mjs';
+import { startAiStub } from './ai-stub.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const OUT_DIR = path.resolve(here, '../../public/video/help');
@@ -29,7 +34,9 @@ const script = (await import(path.join(here, 'scripts', id + '.mjs'))).default;
 const work = path.join(here, 'out', id); fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(work, { recursive: true });
 
 const CARDS_ONLY = process.argv.includes('--cards'); // node record.mjs <id> --cards: just the title and end cards, in out/<id>/
-const app = CARDS_ONLY ? null : await startApp(freshRun()); // a fresh copy of the demo business for this take
+const stub = script.ai && !CARDS_ONLY ? await startAiStub(script.ai) : null;
+const app = CARDS_ONLY ? null : await startApp(freshRun(), stub ? stub.env : {}); // a fresh copy of the demo business for this take
+process.on('exit', () => { try { stub && stub.close(); } catch { /* gone */ } });
 process.on('exit', () => { try { app && app.kill(); } catch { /* gone */ } });
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport: { width: W, height: H, deviceScaleFactor: SCALE }, args: ['--hide-scrollbars', '--force-color-profile=srgb', '--lang=en-US'] });
 const page = await browser.newPage();
@@ -74,6 +81,8 @@ const h = {
   mock: (match, patch) => page.evaluate((m, p) => { const l = JSON.parse(sessionStorage.getItem('hvMocks') || '[]').filter((x) => x.match !== m); if (p) l.push({ match: m, patch: p }); sessionStorage.setItem('hvMocks', JSON.stringify(l)); }, match, patch),
   // the app's own API, signed in as the demo owner (for setup the video doesn't show, like marking a quote sent)
   api: (method, p, body) => page.evaluate(async (m, p, b) => { const r = await fetch(p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); if (!r.ok) throw new Error(m + ' ' + p + ' → ' + r.status); return r.json(); }, method, p, body),
+  // choose files in a file box (paths relative to tools/help-video, e.g. '../../public/img/industries/lawn-care.jpg')
+  upload: async (sel, ...files) => { const e = await page.waitForSelector(sel, { timeout: 8000 }); await e.uploadFile(...files.map((f) => path.resolve(here, f))); await settle(); await wait(600); },
   scroll: async (t) => { const e = await find(t); await e.evaluate((el) => el.scrollIntoView({ block: 'center' })); await wait(300); },
   top: async () => { await page.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll('main, #main, .modal-body').forEach((m) => { m.scrollTop = 0; }); }); await wait(200); },
 };
@@ -98,6 +107,24 @@ const unmark = () => page.evaluate(() => document.getElementById('__hv')?.remove
 // (side: [{ label, value, on: true (blue ring), tag: 'Recommended' }])
 const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(here, 'assets/w.png')).toString('base64');
 const escH = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// phone mode: the app filmed as an iPhone; desktop size again for the cards and the phone frame
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const PW = 390, PH = 844;
+const desktopView = () => page.setViewport({ width: W, height: H, deviceScaleFactor: SCALE });
+const phoneView = async () => {
+  // an iPhone never offers the browser's own install prompt (Chrome does, even headless): without it the app shows the iPhone's steps
+  await page.evaluateOnNewDocument(() => window.addEventListener('beforeinstallprompt', (e) => { e.stopImmediatePropagation(); e.preventDefault(); }, true));
+  await page.setUserAgent(IPHONE_UA); await page.setViewport({ width: PW, height: PH, deviceScaleFactor: 3, isMobile: true, hasTouch: true }); };
+// a phone shot on the video frame: the screen in a dark phone body, centred on the cards' light background
+async function phoneFrame(shot, file) {
+  const p2 = await browser.newPage(); await p2.setViewport({ width: W, height: H, deviceScaleFactor: SCALE });
+  const img = 'data:image/png;base64,' + fs.readFileSync(shot).toString('base64'); const sh = 800, sw = Math.round(sh * PW / PH);
+  await p2.setContent(`<html><body style="margin:0;width:${W}px;height:${H}px;overflow:hidden;background:linear-gradient(160deg,#f6f8fc 0%,#eef3fb 55%,#e3ecfb 100%);font-family:'Helvetica Neue',Helvetica,Arial,sans-serif">
+<div style="position:absolute;left:37px;top:44px;display:flex;align-items:center;gap:16px;color:#0b2a55"><img src="${LOGO}" style="height:40px"><span style="font-size:36px;font-weight:700;letter-spacing:-.3px">Worklio Pro</span></div>
+<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px;background:#111827;border-radius:58px;box-shadow:0 30px 70px rgba(15,42,84,.28),0 0 0 2px #2b3445 inset">
+<img src="${img}" style="display:block;width:${sw}px;height:${sh}px;border-radius:44px"></div></body></html>`);
+  await wait(150); await p2.screenshot({ path: file }); await p2.close();
+}
 async function card(file, { eyebrow = 'HOW-TO', title, summary = '', side = [] }) {
   const rows = side.map((r) => `<div style="display:flex;align-items:center;gap:14px;padding:${r.on ? '30px 34px' : '28px 32px'};margin:${r.on ? '0 -10px' : '0'};background:#fff;border-radius:18px;
 border:${r.on ? '3px solid #1d8cff' : '1px solid rgba(15,42,84,.06)'};box-shadow:0 10px 30px rgba(30,60,120,.10)">
@@ -111,6 +138,7 @@ font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#0b2a55;position:r
 <h1 style="margin:22px 0 0;font-size:${title.length > 34 ? 82 : 96}px;line-height:1.02;font-weight:800;letter-spacing:-2px">${escH(title)}</h1>
 ${summary ? `<p style="margin:34px 0 0;font-size:31px;line-height:1.45;color:#4a5f7d">${escH(summary)}</p>` : ''}</div>
 ${side.length ? `<div style="position:absolute;left:1058px;top:195px;width:490px">${rows}</div>` : ''}</body></html>`);
+  if (script.phone) await desktopView();
   await wait(150); await page.screenshot({ path: file });
 }
 
@@ -129,6 +157,7 @@ const DRY = process.argv.includes('--dry'); // node record.mjs <id> --dry: walk 
 const voice = async (n, say) => { if (DRY) return { wav: null, secs: 1 }; const wav = path.join(work, `v${n}.wav`); const secs = await speak(say, wav); return { wav, secs }; };
 await card(path.join(work, 's0.png'), { title: script.title, summary: script.summary, side: script.side || [] });
 shots.push({ img: path.join(work, 's0.png'), ...(await voice(0, script.intro || script.title + '.')), say: script.intro || script.title + '.' });
+if (script.phone) await phoneView();
 if (script.start) await h.go(script.start);
 let n = 1;
 for (const s of script.scenes) {
@@ -136,7 +165,8 @@ for (const s of script.scenes) {
     if (s.before) await s.before(h);
     if (s.scroll) await h.scroll(s.scroll);
     if (s.point) await mark(s.point);
-    const img = path.join(work, `s${n}.png`); await page.screenshot({ path: img });
+    const img = path.join(work, `s${n}.png`);
+    if (script.phone) { const raw = path.join(work, `p${n}.png`); await page.screenshot({ path: raw }); await phoneFrame(raw, img); } else await page.screenshot({ path: img });
     if (s.point) await unmark();
     shots.push({ img, ...(await voice(n, s.say)), say: s.say });
     if (s.click && s.point) await h.click(s.point);
@@ -147,7 +177,7 @@ for (const s of script.scenes) {
 const endSay = script.outro || 'Find more how-to videos and articles in Worklio Pro’s Help Center.';
 await card(path.join(work, `s${n}.png`), { eyebrow: 'MORE HOW-TO VIDEOS', title: 'Find more help in the Help Center', summary: 'Step-by-step articles and videos at workliopro.com/help' });
 shots.push({ img: path.join(work, `s${n}.png`), ...(await voice(n, endSay)), say: endSay });
-await browser.close(); await stopApp(app);
+await browser.close(); await stopApp(app); if (stub) stub.close();
 if (DRY) { console.log(`\n${id}: all ${script.scenes.length} scenes ran (shots in out/${id}/)`); process.exit(0); }
 
 // ---- the video: each shot held for its line, with a short fade between shots ----

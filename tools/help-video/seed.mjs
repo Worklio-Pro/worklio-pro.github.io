@@ -27,6 +27,9 @@ async function seed() {
     addrStreet1: '2200 Westheimer Rd', addrCity: 'Houston', addrState: 'TX', addrZip: '77098', addrCountry: 'US',
     taxRate: 8.25, taxName: 'TX Sales Tax', timezone: 'America/Chicago', brandColor: '#2f7d4f', paymentTermsDays: 14,
   });
+  // a new install starts with the app's own sample business (server.js seed()): clear its records so the demo's clients aren't doubled.
+  // Its team (Marcus Reed and the others) stays: the scripts use them
+  for (const kind of ['invoices', 'jobs', 'quotes', 'clients', 'services']) for (const x of await api('GET', '/api/' + kind)) await api('DELETE', `/api/${kind}/${x.id}`).catch(() => {});
   const S = {};
   for (const [name, description, price, unit] of [
     ['Lawn Maintenance', 'Mow, edge, blow and haul clippings.', 65, 'visit'],
@@ -73,4 +76,17 @@ if (process.argv[1].endsWith('seed.mjs')) {
   const fsm = await import('node:fs'); fsm.rmSync(PRISTINE, { recursive: true, force: true }); fsm.mkdirSync(PRISTINE, { recursive: true });
   const app = await startApp(PRISTINE);
   try { await seed(); } finally { await stopApp(app); }
+  // a few emails and texts in the Notifications Log, as if sent earlier (the demo never sends real ones: see send-email-text.mjs)
+  const pathm = await import('node:path'); const file = pathm.join(PRISTINE, 'db.json'); const db = JSON.parse(fsm.readFileSync(file, 'utf8'));
+  const cl = (n) => db.clients.find((c) => c.name === n); const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const note = (h, c, channel, kind, doc, subject, status, detail) => ({ id: 'hv' + h, at: ago(h), clientId: c.id, clientName: c.name, channel, kind, refId: doc ? doc.id : '', refNumber: doc ? doc.number : '',
+    to: channel === 'email' ? c.email : c.phone, subject, body: subject, status, detail });
+  const inv = db.invoices.find((i) => i.clientId === cl('Hannah Brooks').id); const q = db.quotes.find((x) => x.clientId === cl('Marcus Bell').id);
+  db.notifications = [
+    note(2, cl('Hannah Brooks'), 'email', 'invoice', inv, `Invoice ${inv.number} from Evergreen Lawn Co.`, 'sent', 'Mail server'),
+    note(5, cl('Marcus Bell'), 'email', 'quote', q, `Quote ${q.number} from Evergreen Lawn Co.`, 'sent', 'Mail server'),
+    note(26, cl('Priya Shah'), 'sms', 'reminder', null, 'Reminder: hedge trimming on Monday at 8:00 AM', 'sent', 'Twilio'),
+    note(50, cl('Tom Alvarez'), 'email', 'reminder', null, 'Reminder: sprinkler repair on Sunday at 1:00 PM', 'sent', 'Mail server'), // not on Grace's invoice: send-email-text.mjs films it unsent
+    ...(db.notifications || [])];
+  fsm.writeFileSync(file, JSON.stringify(db, null, 2));
 }
