@@ -893,7 +893,7 @@ async function render() {
   if (page && planLocked(path)) { document.title = page.title; main.innerHTML = (betaPage(path) ? BETA_BAR : '') + lockedPageHtml(path, page.title); return; }
   if (!page) { document.title = 'Page not found'; document.body.classList.add('p404-only'); showTheme('light'); main.innerHTML = page404Html(); return; } // p404-only: no menus, bars or chat; always light (the next page puts the person's theme back)
   document.title = `${page.title} · ${company.name || (company.account && company.account.productName) || 'Worklio Pro'}`;
-  try { D = portal ? {} : await loadAll(); timeOffBadge(); msgBadge(); await page.render(main); if (mkPage(path) && typeof mkTabs === 'function' && !$('.mk-tabs', main)) main.insertAdjacentHTML('afterbegin', mkTabs(path)); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); if (deskOnly(path)) main.insertAdjacentHTML('afterbegin', DESK_BAR); }
+  try { D = portal ? {} : await loadAll(); timeOffBadge(); msgBadge(); await page.render(main); if (!portal) howTo(path, main); if (mkPage(path) && typeof mkTabs === 'function' && !$('.mk-tabs', main)) main.insertAdjacentHTML('afterbegin', mkTabs(path)); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); if (deskOnly(path)) main.insertAdjacentHTML('afterbegin', DESK_BAR); }
   catch (e) { main.innerHTML = `<div class="card"><h2>Something went wrong</h2><p>${esc(e.message)}</p></div>`; }
   if (!portal && me && me.supporterThanks && !pausedNow()) supporterThanks(); // just claimed a Founding Supporter code: the good news first, the tour after
   else if (!portal && me && me.tourNew && !pausedNow() && typeof startTour === 'function') startTour(); // a new login's first visit (public/tour.js)
@@ -1045,6 +1045,83 @@ A.closeModal = closeModal;
 document.addEventListener('click', (e) => $$('details.menu[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; }));
 A.logout = async () => { await pushOffHere().catch(() => {}); await api('POST', '/api/auth/logout', {}); location.href = '/login'; };
 A.openHelp = () => openHelp();
+/* ===== How To videos: pages with a help video show a "How To" tile under the title until it's watched or hidden, then a small
+   "How to" button beside the page's main button (so the videos are always one click away). Watched/hidden is remembered per login on
+   this device. The videos are the Help Center's own (public/video/help); each opens in a popup with captions and a link to the article. */
+const HOWTO_VIDS = {
+  'first-steps': ['First steps: basic account setup', 'first-steps', 88],
+  calendar: ['Using the calendar', 'job-calendar', 61],
+  reminders: ['Send appointment reminders', 'appointment-reminders', 51],
+  'repeat-job': ['Set up a repeating job', 'recurring-jobs', 60],
+  'create-quote': ['Create and send a quote', 'create-send-quote', 85],
+  'quote-options': ['Good / Better / Best options', 'quote-options', 99],
+  'quote-to-job': ['Turn an approved quote into a job', 'quote-to-job', 54],
+  'create-job': ['Create and schedule a job', 'create-job', 61],
+  'create-invoice': ['Create and send an invoice', 'create-send-invoice', 69],
+  'batch-invoicing': ['Invoice all your completed jobs at once', 'batch-invoicing', 59],
+  'record-payment': ['Record a payment', 'record-payment', 55],
+  'late-fees': ['Charge late fees', 'late-fees', 66],
+  'client-reviews': ['Get reviews from your clients', 'client-reviews', 72],
+  'online-booking': ['Take bookings online', 'online-booking', 60],
+  'business-page': ['Share your Business Page and QR code', 'business-page', 54],
+  'job-posts': ['Turn finished jobs into social posts', 'job-posts', 66],
+  'stripe-card-payments': ['Accept card payments with Stripe', 'stripe-card-payments', 57],
+  'zelle-apps': ['Accept Zelle, Venmo, Cash App and PayPal', 'zelle', 73],
+};
+// page → its videos, the first is the one the tile shows
+const HOWTO_PAGES = {
+  '/business-overview': ['first-steps'],
+  '/calendar': ['calendar', 'reminders'],
+  '/quotes': ['create-quote', 'quote-options', 'quote-to-job'],
+  '/jobs': ['create-job', 'repeat-job', 'quote-to-job', 'reminders'],
+  '/invoices': ['create-invoice', 'batch-invoicing', 'record-payment', 'late-fees'],
+  '/payments': ['record-payment', 'stripe-card-payments', 'zelle-apps'],
+  '/payments/settings': ['stripe-card-payments', 'zelle-apps'],
+  '/settings/card-payments': ['stripe-card-payments'],
+  '/settings': ['zelle-apps', 'late-fees', 'stripe-card-payments'],
+  '/reviews': ['client-reviews'],
+  '/settings/booking': ['online-booking'],
+  '/settings/business-page': ['business-page'],
+  '/social-posts': ['job-posts'],
+};
+const howtoKey = () => `howto:${(me && (me.id || me.email)) || ''}`;
+const howtoState = () => { try { return JSON.parse(localStorage.getItem(howtoKey())) || {}; } catch (e) { return {}; } };
+const howtoSave = (f) => { const s = howtoState(); f(s); try { localStorage.setItem(howtoKey(), JSON.stringify(s)); } catch (e) { /* storage blocked */ } };
+const howtoLen = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+const HOWTO_PLAY = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>';
+function howTo(path, main) {
+  $$('.howto-tile, .howto-btn', main).forEach((el) => el.remove());
+  const list = (HOWTO_PAGES[path] || []).filter((k) => HOWTO_VIDS[k]); if (!list.length) return;
+  const s = howtoState(); const first = list[0]; const [title, , sec] = HOWTO_VIDS[first];
+  let head = $('.head', main) || $('.ml-top', main) || ($('h1', main) || {}).parentElement; if (head === main) head = null; // computers: .head; phone list pages: .ml-top
+  if (!(s.seen || {})[first] && !(s.hid || {})[path]) { // first visits: the tile
+    const more = list.slice(1);
+    const tile = `<div class="howto-tile" role="region" aria-label="How to video">
+<button type="button" class="howto-thumb" data-act="howtoPlay" data-v="${first}" aria-label="Play the video: ${esc(title)}"><img src="/video/help/${first}.jpg" alt="" loading="lazy"><span class="howto-pl">${HOWTO_PLAY}</span><span class="howto-len">${howtoLen(sec)}</span></button>
+<div class="howto-txt"><span class="howto-k">How To</span><strong>${esc(title)}</strong><span class="muted">New here? Watch this short video before you start. It shows each step on this page.</span>
+<div class="howto-acts"><button type="button" class="btn sm" data-act="howtoPlay" data-v="${first}">${HOWTO_PLAY} Watch the video</button>${more.length ? `<span class="howto-more">Also: ${more.map((k) => `<button type="button" class="link-btn" data-act="howtoPlay" data-v="${k}">${esc(HOWTO_VIDS[k][0])}</button>`).join(' · ')}</span>` : ''}</div></div>
+<button type="button" class="howto-x" data-act="howtoHide" data-p="${esc(path)}" aria-label="Hide this tip" title="Hide (it stays under the How to button)">×</button></div>`;
+    if (head) head.insertAdjacentHTML('afterend', tile); else main.insertAdjacentHTML('afterbegin', tile);
+    return;
+  }
+  if (!head) return; // after that: a small button by the page's main button
+  const btn = `<button type="button" class="btn alt howto-btn" data-act="howtoPlay" data-v="${first}" title="How-to video${list.length > 1 ? 's' : ''} for this page">${HOWTO_PLAY} How to</button>`;
+  const acts = $('.actions', head); const nw = $(':scope > .ml-new', head);
+  if (acts) acts.insertAdjacentHTML('afterbegin', btn); else if (nw) nw.insertAdjacentHTML('beforebegin', btn); else head.insertAdjacentHTML('beforeend', btn);
+}
+A.howtoHide = (d) => { howtoSave((s) => { (s.hid = s.hid || {})[d.p] = 1; }); howTo(curPath(), $('#main')); };
+A.howtoPlay = (d) => {
+  const k = HOWTO_VIDS[d.v] ? d.v : 'first-steps'; const [title, slug] = HOWTO_VIDS[k]; const path = curPath();
+  const others = (HOWTO_PAGES[path] || []).filter((x) => x !== k && HOWTO_VIDS[x]);
+  const help = company.account && company.account.helpUrl;
+  const b = modal(title, `<div class="howto-vid"><video controls playsinline autoplay preload="metadata" poster="/video/help/${k}.jpg" src="/video/help/${k}.mp4"><template data-track><track kind="captions" src="/video/help/${k}.vtt" srclang="en" label="English"></template></video></div>
+<p class="muted howto-cap">Turn on captions with CC.${help ? ` Prefer to read? <a href="${esc(help.replace(/\/$/, ''))}/articles/${esc(slug)}" target="_blank" rel="noopener">Open the step-by-step guide</a>.` : ''}</p>
+${others.length ? `<div class="howto-list"><span class="howto-k">More for this page</span>${others.map((x) => `<button type="button" class="howto-li" data-act="howtoPlay" data-v="${x}"><img src="/video/help/${x}.jpg" alt="" loading="lazy"><span><strong>${esc(HOWTO_VIDS[x][0])}</strong><small class="muted">${howtoLen(HOWTO_VIDS[x][2])}</small></span></button>`).join('')}</div>` : ''}`, true);
+  const v = $('video', b);
+  const ts = [...v.querySelectorAll('template[data-track]')]; const add = () => ts.forEach((t) => { v.appendChild(t.content.cloneNode(true)); t.remove(); }); // iPhones won't play a video whose captions are in the markup at load
+  if (v.readyState >= 1) add(); else v.addEventListener('loadedmetadata', add, { once: true });
+  v.addEventListener('play', () => { if ((howtoState().seen || {})[k]) return; howtoSave((s) => { (s.seen = s.seen || {})[k] = 1; }); howTo(path, $('#main')); }, { once: true }); // watched: the tile becomes the small button
+};
 // switch the sidebar's column without closing the phone menu drawer
 const sideSwitch = (mode, focus) => { sideMode = mode; fillSide(curPath()); const f = $(focus, $('#side')); if (f) f.focus(); };
 A.openSettings = () => sideSwitch('settings', '.side-back');
