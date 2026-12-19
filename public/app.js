@@ -3585,7 +3585,7 @@ const onSubmit = (form, fn) => form.addEventListener('submit', async (e) => {
 /* ===== notes on a quote, job or invoice: text, files and photos, and where else each one shows. Internal: clients never get them ===== */
 const NOTE_ICO = { pdf: '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 17c2-1 4-4 4-7 0 3 2 5 4 6-3-.3-5.500 0-8 1z"/></svg>' };
 const NOTE_LINK = { quote: [['jobs', 'Jobs']], job: [['invoices', 'Invoices']], invoice: [['jobs', 'Jobs']] };
-const noteFile = (f) => `<a class="mnt-file" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name)}"><span class="mnt-thumb">${f.type === 'pdf' ? NOTE_ICO.pdf : `<img src="${esc(f.url)}" alt="">`}</span><span class="mnt-name">${esc(f.name)}</span></a>`;
+const noteFile = (f) => `<a class="mnt-file" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name)}"><span class="mnt-thumb">${f.type === 'pdf' ? NOTE_ICO.pdf : `<img src="${esc(f.url)}" alt="" loading="lazy">`}</span><span class="mnt-name">${esc(f.name)}</span></a>`;
 // notes linked here from the quote this job came from, this job's invoices, or the job this invoice came from
 function linkedNotes(kind, d) {
   const from = (k, list, to) => (list || []).flatMap((x) => (x.noteEntries || []).filter((n) => (n.links || []).includes(to)).map((n) => ({ n, label: `${k} #${x.number}` })));
@@ -3593,7 +3593,20 @@ function linkedNotes(kind, d) {
   if (kind === 'invoice') return from('Job', (D.jobs || []).filter((j) => j.id === d.jobId), 'invoices');
   return [];
 }
-const noteView = (n, head) => `<section class="mnt"><div class="mnt-h"><span><strong>${esc(n.by || 'Note')}</strong><small>Created ${esc(fmtStamp(n.at))}${head.label ? ` · from ${esc(head.label)}` : ''}</small></span>${head.edit || ''}</div>${n.text ? `<p class="mnt-text">${esc(n.text)}</p>` : ''}${(n.files || []).length ? `<div class="mnt-files">${n.files.map(noteFile).join('')}</div>` : ''}</section>`;
+const noteView = (n, head) => `<section class="mnt"><div class="mnt-h"><span><strong>${esc(n.by || 'Note')}</strong><small>Created ${esc(fmtStamp(n.at))}${head.label ? ` · from ${esc(head.label)}` : ''}</small></span>${head.edit || ''}</div>${n.text ? `<p class="mnt-text">${esc(n.text)}</p>` : ''}${noteFiles(n.files || [])}</section>`;
+// Long photo lists show the first few, with a link that reveals the rest in place.
+const NOTE_FILES_SHOWN = 6;
+const noteFiles = (files) => {
+  if (!files.length) return '';
+  const more = files.length - NOTE_FILES_SHOWN;
+  if (more <= 1) return `<div class="mnt-files">${files.map(noteFile).join('')}</div>`;
+  const allImgs = files.slice(NOTE_FILES_SHOWN).every((f) => f.type !== 'pdf');
+  return `<div class="mnt-files mnt-capped">${files.map(noteFile).join('')}</div><button type="button" class="link-btn mnt-more" data-mnt-more>View ${more} more ${allImgs ? 'images' : 'files'}</button>`;
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mnt-more]'); if (!b) return;
+  b.previousElementSibling?.classList.remove('mnt-capped'); b.remove();
+});
 function mNotesPane(kind, d, older = '') {
   const at = `data-kind="${kind}" data-id="${d.id}"`; const CAM = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.500"/></svg>';
   const pencil = (n) => `<button type="button" class="mnt-edit" data-act="mNoteEdit" ${at} data-note="${esc(n.id)}" aria-label="Edit note">${svgIcon('<path d="M17 3a2.850 2.850 0 0 1 4 4L7.500 20.500 2 22l1.500-5.500z"/>', 22)}</button>`;
