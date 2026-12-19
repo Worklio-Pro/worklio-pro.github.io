@@ -1044,7 +1044,8 @@ async function socialView(main) {
       : `<h2>TikTok</h2><div class="so-who">${a.avatar ? `<img src="${esc(a.avatar)}" alt="" width="44" height="44">` : ''}<div><strong>${esc(a.name)}</strong><div class="sm muted">Connected ${fmtDate(a.connectedAt)}</div></div><button type="button" class="btn alt sm" data-act="soDisconnect">Disconnect</button></div>
 <p class="muted sm" style="margin:12px 0 0">Until TikTok approves your app, keep this TikTok account private and post with “Only me”.</p>`}</div>
 ${a ? '<div class="card" id="soNew"><h2>New post</h2><p class="muted">Checking what this account can post…</p></div>' : ''}</div>
-<div class="card so-list"><h2>Posts</h2>${soPosts()}</div></div>`;
+<div class="card so-list"><h2>Posts</h2>${soPosts()}</div></div>
+<div class="card so-plan" id="soPlan">${soPlanHtml()}</div>`;
   if (a) soCompose($('#soNew', main));
   clearTimeout(soTimer); // follow posts TikTok is still working on
   if (SO.posts.some((p) => ['posting', 'processing'].includes(p.status) || (p.status === 'scheduled' && new Date(p.scheduledAt) - Date.now() < 120e3))) soTimer = setTimeout(soRefresh, 10e3);
@@ -1063,6 +1064,25 @@ function soPosts() {
 ${p.error ? `<div class="so-err">${esc(p.error)}</div>` : ''}</div>
 ${['posting', 'processing'].includes(p.status) ? '' : `<div class="so-acts">${p.status === 'failed' ? (p.errorCode === 'unaudited_client_can_only_post_to_private_accounts' && p.privacy !== 'SELF_ONLY' && !p.branded ? `<button type="button" class="btn sm" data-act="soRetry" data-id="${p.id}" data-private="1">Retry as “Only me”</button>` : `<button type="button" class="btn sm" data-act="soRetry" data-id="${p.id}">Retry</button>`) : ''}<button type="button" class="btn alt sm" data-act="soRemove" data-id="${p.id}">${p.status === 'scheduled' ? 'Cancel' : 'Remove'}</button></div>`}</div>`; }).join('');
 }
+// Alpha → Social → Plan: the weekly marketing plan for ${productName}'s own Facebook, Instagram, LinkedIn and other accounts, run in a business account
+function soPlanHtml() {
+  const L = SO.plan || { accounts: [] }; const nm = esc(D.settings.productName);
+  const pick = `<label class="sp-chk" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Business account <select id="soPlanAcct"><option value="">None</option>${L.accounts.map((x) => `<option value="${esc(x.id)}"${x.id === L.accountId ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+  const head = `<h2>Marketing plan for ${nm}</h2><p class="muted">Every Monday, AI suggests 3 to 5 posts about ${nm} for trade business owners: what’s new in the Changelog, features and the problems they solve, business tips and the free trial. Each post links to the pricing page, and nothing goes out until you approve it.</p>
+<p class="muted">The plan runs in a business account that holds ${nm}’s own Facebook, Instagram, LinkedIn and other connections. Create one (for example “${nm}”), connect the accounts there in Marketing → Social posting, then pick it here. It gets the Marketing suite free.</p>${pick}`;
+  if (!L.accountId) return head;
+  const last = L.lastBatch ? `Last suggestions ${fmtDate(L.lastBatch.at)}` : 'First suggestions on the way';
+  const nets = L.nets && L.nets.length ? L.nets.map((k) => esc(k)).join(', ') : '<strong>none connected yet</strong>';
+  return `${head}<p style="margin:12px 0 6px"><strong>${L.suggested || 0}</strong> to approve · <strong>${L.scheduled || 0}</strong> scheduled${L.failed ? ` · <strong style="color:#b42318">${L.failed}</strong> didn’t go out` : ''} · ${last}${L.on ? '' : ' · weekly suggestions are off'}${L.ai ? '' : ' · AI writing is off, so posts are simple ones to edit'}</p>
+<p class="muted sm" style="margin:0 0 12px">Posts to: ${nets}</p>
+<a class="btn" href="${esc(L.url)}" target="_blank" rel="noopener">Open the plan in ${esc(L.name)}</a> <a class="btn alt" href="${esc(L.connectUrl)}" target="_blank" rel="noopener">Connect accounts</a>`;
+}
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'soPlanAcct') return;
+  const v = e.target.value;
+  if (v && !confirm('Use this account for ' + D.settings.productName + '’s own marketing plan? Its weekly posts will be about ' + D.settings.productName + ', and it gets the Marketing suite free.')) { e.target.value = (SO.plan || {}).accountId || ''; return; }
+  try { SO.plan = await api('PUT', '/api/platform/social/plan', { accountId: v }); toast(v ? 'Saved. Its first suggestions come within a few minutes.' : 'Plan account removed'); const box = $('#soPlan'); if (box) box.innerHTML = soPlanHtml(); } catch (x) { toast(x.message, true); e.target.value = (SO.plan || {}).accountId || ''; }
+});
 A.soConnect = async () => { const r = await api('POST', '/api/platform/social/tiktok/connect', {}); location.href = r.url; };
 A.soDisconnect = async () => { if (!confirm('Disconnect TikTok? Scheduled posts won’t go out until you connect again.')) return; await api('POST', '/api/platform/social/tiktok/disconnect', {}); SO = null; toast('TikTok disconnected'); socialView($('#main')); };
 A.soRetry = async (d, el) => { el.disabled = true; try { await api('POST', `/api/platform/social/posts/${d.id}/retry`, d.private ? { privacy: 'SELF_ONLY' } : {}); toast('Sending to TikTok again'); } catch (x) { toast(x.message, true); } SO = null; socialView($('#main')); };

@@ -7105,8 +7105,8 @@ const bookingRef = (id) => (tenancy.has('onlineBooking') ? `${bookingUrl()}?ref=
 // domain may not have one yet, and Facebook, Instagram and Threads then can't fetch the photos); it's also the domain verified in the TikTok app
 const mediaBase = () => tenancy.subdomainUrl(tenancy.current());
 // posts to each network (the photos already saved in uploads, and as JPEG buffers) and keeps the post in Social posting's list
-async function sendPost({ to, caption, images, bufs, ref = '', video = null, tiktok, youtube, by = '', planId }) {
-  const capFor = (k) => { if (!ref || !['facebook', 'linkedin', 'threads'].includes(k)) return caption; const c = `${caption}\n\nBook online: ${ref}`; return c.length <= ((POST_LIMITS[k] || {}).text || Infinity) ? c : caption; };
+async function sendPost({ to, caption, images, bufs, ref = '', refLabel = '', video = null, tiktok, youtube, by = '', planId }) {
+  const capFor = (k) => { if (!ref || !['facebook', 'linkedin', 'threads'].includes(k)) return caption; const c = `${caption}\n\n${refLabel || 'Book online'}: ${ref}`; return c.length <= ((POST_LIMITS[k] || {}).text || Infinity) ? c : caption; }; // refLabel: Worklio's own plan links to its pricing page
   const post = { id: uid(), caption, images, ...(video ? { video: true } : {}), ...(planId ? { planId } : {}), results: {}, createdAt: new Date().toISOString(), by };
   for (const k of to) {
     try {
@@ -7125,7 +7125,7 @@ const mkPlan = require('./lib/marketing-plan')({ db, save, uid, tenancy, aiClien
 const mkPlanRoute = (fn) => async (req, res) => {
   try {
     if (!isAdmin(currentUser(req))) throw Object.assign(new Error('Only the account owner or an admin can use the marketing plan'), { status: 403 });
-    if (!tenancy.has('marketingSuite')) throw Object.assign(new Error('The marketing plan is part of the Marketing suite'), { status: 403 });
+    if (!tenancy.has('marketingSuite') && !mkPlan.isHouse()) throw Object.assign(new Error('The marketing plan is part of the Marketing suite'), { status: 403 }); // Worklio's own account (Alpha → Social → Plan) always has it
     res.json(await fn(req));
   } catch (e) { if (!e.status) console.error('marketing plan:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong' }); }
 };
@@ -7909,6 +7909,7 @@ const platformApp = require('./lib/platform')({
   planItem, seatItem, seatParams, extraCount, extraLines, matrixItem, addonItem, syncSeats, // a subscription’s plan line, extra logins line and add-on lines
   dataImport, // Alpha → an account → Import data
   callBoxView, checkCallBox, mcOn, gvAllowed, // Alpha → Settings → Integrations → Text messages (Twilio) → Missed-call mailbox (Google Voice)
+  housePlan: (t) => tenancy.run(t, () => mkPlan.houseView()), // Alpha → Social → Plan: how Worklio's own plan is doing in the account picked for it
   sesEvent, campaignsAlpha: () => campaigns.alphaView(), campaignResume: (t, b) => tenancy.run(t, () => campaigns.alphaResume(b)), // Alpha → Settings → Integrations → Email campaigns
 });
 // the visitor's own address. On SiteGround (and most hosts) the app sits behind the host's proxy, so every request arrives from the proxy's
