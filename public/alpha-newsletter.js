@@ -10,7 +10,7 @@ const nlWhen = (s) => (s ? new Date(s).toLocaleString('en-US', { month: 'short',
 function newsletterCard(box) {
   if (!NL) { box.innerHTML = '<h2>Newsletter</h2><p class="muted">Loading…</p>'; api('GET', '/api/platform/newsletter').then(nlSet).catch((x) => toast(x.message, true)); return; }
   const s = NL.settings; const c = NL.counts; const subs = NL.subs.filter((x) => nlFilter === 'all' || x.status === nlFilter);
-  box.innerHTML = `<div class="lc-head"><h2>Newsletter</h2><div class="acts"><a class="btn alt sm" href="/${location.hostname.startsWith('localhost') ? 'home' : ''}?news=preview" target="_blank" rel="noopener">Preview pop-up ↗</a><button type="button" class="btn alt sm" data-act="nlSettings">Pop-up and email settings</button><button type="button" class="btn sm" data-act="nlWrite">Write an update</button></div></div>
+  box.innerHTML = `<div class="lc-head"><h2>Newsletter</h2><div class="acts"><a class="btn alt sm" href="${nlPrevUrl('general')}" target="_blank" rel="noopener">Preview pop-up ↗</a><button type="button" class="btn alt sm" data-act="nlSettings">Pop-up and email settings</button><button type="button" class="btn sm" data-act="nlWrite">Write an update</button></div></div>
 <p class="muted" style="margin-top:0">Visitors to your website sign up in a pop-up, confirm by email, then get the updates you send from here.</p>
 ${s.on ? '' : '<div class="note">The pop-up is off, so no one can sign up yet. Turn it on in <strong>Pop-up and email settings</strong>.</div>'}
 ${s.address ? '' : '<div class="note">Add your mailing address in <strong>Pop-up and email settings</strong> before you send an update. The law (CAN-SPAM) asks for one in every marketing email.</div>'}
@@ -21,27 +21,58 @@ ${NL.issues.length ? `<div class="tablewrap"><table class="acc"><thead><tr><th>S
 <td>${i.status === 'sending' ? `<span class="pf-chip wait">Sending ${i.sent + i.failed} of ${i.total}</span>` : `${i.sent} of ${i.total}`}<div class="sm">${[i.failed ? `${i.failed} didn’t send` : '', i.bounced ? `${i.bounced} bounced` : '', i.complained ? `${i.complained} marked as spam` : ''].filter(Boolean).join(' · ')}</div></td>
 <td><button type="button" class="btn alt sm" data-act="nlCopy" data-id="${i.id}" title="Start a new update from this one">Copy</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing sent yet.</p>'}
 <div class="lc-head" style="margin-top:18px"><h3 class="hc-h3" style="margin:0">People</h3><div class="acts"><select data-nl-filter aria-label="Show">${[['confirmed', 'Subscribed'], ['pending', 'Waiting to confirm'], ['unsubscribed', 'Unsubscribed'], ['bounced', 'Bounced'], ['all', 'Everyone']].map(([k, l]) => `<option value="${k}" ${nlFilter === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${NL.total ? '<a class="btn alt sm" href="/api/platform/newsletter/export" download>Download CSV</a>' : ''}</div></div>
-${subs.length ? `<div class="tablewrap"><table class="acc"><thead><tr><th>Email</th><th>Status</th><th>Signed up</th><th>On page</th><th></th></tr></thead><tbody>${subs.map((x) => `<tr><td class="nm">${esc(x.email)}</td><td><span class="pf-chip ${NL_ST[x.status][1]}">${NL_ST[x.status][0]}</span>${x.confirmedAt && x.status === 'confirmed' ? `<div class="sm">Confirmed ${fmtDate(x.confirmedAt)}</div>` : ''}</td><td class="sm">${fmtDate(x.at)}</td><td class="sm">${esc(x.page || '—')}</td>
+${subs.length ? `<div class="tablewrap"><table class="acc"><thead><tr><th>Email</th><th>Status</th><th>Signed up</th><th>On page</th><th></th></tr></thead><tbody>${subs.map((x) => `<tr><td class="nm">${esc(x.email)}</td><td><span class="pf-chip ${NL_ST[x.status][1]}">${NL_ST[x.status][0]}</span>${x.confirmedAt && x.status === 'confirmed' ? `<div class="sm">Confirmed ${fmtDate(x.confirmedAt)}</div>` : ''}</td><td class="sm">${fmtDate(x.at)}</td><td class="sm">${esc(x.page || '—')}${x.gift ? `<div>Gift: ${esc(x.gift)}</div>` : ''}</td>
 <td><button type="button" class="btn alt sm" data-act="nlRemove" data-id="${x.id}" aria-label="Remove ${esc(x.email)}">Remove</button></td></tr>`).join('')}</tbody></table></div>${NL.total > NL.subs.length ? `<p class="muted">Showing the latest ${NL.subs.length} of ${NL.total}. Download the CSV for everyone.</p>` : ''}` : '<p class="muted">No one here yet.</p>'}`;
   $('[data-nl-filter]', box).addEventListener('change', (e) => { nlFilter = e.target.value; newsletterCard(box); });
   if (NL.sending) setTimeout(() => { if (nlBox() && NL.sending) api('GET', '/api/platform/newsletter').then(nlSet).catch(() => {}); }, 5000); // the count goes up while it sends
 }
 
+// where Alpha's preview of each kind of page opens (an example industry for the industry wording)
+const NL_PREVIEW = { general: '/home', industry: '/industries/hvac', pricing: '/pricing', guides: '/guides' };
+const nlPrevUrl = (k) => (k === 'general' && !/^(localhost|127\.)/.test(location.hostname) ? '/' : NL_PREVIEW[k]) + '?news=preview';
+let nlKind = 'general';
 A.nlSettings = () => {
-  const s = NL.settings;
+  const s = NL.settings; const K = NL.kinds; const pages = structuredClone(s.pages);
   const m = modal('Pop-up and email settings', `<form id="nls">
 <label class="switchline"><input type="checkbox" name="on" ${s.on ? 'checked' : ''}> Show the sign-up pop-up on the website</label>
 <p class="muted" style="font-size:13px;margin:-4px 0 12px">It opens once per visitor. If they close it, it stays away for 30 days; once they sign up, it doesn’t come back. On phones it’s a card at the bottom of the screen.</p>
-<label>Open it after this many seconds on a page<input name="delay" type="number" min="3" max="300" value="${s.delay}"></label>
-<p class="muted" style="font-size:13px;margin:-4px 0 12px">On a computer it also opens when the mouse heads for the browser’s tabs, as if to leave.</p>
-<label>Heading<input name="title" maxlength="80" value="${esc(s.title)}"></label>
-<label>Text<textarea name="text" maxlength="300" rows="3">${esc(s.text)}</textarea></label>
-<label>Button<input name="button" maxlength="30" value="${esc(s.button)}"></label>
+<h3 class="hc-h3">When it opens</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Whichever comes first.</p>
+<label class="switchline"><input type="checkbox" name="scroll" ${s.scroll ? 'checked' : ''}> When they’ve scrolled halfway down the page</label>
+<label class="switchline"><input type="checkbox" name="exit" ${s.exit ? 'checked' : ''}> When they’re about to leave (the mouse heads for the browser’s tabs; computers only)</label>
+<label>After this many seconds on a page (0 for never)<input name="delay" type="number" min="0" max="600" value="${s.delay}"></label>
+<h3 class="hc-h3" style="margin-top:16px">What it says</h3>
+<div class="hc-seg" role="tablist" id="nlKinds">${Object.entries(K).map(([k, d]) => `<button type="button" role="tab" data-k="${k}" class="${k === nlKind ? 'on' : ''}" aria-selected="${k === nlKind}">${esc(d.label)}</button>`).join('')}</div>
+<div id="nlKind" style="margin-top:10px"></div>
+<h3 class="hc-h3" style="margin-top:16px">Emails</h3>
 <label>From name on updates<input name="fromName" maxlength="80" value="${esc(s.fromName)}" placeholder="${esc(D.settings.productName)}"></label>
 <label>Mailing address (at the bottom of every update)<input name="address" maxlength="300" value="${esc(s.address)}" placeholder="Street, city, state, ZIP, or a PO box"></label>
-<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save</button></div></form>`);
-  const f = $('#nls', m);
-  f.addEventListener('submit', async (e) => { e.preventDefault(); const b = Object.fromEntries(new FormData(f)); b.on = f.on.checked; try { nlSet(await api('PUT', '/api/platform/newsletter/settings', b)); closeModal(); toast('Saved'); } catch (x) { toast(x.message, true); } });
+<p class="muted" style="font-size:13px;margin:-4px 0 12px">The confirm email and the gift email are in Messages → Email templates, under Emails to website visitors.</p>
+<div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save</button></div></form>`, { wide: true });
+  const f = $('#nls', m); const box = $('#nlKind', m);
+  const keep = () => { const o = pages[nlKind]; box.querySelectorAll('[data-pf]').forEach((i) => { o[i.dataset.pf] = i.value; }); };
+  const draw = () => {
+    const d = K[nlKind]; const o = pages[nlKind];
+    const saleNote = nlKind === 'pricing' ? (NL.sale ? `<div class="note">A sale is on now: <strong>${esc(NL.sale.name)}</strong>${NL.sale.spots == null ? '' : `, ${NL.sale.spots} spot${NL.sale.spots === 1 ? '' : 's'} left`}. The pricing page uses this wording.</div>` : '<div class="note">No plan has a sale on right now, so the pricing page uses the Most pages wording.</div>') : '';
+    box.innerHTML = `<p class="muted" style="font-size:13px;margin:0 0 10px">${esc(d.note)}</p>${saleNote}
+<label>Heading<input data-pf="title" maxlength="90" value="${esc(o.title)}"></label>
+<label>Text<textarea data-pf="text" maxlength="320" rows="3">${esc(o.text)}</textarea></label>
+<div class="row"><label>Button<input data-pf="button" maxlength="30" value="${esc(o.button)}"></label>
+<label>Free gift (optional)<input data-pf="gift" maxlength="80" value="${esc(o.gift)}" placeholder="e.g. free estimate template"></label></div>
+<label>Link to the gift<input data-pf="giftUrl" maxlength="300" value="${esc(o.giftUrl)}" placeholder="/tools/estimate-template or https://…"></label>
+<p class="muted" style="font-size:13px;margin:-4px 0 10px">The gift is emailed to them as soon as they confirm, and shown in the pop-up as “Free: …”. Leave it empty for no gift.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn alt sm" href="${nlPrevUrl(nlKind)}" target="_blank" rel="noopener">Preview on ${esc(NL_PREVIEW[nlKind])} ↗</a><button type="button" class="btn alt sm" data-nl-reset>Use the suggested wording</button></div>
+<p class="muted" style="font-size:12px;margin:6px 0 0">Preview shows what’s saved, so save first to see changes.</p>`;
+    $('[data-nl-reset]', box).addEventListener('click', () => { pages[nlKind] = { ...d.defaults }; draw(); });
+  };
+  $('#nlKinds', m).addEventListener('click', (e) => {
+    const t = e.target.closest('[data-k]'); if (!t) return; keep(); nlKind = t.dataset.k;
+    m.querySelectorAll('#nlKinds button').forEach((x) => { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', String(x === t)); }); draw();
+  });
+  draw();
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); keep(); const b = { on: f.on.checked, scroll: f.scroll.checked, exit: f.exit.checked, delay: f.delay.value, fromName: f.fromName.value, address: f.address.value, pages };
+    try { nlSet(await api('PUT', '/api/platform/newsletter/settings', b)); closeModal(); toast('Saved'); } catch (x) { toast(x.message, true); }
+  });
 };
 
 A.nlWrite = (d = {}, from) => {

@@ -1,6 +1,8 @@
 'use strict';
 // The website's newsletter pop-up (lib/newsletter.js; Alpha → Messages → Newsletter): asks visitors for their email to get updates
-// and specials. It opens once, after some time on the page, or sooner when the mouse heads for the tab bar on a computer.
+// and specials. Its words depend on the page (lib/newsletter.js: industry pages name the trade, the pricing page a sale), often with a
+// free gift that's emailed once they confirm. It opens once: halfway down the page, when the mouse heads for the tabs on a computer,
+// or after a set time, whichever Alpha turned on and comes first.
 // On phones it's a card at the bottom that leaves the page usable (Google frowns on pop-ups that cover a phone's screen).
 // Closed: it stays away for 30 days. Signed up: it doesn't come back. ?news=preview opens it right away (Alpha's Preview button).
 (async () => {
@@ -8,7 +10,7 @@
   const seen = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } })();
   if (!preview && seen && (seen.s === 'done' || Date.now() - seen.t < 30 * 864e5)) return;
   const remember = (s) => { try { localStorage.setItem(KEY, JSON.stringify({ s, t: Date.now() })); } catch (e) { /* private mode */ } };
-  const S = await fetch('/api/site/news' + (preview ? '?preview=1' : '')).then((r) => r.json()).catch(() => null);
+  const S = await fetch(`/api/site/news?page=${encodeURIComponent(location.pathname)}${preview ? '&preview=1' : ''}`).then((r) => r.json()).catch(() => null);
   if (!S || !S.on) return;
   // spam protection (lib/human-check.js), the same as trial.js: the page's stamp and a real tap or keypress
   window.HC = window.HC || (() => { const o = { hc: '', hi: 0 }; fetch('/api/hc').then((r) => r.json()).then((j) => { o.hc = j.t; }).catch(() => {}); ['pointerdown', 'keydown', 'input'].forEach((n) => addEventListener(n, (e) => { if (e.isTrusted) o.hi = 1; }, true)); return o; })();
@@ -27,6 +29,8 @@
 .np input[type=email]:focus{outline:0;border-color:var(--brand,#2563eb);box-shadow:0 0 0 3px var(--tint,#eef3fb)}
 .np button.np-go{flex:0 0 auto;height:46px;padding:0 18px;border:0;border-radius:8px;background:var(--brand,#2563eb);color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer}.np button.np-go:disabled{opacity:.6;cursor:default}
 .np .np-hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.np-gift{display:flex;align-items:center;gap:8px;margin:-4px 0 14px;padding:9px 12px;border:1px dashed var(--tint-border,#c7d2fe);border-radius:8px;background:var(--tint,#eef3fb);color:var(--tint-fg,#1e3a8a);font-size:14px;font-weight:600}
+.np-gift svg{flex:0 0 auto}
 .np small{display:block;margin-top:10px;font-size:12.5px;color:var(--muted,#64748b)}
 .np .np-err{flex-basis:100%;margin:0;color:var(--danger,#dc2626);font-size:14px}
 .np-done h2{margin-right:0}
@@ -55,7 +59,7 @@
     const b = document.createElement('div'); b.className = 'np-back'; b.id = 'npBack';
     b.innerHTML = `<div class="np" role="dialog" aria-modal="${matchMedia('(max-width:640px)').matches ? 'false' : 'true'}" aria-labelledby="npTitle">
 <button type="button" class="np-x" aria-label="Close">×</button><span class="np-tag">No spam, promise</span>
-<h2 id="npTitle">${esc(S.title)}</h2><p>${esc(S.text)}</p>
+<h2 id="npTitle">${esc(S.title)}</h2><p>${esc(S.text)}</p>${S.gift ? `<div class="np-gift"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10.5 3 8 3a2.5 2.5 0 0 0 0 5h4zm0 0s1.5-5 4-5a2.5 2.5 0 0 1 0 5h-4z"/></svg><span>Free: ${esc(S.gift.charAt(0).toUpperCase() + S.gift.slice(1).replace(/^free /i, ''))}</span></div>` : ''}
 <form novalidate><input type="email" name="email" required maxlength="200" autocomplete="email" placeholder="Your email address" aria-label="Your email address">
 <input class="np-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="np-go">${esc(S.button)}</button><p class="np-err" role="alert" hidden></p></form>
 <small>We’ll email you once to confirm. Unsubscribe anytime. See our <a href="/privacy">privacy policy</a>.</small></div>`;
@@ -74,15 +78,22 @@
         const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.');
         if (!preview) remember('done');
         b.querySelector('.np').innerHTML = `<button type="button" class="np-x" aria-label="Close">×</button><div class="np-done"><span class="np-tag">Almost done</span><h2 id="npTitle">${j.already ? 'You’re already on the list' : 'Check your inbox'}</h2>
-<p>${j.already ? 'That address already gets our updates. Thanks for reading them!' : `We sent a link to <strong>${esc(email)}</strong>. Click it to confirm and you’re on the list. Don’t see it? Look in your spam or promotions folder.`}</p></div>`;
+<p>${j.already ? 'That address already gets our updates. Thanks for reading them!' : `We sent a link to <strong>${esc(email)}</strong>. Click it to confirm${S.gift ? ` and we’ll email you the ${esc(S.gift)}` : ' and you’re on the list'}. Don’t see it? Look in your spam or promotions folder.`}</p></div>`;
         b.querySelector('.np-x').addEventListener('click', () => close('done')); b.querySelector('.np-x').focus();
       } catch (x) { err.textContent = x.message; err.hidden = false; go.disabled = false; go.textContent = S.button; }
     });
   }
   if (preview) return open();
-  // after the set time on the page (counted only while the tab is in front), or when the mouse leaves through the top on a computer
-  let left = (Number(S.delay) || 25) * 1000; let last = Date.now();
-  const tick = setInterval(() => { const t = Date.now(); if (!document.hidden) left -= t - last; last = t; if (left <= 0) { clearInterval(tick); open(); } }, 1000);
-  const startedAt = Date.now();
-  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget && e.clientY <= 0 && Date.now() - startedAt > 8000 && matchMedia('(pointer:fine)').matches) { clearInterval(tick); open(); } });
+  // whichever comes first of what Alpha turned on: halfway down the page (after a few seconds, so a quick flick doesn't count),
+  // the mouse leaving through the top on a computer (heading for the tabs or the close button), or a set time on the page
+  // (counted only while the tab is in front). Pages too short to scroll halfway rely on the other two.
+  const startedAt = Date.now(); const settled = () => Date.now() - startedAt > 6000;
+  const go = () => { stop(); open(); };
+  let tick = 0;
+  const onScroll = () => { const d = document.documentElement; const max = d.scrollHeight - innerHeight; if (max > 200 && scrollY / max >= 0.5 && settled()) go(); };
+  const onOut = (e) => { if (!e.relatedTarget && e.clientY <= 0 && settled()) go(); };
+  function stop() { clearInterval(tick); removeEventListener('scroll', onScroll); document.removeEventListener('mouseout', onOut); }
+  if (S.scroll) addEventListener('scroll', onScroll, { passive: true });
+  if (S.exit && matchMedia('(pointer:fine)').matches) document.addEventListener('mouseout', onOut);
+  if (Number(S.delay) > 0) { let left = Number(S.delay) * 1000; let last = Date.now(); tick = setInterval(() => { const t = Date.now(); if (!document.hidden) left -= t - last; last = t; if (left <= 0) go(); }, 1000); }
 })();
