@@ -1550,12 +1550,12 @@ function sideLayout(main) {
 /* ===== messages: contact requests, user feedback and the platform's email templates ===== */
 let msgTab = 'chat';
 function messagesView(main) {
-  const subs = [['chat', 'Live chat', D.chatWaiting || 0], ['inquiries', 'Contact requests', (D.inquiries || []).length], ['feedback', 'User feedback', (D.feedback || []).length], ['apps', 'App requests'], ['emails', 'Email templates'], ...(isSupport() ? [] : [['automations', 'Automations']])];
+  const subs = [['chat', 'Live chat', D.chatWaiting || 0], ['inquiries', 'Contact requests', (D.inquiries || []).length], ['feedback', 'User feedback', (D.feedback || []).length], ['apps', 'App requests'], ['emails', 'Email templates'], ...(isSupport() ? [] : [['newsletter', 'Newsletter'], ['automations', 'Automations']])];
   main.innerHTML = `<div class="head"><div><h1>Messages</h1><p class="sub" style="margin:4px 0 0">What people send you, and the emails ${esc(D.settings.productName)} sends.</p></div></div>
 ${sideNav('Messages', 'msgTab', subs.map(([k, l, n]) => [k, l, k === 'chat' ? n : n || undefined, msgTab === k]))}
 ${msgTab === 'automations' ? '<div id="automations"></div>' : `<div class="card" style="max-width:${msgTab === 'chat' ? 'none' : '860px'}" id="${msgTab}"></div>`}`;
   sideLayout(main);
-  ({ chat: chatCard, inquiries: inquiriesCard, feedback: feedbackCard, apps: appRequestsCard, emails: emailsCard, automations: automationsView })[msgTab]($('#' + msgTab, main));
+  ({ chat: chatCard, inquiries: inquiriesCard, feedback: feedbackCard, apps: appRequestsCard, emails: emailsCard, newsletter: newsletterCard, automations: automationsView })[msgTab]($('#' + msgTab, main));
 }
 A.msgTab = (d) => { msgTab = d.k; messagesView($('#main')); };
 /* ===== Messages → Live chat (lib/chat.js): chats from the chat button; the open chat refreshes every few seconds ===== */
@@ -1778,7 +1778,7 @@ A.rmAppSuggestion = async (d) => { if (!confirm('Delete this suggestion?')) retu
 A.rmFeedback = async (d) => { if (!confirm('Delete this feedback?')) return; D.feedback = await api('DELETE', `/api/platform/feedback/${encodeURIComponent(d.id)}`); messagesView($('#main')); toast('Feedback deleted'); };
 // the platform's own emails (lib/emails.js): sign-up, invites, password resets, notices to businesses and to you
 let EM = null;
-const EM_GROUPS = [['users', 'Emails to businesses and their teams'], ['you', 'Emails to you']];
+const EM_GROUPS = [['users', 'Emails to businesses and their teams'], ['visitors', 'Emails to website visitors'], ['you', 'Emails to you']];
 async function emailsCard(box) {
   if (!EM) { box.innerHTML = '<h2>Email templates</h2><p class="muted">Loading…</p>'; try { EM = await api('GET', '/api/platform/emails'); } catch (x) { box.innerHTML = `<h2>Email templates</h2><p class="muted">${esc(x.message)}</p>`; return; } }
   box.innerHTML = `<h2>Email templates</h2><p class="muted" style="font-size:13px;margin-top:0">The emails ${esc(D.settings.productName)} sends by itself, styled like your home page. Select an email to edit its wording; words in <code>{{double braces}}</code> are filled in when each email is sent. Businesses’ emails to their own clients (quotes, invoices, reminders) are edited by each business in its App Settings.</p>

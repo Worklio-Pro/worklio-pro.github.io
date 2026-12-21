@@ -7015,6 +7015,7 @@ app.get('/p/em/:cid/:k/l/:n', (req, res) => { const url = campaigns.clicked(req.
 // Amazon SNS → /api/site/ses-events on the platform address (lib/platform.js): a bounce or complaint, put in the account it belongs to
 async function sesEvent(raw) {
   const r = await require('./lib/ses').snsEvent(raw); const ev = r.event; if (!ev) return r;
+  if (ev.tags.n === 'news') { require('./lib/newsletter').event(ev); return r; } // the website's newsletter (lib/newsletter.js), not a business's campaign
   const t = (ev.tags.t && tenancy.platform().tenants.find((x) => x.id === ev.tags.t));
   for (const x of t ? [t] : tenancy.platform().tenants) await tenancy.run(x, () => campaigns.event(ev)); // no tag (an older email): every account checks it by its message ID and address
   return r;
@@ -7926,7 +7927,7 @@ function clientIp(req) {
   return cf && cloudflare.isCloudflareIp(ip) ? cf : ip;
 }
 // which app answers: the platform's (its own domain, or /alpha… while developing) or an account's
-const PLATFORM_PATHS = /^\/(alpha(\/.*)?|platform(\/.*)?|stripe\/go\/[a-z]+|oauth\/(google|meta|tiktok|linkedin|pinterest|threads|quickbooks|xero|slack)\/callback|home|features(\/[a-z-]+)?|marketing|partners(\/[a-f0-9]+)?|go\/[A-Za-z0-9_-]+|from\/[a-z0-9-]+|quote-from-photos|good-better-best|pricing|signup|sign-in(\/(google|apple)(\/callback)?)?|supporters|guides(\/[a-z0-9-]+|\/review\/[A-Za-z0-9_-]+|\/img\/[A-Za-z0-9_.-]+)?|industries(\/[a-z-]+)?|compare(\/[a-z-]+)?|tools(\/(pricing-calculator|invoice-generator|estimate-template)(\/[a-z-]+)?|\/google-review-qr-code)?|checkout\/.*|checkout\.(js|html)|api\/platform\/.*|api\/site(\/.*)?)$/;
+const PLATFORM_PATHS = /^\/(alpha(\/.*)?|platform(\/.*)?|stripe\/go\/[a-z]+|oauth\/(google|meta|tiktok|linkedin|pinterest|threads|quickbooks|xero|slack)\/callback|home|features(\/[a-z-]+)?|marketing|partners(\/[a-f0-9]+)?|news\/(confirm|unsub)\/[A-Za-z0-9]+|go\/[A-Za-z0-9_-]+|from\/[a-z0-9-]+|quote-from-photos|good-better-best|pricing|signup|sign-in(\/(google|apple)(\/callback)?)?|supporters|guides(\/[a-z0-9-]+|\/review\/[A-Za-z0-9_-]+|\/img\/[A-Za-z0-9_.-]+)?|industries(\/[a-z-]+)?|compare(\/[a-z-]+)?|tools(\/(pricing-calculator|invoice-generator|estimate-template)(\/[a-z-]+)?|\/google-review-qr-code)?|checkout\/.*|checkout\.(js|html)|api\/platform\/.*|api\/site(\/.*)?)$/;
 function dispatch(req, res) {
   speed.track(req, res); // Alpha → Settings → Server speed
   // a business's own domain, through the edge Worker (cloudflare/edge-worker.js): from here on the request is for the domain the visitor typed
