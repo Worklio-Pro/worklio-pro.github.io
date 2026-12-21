@@ -137,3 +137,9 @@
   .fp-help.fp-strip{grid-template-columns:1fr}.fp-help.fp-strip small{grid-column:1}
   .fp-pager.h-wrap{grid-template-columns:1fr 1fr}.fp-pager .fp-all{grid-column:1/-1;grid-row:2;text-align:center}
 }
+/* a feature page's how-to video (lib/feature-pages.js VIDEOS) */
+.fp-video.h-wrap{margin-top:56px;margin-bottom:20px}
+.fp-video figure{margin:0;max-width:880px}
+.fp-video video{display:block;width:100%;height:auto;aspect-ratio:16/9;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.10);background:#000}
+.fp-video figcaption{font-size:14px;color:var(--muted);margin-top:10px}
+@media (max-width:600px){.fp-video.h-wrap{margin-top:40px}}
