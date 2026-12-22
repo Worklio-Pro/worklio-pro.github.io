@@ -129,6 +129,18 @@ db.campaigns = [
 db.jobs.find((j) => j.clientId === cl('Danielle Price').id && j.title === 'Mulch installation').createdAt = at(-8);
 db.jobs.find((j) => j.clientId === cl('Kevin Walsh').id && j.title === 'Lawn aeration').createdAt = at(-7);
 
+// a design (Design Center): a dental office's cameras, Wi-Fi and front desk on a blank grid. Positions are in feet, 31.25 plan pixels each
+const px = (v) => Math.round(v * 31.25 * 10) / 10; let dn = 0; const did = () => 'dsgn' + String(++dn).padStart(3, '0');
+const it = (k, x, y, label, extra = {}) => ({ id: did(), k, x: px(x), y: px(y), a: 0, label, ...extra });
+const sh = (t, k, pts) => ({ id: did(), t, k, pts: pts.map((p) => p.map(px)) });
+const office = { id: did(), name: 'Office', src: 'blank', bg: '', w: 2000, h: 1313, credit: '', ft: 1 / 31.25, scaled: true,
+  items: [it('ap', 13, 30, 'AP 1', { hide: true }), it('ap', 44, 21, 'AP 2', { r: 24 }), it('dome', 23, 5, 'CAM 1', { a: 215, r: 28, f: 80 }), it('dome', 59, 21, 'CAM 2', { a: 270, r: 32, f: 60 }), it('bullet', 3, 37, 'CAM 3', { a: 0, r: 28, f: 30 }),
+    it('pos', 17, 15, 'POS 1'), it('computer', 17, 20, 'PC 1'), it('computer', 30, 10, 'PC 2'), it('computer', 42, 10, 'PC 3'), it('computer', 54, 10, 'PC 4'), it('rack', 57, 33, 'RK 1'), it('nvr', 52, 33, 'NVR 1'), it('reader', 25.5, 26, 'CR 1')],
+  shapes: [sh('wall', 'brick', [[4, 12], [4, 4], [60, 4], [60, 38], [4, 38], [4, 30]]), sh('wall', 'glass', [[4, 12], [4, 30]]), sh('wall', 'drywall', [[24, 4], [24, 18], [32, 18]]), sh('wall', 'drywall', [[24, 38], [24, 24], [46, 24]]),
+    sh('wall', 'drywall', [[36, 4], [36, 18], [44, 18]]), sh('wall', 'drywall', [[48, 4], [48, 18], [56, 18]]), sh('wall', 'drywall', [[46, 38], [46, 24]]), sh('wall', 'drywall', [[51, 24], [60, 24]]),
+    sh('run', 'cat6', [[57, 33], [57, 22], [44, 22], [13, 22], [13, 30]])] };
+db.designs = [{ id: 'design01', name: 'Cameras and Wi-Fi', clientId: cl('Delgado Dental').id, address: cl('Delgado Dental').address, rev: 1, createdAt: at(-2), updatedAt: at(-1), createdById: '', updatedBy: 'Alex Morgan', floors: JSON.stringify([office]) }];
+
 // before and after photos (the Project Gallery), from the site's own stock pictures
 const up = path.join(dir, 'uploads'); fs.mkdirSync(up, { recursive: true });
 const pics = [['lawn-care', done[0], 'after', 'Fresh cut and edged'], ['pressure-washing', done[1], 'after', 'Driveway after washing'], ['tree-care', done[3], 'progress', 'Crown thinning on the oak'],
