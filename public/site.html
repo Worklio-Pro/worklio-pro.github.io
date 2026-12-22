@@ -7,7 +7,7 @@
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="/favicon.ico">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/styles.css?v=53">
+  <link rel="stylesheet" href="/styles.css?v=55">
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/trial.css?v=1">
   <style>
@@ -82,6 +82,7 @@
     .s-plans{position:relative;isolation:isolate}
     .s-plans::before{content:'';position:absolute;z-index:-1;inset:-60px 0;pointer-events:none;background:radial-gradient(closest-side,var(--h-rowglow),transparent)}
     #compare,#pfaq{background:var(--h-glow2),var(--h-band2);box-shadow:0 0 0 100vmax var(--h-band2);clip-path:inset(0 -100vmax);margin-bottom:40px;padding-top:56px;padding-bottom:56px}
+    html,body{overflow-x:clip} /* the wide bands' dots reach past the screen: no sideways scroll on phones */
     #compare,#pfaq{position:relative;isolation:isolate}#compare::before,#pfaq::before{content:'';position:absolute;z-index:-1;inset:0 -100vmax;pointer-events:none;background:var(--h-banddots);background-size:24px 24px}
     #compare .v-kick,#pfaq .v-kick{color:var(--h-bandaccent)}#compare .v-head p,#compare .v-note,#pfaq .v-head p,#pfaq .v-faq p{color:var(--h-bandmuted)}
     /* dark mode: the bands are almost white with a hint of blue, so what's inside them uses the light theme's colors */
@@ -104,6 +105,7 @@
   <section class="s-hero"><h1>Run your service business from one place</h1><p>Quotes, scheduling, recurring jobs, service plans, a dispatch map, timesheets, invoices and payments for you, your team and your clients, at about half the price of the big names.</p></section>
   <div id="period"></div>
   <section class="s-plans" id="plans" aria-label="Plans"><p class="muted" style="text-align:center">Loading…</p></section>
+  <section class="v-sec" style="padding-top:0"><a href="/features/design-center" class="v-gets" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin:0;color:inherit;text-decoration:none"><span style="flex:1 1 420px"><b style="display:block;font-size:20px;margin-bottom:4px">New on Advanced and Unlimited: the Design Center</b><span class="muted">Put cameras, access points, AC units or sprinklers on the client’s blueprint, see what they cover, and turn the plan into a quote.</span></span><span class="btn">See how it works</span></a></section>
   <section class="v-sec" id="compare" hidden></section>
   <section class="v-sec" id="matrix" hidden></section>
   <section class="v-sec" id="pfaq">
@@ -114,7 +116,7 @@
       <details><summary>What happens to a sale price when the sale ends?</summary><p>You keep it. Subscribe while a plan is on sale, such as our Founding Member pricing, and that price is yours for as long as you stay on the plan, including if you switch between monthly and yearly billing.</p></details>
       <details id="faq-lock"><summary>What does “price locked for life” mean?</summary><p>Subscribe while a plan is on Founding Member pricing and that price is yours for life: it never goes up for as long as you stay on that plan, monthly or yearly. Founding Member pricing lasts until the spots shown on the plan are taken; after that, new businesses pay the regular price.</p></details>
       <details><summary>How many text messages can I send?</summary><p>Advanced includes 500 texts a month and Unlimited 2,000, for quotes, invoices, reminders, On My Way texts and automations. Core doesn’t include texting. Each text counts once, however long it is, and emails never count. We’ll let you know when 80% are used. If you reach the limit, texts start again on the 1st and emails keep going; you can move up a plan at any time for more right away.</p></details>
-      <details><summary>Which plan has recurring jobs, service plans and the dispatch map?</summary><p>Recurring jobs are in every plan. Service plans &amp; memberships, the dispatch map with route optimization, time tracking &amp; timesheets, job checklists &amp; forms, job profit and QuickBooks &amp; Xero sync are on Advanced and Unlimited. <a href="/quote-from-photos">Snap to quote</a> (a quote drafted from job photos), AI writing help, custom roles and your own domain are on Unlimited. The Marketing suite (reviews, social posting with <a href="/marketing">Every job markets itself</a>, referral links, automations and weekly post suggestions) is in Unlimited and an add-on for Core and Advanced.</p></details>
+      <details><summary>Which plan has recurring jobs, service plans and the dispatch map?</summary><p>Recurring jobs are in every plan. Service plans &amp; memberships, the dispatch map with route optimization, the <a href="/features/design-center">Design Center</a>, time tracking &amp; timesheets, job checklists &amp; forms, job profit and QuickBooks &amp; Xero sync are on Advanced and Unlimited. <a href="/quote-from-photos">Snap to quote</a> (a quote drafted from job photos), AI writing help, custom roles and your own domain are on Unlimited. The Marketing suite (reviews, social posting with <a href="/marketing">Every job markets itself</a>, referral links, automations and weekly post suggestions) is in Unlimited and an add-on for Core and Advanced.</p></details>
       <details><summary>Are there fees on card payments?</summary><p>Card payments go through your own Stripe account, so Stripe’s standard processing fees apply and payouts go straight to your bank. Zelle, Venmo, Cash App and PayPal payments have no fee from us.</p></details>
       <details><summary>Can I change plans later?</summary><p>Yes. Move up or down from Account &amp; Billing in the app as your business grows.</p></details>
       <details><summary>Is there a contract?</summary><p>No long-term contract. Plans are billed monthly, or yearly at a lower price, and you can cancel anytime in Account &amp; Billing.</p></details>
@@ -126,9 +128,9 @@
   <script src="/brand.js?v=1"></script>
   <script src="/menu.js?v=3"></script>
   <script src="/oauth-buttons.js?v=1"></script>
-  <script src="/site.js?v=31"></script>
+  <script src="/site.js?v=32"></script>
   <script src="/phone.js?v=2" defer></script>
-  <script src="/trial.js?v=9"></script>
+  <script src="/trial.js?v=10"></script>
   <script src="/chat.js?v=10" data-where="site" defer></script>
   <script src="/news-popup.js?v=2" defer></script>
 </body>

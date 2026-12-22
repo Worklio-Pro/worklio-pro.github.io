@@ -72,6 +72,10 @@ input.dc-name{width:min(260px,24vw);font-weight:600;font-size:15px;border-color:
  .dc-3{grid-template-columns:1fr}.dc-3 button{padding:14px}.dc-start{justify-content:flex-start}.dc-in input,.dc-in select,.dc-in textarea,.dc-ph input{font-size:16px}
 }
 
+/* the free tool on the website (public/design-free.js) */
+.dc-free .dc{height:100vh;height:100dvh}.dc-free .dc-client,.dc-free .dc-fs{display:none}.dc-login{padding:8px;font-size:14px;color:var(--link);text-decoration:none;white-space:nowrap}.dc-login:hover{text-decoration:underline}.btn.dc-up{white-space:nowrap}.dc-start>.link-btn{align-self:center;margin:0;font-size:15px}
+@media (max-width:640px){.dc-login{display:none}.btn.dc-up{padding:8px 10px;margin-left:4px;font-size:13px}.dc-free .dc-st{display:none}}
+
 /* Settings → Design Center Settings (public/design-settings.js) */
 .dcl-h{display:flex;gap:8px}.dc-ps{display:block;margin:0 0 0 -12px;padding:10px 12px;border-top:1px solid var(--line);font-size:13px;color:var(--link);text-decoration:none}.dc-ps:hover{text-decoration:underline}
 .ds{max-width:1000px}.ds h2{margin:0 0 4px;font-size:18px}.ds h3{margin:0 0 8px;font-size:15px}.ds .head h1{margin-top:6px}.ds .card>h2{margin-bottom:14px}

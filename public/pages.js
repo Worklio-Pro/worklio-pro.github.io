@@ -3388,7 +3388,7 @@ PAGES['/messages'] = {
     if (MSG.cur) { const t = MSG.threads.find((x) => x.clientId === sel); if (t) t.unread = 0; D.msgUnread = MSG.threads.reduce((n, x) => n + x.unread, 0); msgBadge(); }
     const C = MSG.cur && MSG.cur.client;
     document.body.classList.toggle('msg-open', phone && !!C);
-    main.innerHTML = `<div class="msg${C ? ' has-c' : ''}">
+    main.innerHTML = `<div class="msg msg-box${C ? ' has-c' : ''}">
 <aside class="msg-side"><div class="msg-side-h"><h1>Messages</h1><button type="button" class="btn sm" data-act="msgNew">New message</button></div>
 <input type="search" class="msg-q" placeholder="Search names, numbers and texts" value="${esc(MSG.q)}" aria-label="Search conversations"><div class="msg-threads"></div></aside>
 <section class="msg-main">${C ? `<header class="msg-h">${phone ? `<a class="msg-back" href="/messages" data-link aria-label="Back to Messages">${svgIcon('<path d="M15 18l-6-6 6-6"/>', 22)}</a>` : ''}<span class="msg-av">${esc(msgInitials(C.name))}</span><div><strong>${esc(C.name)}</strong><small>${esc(fmtUsPhone(String(C.phone).replace(/^\+?1(?=\d{10}$)/, '')) || 'No mobile number')}</small></div><a class="btn sm ghost" href="/clients/view?id=${esc(C.id)}" data-link>View client</a></header>

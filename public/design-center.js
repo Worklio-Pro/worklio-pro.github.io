@@ -3,6 +3,7 @@
    photo, a street map or a blank grid; coverage that walls block; cable runs and areas measured to scale; and a draft quote from the list.
    A map becomes a picture with a known scale when it's added, so every plan works the same way. What can be placed: design-equipment.js.
    Server: lib/design-center.js. Everything on a plan is in plan pixels; floor.ft is how many feet one pixel is. ===== */
+/* d.free: the free tool on the website (design-free.js), where maps, more plans, printing and quotes open what the full version does */
 let DE = window.DesignEquipment.apply(); // with the business's settings (Settings → Design Center) once a design is open
 const dcInk = (c) => { const n = parseInt(c.slice(1), 16); return (n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 172 ? '#0f172a' : '#fff'; }; // an icon that shows on that color
 const DC_IC = {
@@ -169,13 +170,13 @@ function dcOpen(main, d) {
   const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: first('wall'), run: first('run'), area: first('area') }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: dcShown(), grp: 'all', q: '', dirty: false };
   const usable = (t) => !dcTypes(t) || dcOn(t).length > 0; // every kind of wall, run or area turned off: no such tool
   const ib = (k, ic, l, cls = '') => `<button type="button" class="dc-ib ${cls}" data-dc="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 18)}</button>`;
-  main.innerHTML = `<div class="dc" id="dc"><header class="dc-top"><a class="dc-back" href="/design-center" data-link title="All designs" aria-label="All designs">${svgIcon(ICONS.back, 20)}</a>
+  main.innerHTML = `<div class="dc" id="dc"><header class="dc-top"><a class="dc-back" ${d.free ? 'href="/tools/design-center" title="About this tool" aria-label="About this tool"' : 'href="/design-center" data-link title="All designs" aria-label="All designs"'}>${svgIcon(ICONS.back, 20)}</a>
 <input class="dc-name" maxlength="100" aria-label="Design name" value="${esc(d.name)}"><button type="button" class="dc-client" data-dc="details"></button><span class="dc-st" role="status"></span>
 <span class="dc-sp"></span>${ib('undo', DC_IC.undo, 'Undo')}${ib('redo', DC_IC.redo, 'Redo')}
 <details class="menu dc-show"><summary class="dc-ib" title="Show and hide" aria-label="Show and hide">${svgIcon(DC_IC.eye, 18)}</summary><div class="menu-list">${[['cover', 'Coverage and direction'], ['walls', 'Walls'], ['runs', 'Runs and areas'], ['labels', 'Labels']].map(([k, l]) => `<label><input type="checkbox" data-show="${k}" ${E.show[k] ? 'checked' : ''}>${l}</label>`).join('')}</div></details>
 ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
 <details class="menu dc-exp"><summary class="btn alt">Export</summary><div class="menu-list"><button type="button" class="mi" data-dc="png">Download picture</button><button type="button" class="mi" data-dc="print">Print or save as PDF</button></div></details>
-<button type="button" class="btn dc-lb" data-dc="list" aria-label="Equipment list">${svgIcon(DC_IC.list, 17)}<span>Equipment list</span></button></header>
+<button type="button" class="btn ${d.free ? 'alt ' : ''}dc-lb" data-dc="list" aria-label="Equipment list">${svgIcon(DC_IC.list, 17)}<span>Equipment list</span></button>${d.free ? '<button type="button" class="btn dc-up" data-dc="quote">Make it a quote</button><a class="dc-login" href="/sign-in?next=%2Fdesign-center">Log in</a>' : ''}</header>
 <div class="dc-mid"><aside class="dc-pal" aria-label="Equipment"><div class="dc-ph"><input type="search" placeholder="Search equipment" aria-label="Search equipment">${ib('pal', DC_IC.x, 'Close equipment', 'dc-pc')}</div><select aria-label="Type of equipment"><option value="all">All equipment</option>${Object.entries(DE.GROUPS).filter(([k, g]) => !g[2] && (k !== 'price' || d.catalog.length)).map(([k, [n]]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select><div class="dc-pl"></div>${dcCanSet() ? '<a class="dc-ps" href="/settings/design-center" data-link>Choose what shows here</a>' : ''}</aside>
 <div class="dc-cv"><svg class="dc-svg" tabindex="0" role="application" aria-label="Plan"><g class="vp"><g class="bg"></g><g class="wd"></g><g class="ov"></g></g></svg>
 <nav class="dc-fl" aria-label="Plans"></nav><div class="dc-tip" role="status" hidden></div>
@@ -206,7 +207,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
 
   /* saving: a moment after each change */
   let timer = 0; let busy = null; let stopped = false;
-  const status = (t, bad) => { stEl.textContent = t; stEl.classList.toggle('bad', !!bad); };
+  const status = (t, bad) => { stEl.textContent = d.free && t === 'Saved' && innerWidth > 900 ? 'Saved in this browser' : t; stEl.classList.toggle('bad', !!bad); };
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(flush, ms); };
   const touch = () => { E.dirty = true; if (!stopped) { status('Saving…'); later(1500); } };
   async function flush() {
@@ -444,7 +445,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     if (c && c.t !== 'wifi') o.push(slider('f', c.t === 'view' ? 'Field of view' : 'Spread', i.f ?? c.f, 10, 360, '°'));
     if (S) o.push(`<div class="row"><label>Width (ft)<input type="number" data-p="sw" min="0.1" step="any" value="${i.sw ?? S[0]}"></label><label>Depth (ft)<input type="number" data-p="sh" min="0.1" step="any" value="${i.sh ?? S[1]}"></label></div>`);
     if (turns(i)) o.push(slider('a', 'Direction', i.a || 0, 0, 355, '°'));
-    if (!K.o.free) o.push(`<label>Notes for the crew<textarea data-p="note" rows="3" maxlength="1000" placeholder="Mount height, model, where the cable goes…">${esc(i.note || '')}</textarea></label>`);
+    if (!K.o.free && !d.free) o.push(`<label>Notes for the crew<textarea data-p="note" rows="3" maxlength="1000" placeholder="Mount height, model, where the cable goes…">${esc(i.note || '')}</textarea></label>`);
     if (c && c.t === 'wifi') o.push('<p class="muted">Walls you draw shorten the range. This is an estimate: real signal depends on the equipment and the building.</p>');
     if (c && c.t === 'view') o.push('<p class="muted">Walls you draw block the view. Glass doesn’t.</p>');
     if (!K.o.free && i.k !== 'pin' && !i.k.startsWith('svc:') && d.catalog.length) o.push(`<label>On quotes, use this price list item${priceSel(i.k)}</label>`);
@@ -471,7 +472,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   function listPanel() {
     const T = tally(); const cl = d.clientId && byId(D.clients, d.clientId); const linkable = (x) => d.catalog.length && !/^(svc|pin):/.test(x.key);
     const list = T.map((x) => `<div><i style="background:${x.c};color:${dcInk(x.c)}">${x.k ? svgIcon(dcKind(x.k).ic, 15) : ''}</i><strong>${esc(x.name)}</strong><b>${x.u ? `${Math.ceil(x.q - 0.05).toLocaleString('en-US')} ${x.u}` : x.q}</b>${linkable(x) ? priceSel(x.key) : ''}</div>`).join('');
-    const quote = !d.canQuote ? '' : `<div class="dc-q">${d.quote ? `<p>Quoted: <a href="/quotes/view?id=${d.quote.id}" data-link>${esc(d.quote.number)}</a></p>` : ''}${cl ? '' : '<p class="muted">Choose a client to make a quote. <button type="button" class="link-btn" data-dc="details">Choose client</button></p>'}<button type="button" class="btn" data-dc="quote" ${T.length && cl ? '' : 'disabled'}>${d.quote ? 'Create another quote' : 'Create quote'}</button><p class="muted">Makes a draft with these quantities. Items linked to your price list come in with their price; you set the rest.</p></div>`;
+    const quote = d.free ? '<div class="dc-q"><button type="button" class="btn" data-dc="quote">Make it a quote</button><p class="muted">The full Design Center puts these quantities on a quote at your prices.</p></div>' : !d.canQuote ? '' : `<div class="dc-q">${d.quote ? `<p>Quoted: <a href="/quotes/view?id=${d.quote.id}" data-link>${esc(d.quote.number)}</a></p>` : ''}${cl ? '' : '<p class="muted">Choose a client to make a quote. <button type="button" class="link-btn" data-dc="details">Choose client</button></p>'}<button type="button" class="btn" data-dc="quote" ${T.length && cl ? '' : 'disabled'}>${d.quote ? 'Create another quote' : 'Create quote'}</button><p class="muted">Makes a draft with these quantities. Items linked to your price list come in with their price; you set the rest.</p></div>`;
     return head('Equipment list') + (list ? `<div class="dc-ls">${list}</div>` : '<p class="muted">Nothing placed yet.</p>') + quote + '<button type="button" class="btn alt dc-only" data-dc="png">Download picture</button>'; // phones have no Export menu
   }
   side.addEventListener('input', (e) => {
@@ -488,17 +489,17 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   });
 
   /* plans */
-  const pick3 = `<div class="dc-3">${[['upload', DC_IC.upload, 'Blueprint or floor plan', 'A PDF, a picture, or a photo of the plan'], ['map', DC_IC.map, 'Map', 'The property from above, or a street map'], ['blank', DC_IC.grid, 'Blank grid', 'Draw the space yourself']].map(([k, ic, t, s]) => `<button type="button" data-start="${k}">${svgIcon(ic, 28)}<strong>${t}</strong><span>${s}</span></button>`).join('')}</div>`;
+  const pick3 = `<div class="dc-3">${[['upload', DC_IC.upload, 'Blueprint or floor plan', 'A PDF, a picture, or a photo of the plan'], ['map', DC_IC.map, 'Map', d.free ? 'The property from above. In the full version' : 'The property from above, or a street map'], ['blank', DC_IC.grid, 'Blank grid', 'Draw the space yourself']].map(([k, ic, t, s]) => `<button type="button" data-start="${k}">${svgIcon(ic, 28)}<strong>${t}</strong><span>${s}</span></button>`).join('')}</div>`;
   function floors() {
     const n = $('.dc-fl', root); n.hidden = !d.floors.length; n.innerHTML = d.floors.map((f, i) => `<button type="button" class="${i === E.fi ? 'on' : ''}" data-f="${i}">${esc(f.name)}</button>`).join('') + '<button type="button" data-dc="floor" aria-label="Rename or delete this plan" title="Rename or delete this plan">⋯</button><button type="button" data-dc="addfloor">+ Add plan</button>';
-    const st = $('.dc-start', root); st.hidden = !!d.floors.length; if (!st.hidden && !st.innerHTML) st.innerHTML = `<h2>What are you drawing on?</h2>${pick3}`; showTip();
+    const st = $('.dc-start', root); st.hidden = !!d.floors.length; if (!st.hidden && !st.innerHTML) st.innerHTML = `<h2>What are you drawing on?</h2>${pick3}${d.free ? '<button type="button" class="link-btn" data-start="example">Or look around an example</button>' : ''}`; showTip();
   }
   const goFloor = (i) => { Object.assign(E, { fi: i, sel: new Set(), pts: [], tool: 'select', cur: null }); floors(); fit(); palDraw(); panelDraw(); };
   function addFloor(f) { if (d.floors.length >= 20) return toast('Up to 20 plans in a design', true); const base = f.name; for (let n = 2; d.floors.some((x) => x.name === f.name); n++) f.name = `${base} ${n}`; d.floors.push({ id: dcId(), items: [], shapes: [], bg: '', credit: '', ...f }); goFloor(d.floors.length - 1); touch(); }
   const nextName = (n) => (d.floors.length && n === 'Plan 1' ? `Plan ${d.floors.length + 1}` : n);
   const upload = (file) => dcUpload(file, addFloor).catch((x) => { closeModal(); toast(x.message || 'That file couldn’t be opened', true); });
   function start(k) {
-    closeModal(); if (k === 'map') return dcMap(d, addFloor);
+    closeModal(); if (k === 'example') return addFloor(window.dcFree.example()); if (k === 'map') return d.free ? window.dcFree.up('map') : dcMap(d, addFloor);
     if (k === 'upload') { const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,image/png,image/jpeg,image/webp'; i.onchange = () => { if (i.files[0]) upload(i.files[0]); }; return i.click(); }
     const b = modal('Blank grid', '<form><p class="muted" style="margin-top:0">How big is the space? Leave some room around it.</p><div class="row"><label>Width (feet)<input name="w" type="number" min="5" max="2000" value="' + DE.DEFAULTS.gridW + '" required></label><label>Length (feet)<input name="h" type="number" min="5" max="2000" value="' + DE.DEFAULTS.gridH + '" required></label></div><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Create</button></div></form>');
     $('form', b).addEventListener('submit', (e) => {
@@ -523,7 +524,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   }
   const full = () => { document.body.classList.toggle('dc-full'); fitBox(); setTimeout(fit, 30); };
   async function quote(btn) {
-    if (d.quote && !confirm(`This design already has quote ${d.quote.number}. Create another one?`)) return; btn.disabled = true;
+    if (d.free) return window.dcFree.up('quote'); if (d.quote && !confirm(`This design already has quote ${d.quote.number}. Create another one?`)) return; btn.disabled = true;
     try {
       await flush(); if (E.dirty) throw new Error('This design hasn’t saved yet. Check your connection and try again.');
       const q = await api('POST', `/api/designs/${d.id}/quote`, {}); toast(q.unpriced ? `Quote ${q.number} created. ${q.unpriced} item${q.unpriced === 1 ? ' needs' : 's need'} a price` : `Quote ${q.number} created`); navigate('/quotes/edit?id=' + q.id);
@@ -531,9 +532,9 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   }
   const exp = (print) => dcExport(E, print).catch((x) => toast(x.message, true));
   const DO = {
-    undo: () => step(E.undo, E.redo), redo: () => step(E.redo, E.undo), in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, full, del, dup, details, quote, floor: floorMenu, png: () => exp(false), print: () => exp(true),
+    undo: () => step(E.undo, E.redo), redo: () => step(E.redo, E.undo), in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, full, del, dup, details, quote, floor: floorMenu, png: () => exp(false), print: () => (d.free ? window.dcFree.up('print') : exp(true)),
     done: () => { if (E.pts.length > 1 && DRAWS.includes(E.tool)) finish(); else setTool('select'); }, close: () => { E.list = false; E.sel = new Set(); panelDraw(); paint(); }, pal: () => root.classList.toggle('pal-open'),
-    list: () => { E.list = side.hidden || E.sel.size > 0; E.sel = new Set(); panelDraw(); paint(); }, addfloor: () => { const m = modal('Add a plan', `<p class="muted" style="margin-top:0">Another floor, a different building, or the yard.</p>${pick3}`, true); m.addEventListener('click', (x) => { const y = x.target.closest('[data-start]'); if (y) start(y.dataset.start); }); },
+    list: () => { E.list = side.hidden || E.sel.size > 0; E.sel = new Set(); panelDraw(); paint(); }, addfloor: () => { if (d.free) return window.dcFree.up('floors'); const m = modal('Add a plan', `<p class="muted" style="margin-top:0">Another floor, a different building, or the yard.</p>${pick3}`, true); m.addEventListener('click', (x) => { const y = x.target.closest('[data-start]'); if (y) start(y.dataset.start); }); },
   };
   root.addEventListener('click', (e) => {
     const s = e.target.closest('[data-start]'); if (s) return start(s.dataset.start); const f = e.target.closest('[data-f]'); if (f) return goFloor(+f.dataset.f);
@@ -629,8 +630,8 @@ function dcSheetRows(f) {
   return [...T.values()];
 }
 async function dcSheet(E, f) {
-  const k = Math.min(2, 2400 / Math.max(f.w, f.h)); const W = Math.round(f.w * k); const H = Math.round(f.h * k); const u = Math.max(W, H) / 1300; const rows = dcSheetRows(f);
-  const cols = W > 1000 * u ? 2 : 1; const cw = W / cols; const rh = 26 * u; const top = 74 * u; const foot = rows.length ? Math.ceil(rows.length / cols) * rh + 34 * u : 20 * u; const [c, x] = dcCanvas(W, top + H + foot);
+  const k = Math.min(2, 2400 / Math.max(f.w, f.h)); const W = Math.round(f.w * k); const H = Math.round(f.h * k); const u = Math.max(W, H) / 1300; const free = E.d.free; const rows = free ? [] : dcSheetRows(f);
+  const cols = W > 1000 * u ? 2 : 1; const cw = W / cols; const rh = 26 * u; const top = 74 * u; const foot = rows.length ? Math.ceil(rows.length / cols) * rh + 34 * u : (free ? 40 : 20) * u; const [c, x] = dcCanvas(W, top + H + foot);
   const font = (s, b) => { x.font = `${b ? 700 : 400} ${s * u}px ${DC_FONT}`; }; const clip = (t, w) => { if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
   const cl = E.d.clientId && byId(D.clients, E.d.clientId); x.fillStyle = '#0f172a'; font(24, 1); x.fillText(clip(E.d.name + (E.d.floors.length > 1 ? ` · ${f.name}` : ''), W * 0.62), 20 * u, 34 * u);
   font(14); x.fillStyle = '#475569'; x.fillText(clip([cl && cl.name, E.d.address].filter(Boolean).join(' · '), W * 0.62), 20 * u, 57 * u);
@@ -642,6 +643,7 @@ async function dcSheet(E, f) {
     x.fillStyle = '#0f172a'; font(15, 1); const t = clip(`${r.u ? `${Math.ceil(r.q - 0.05).toLocaleString('en-US')} ${r.u}` : r.q}  ${r.n}`, cw - 50 * u); x.fillText(t, cx + 20 * u, y); const tw = x.measureText(t).width; const room = cw - tw - 70 * u;
     font(12); x.fillStyle = '#64748b'; if (r.l.length && room > 60 * u) x.fillText(clip(r.l.join(', '), room), cx + 30 * u + tw, y);
   });
+  if (free) { font(14); x.fillStyle = '#475569'; x.fillText(`Made with ${window.dcFree.product} · ${window.dcFree.site}`, 20 * u, top + H + 26 * u); }
   return c;
 }
 async function dcExport(E, print) {

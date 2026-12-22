@@ -3258,7 +3258,7 @@ body.p404-only #billingBar{display:none!important}
 @media (max-width:1150px){.tj{grid-template-columns:repeat(5,minmax(220px,1fr));overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}.tj-col{scroll-snap-align:start}}
 @media (max-width:700px){.tj{grid-template-columns:minmax(0,1fr);overflow:visible}.tj-col:not(:last-child) h2::after{content:'↓'}}
 /* Messages (/messages): conversations on the left, the open one on the right; phones show one at a time */
-.msg{display:grid;grid-template-columns:320px 1fr;height:calc(100vh - 120px);min-height:480px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.msg-box{display:grid;grid-template-columns:320px 1fr;height:calc(100vh - 120px);min-height:480px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .msg-side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .msg-side-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:16px 16px 10px}
 .msg-side-h h1{margin:0;font-size:20px}
@@ -3304,7 +3304,7 @@ body.p404-only #billingBar{display:none!important}
 #bnav [data-act="toggleSide"]{position:relative}
 .bnav-dot{position:absolute;top:4px;right:calc(50% - 15px);width:9px;height:9px;border-radius:50%;background:#dc2626;border:2px solid var(--card)}
 @media (max-width:760px){
- .msg{display:block;height:auto;min-height:0;border:0;background:none;border-radius:0;overflow:visible}
+ .msg-box{display:block;height:auto;min-height:0;border:0;background:none;border-radius:0;overflow:visible}
  .msg.has-c .msg-side,.msg:not(.has-c) .msg-main{display:none}
  .msg-side{border:0}
  .msg-side-h{padding:0 0 10px}

@@ -7920,7 +7920,7 @@ const legal = require('./lib/legal');
 const dataImport = require('./lib/data-import')({ db, save, uid, token, iso, round2, computeTotals, cleanCat, invoiceCredits, nextNumber, docPrefix, NUMBERING });
 const platformApp = require('./lib/platform')({
   hashPassword, checkPassword, sha, normEmail, cookies, tooMany, recordFailure, clearFailures: (k) => failures.delete(k),
-  createOwner, ownerLink, sendVerifyEmail, sendBillingFailed, sendPasswordReset, loginsFor, handoffUrl, tenantStats, endSupportSessions, sendEmail, sendTemplate, sendSms, smsReady, emailProvider: serverEmailProvider, applyStripeSession, syncStripeAccount, resetDemo, saveConnection, saveAccounting, saveSlack, setCompanyEmail: (e) => { if (!db.company.email) { db.company.email = e; save(); } }, setCompanyPhone: (p) => { if (p && !db.company.phone) { db.company.phone = p; save(); } },
+  bringDesign: designs.bring, createOwner, ownerLink, sendVerifyEmail, sendBillingFailed, sendPasswordReset, loginsFor, handoffUrl, tenantStats, endSupportSessions, sendEmail, sendTemplate, sendSms, smsReady, emailProvider: serverEmailProvider, applyStripeSession, syncStripeAccount, resetDemo, saveConnection, saveAccounting, saveSlack, setCompanyEmail: (e) => { if (!db.company.email) { db.company.email = e; save(); } }, setCompanyPhone: (p) => { if (p && !db.company.phone) { db.company.phone = p; save(); } },
   setCompanyIndustry: (i) => { Object.assign(db.company, i); save(); },
   planProduct, // the Stripe product for a plan (Alpha → an account → Subscription → Change plan)
   planItem, seatItem, seatParams, extraCount, extraLines, matrixItem, addonItem, syncSeats, // a subscription’s plan line, extra logins line and add-on lines
@@ -7943,13 +7943,13 @@ function clientIp(req) {
   return cf && cloudflare.isCloudflareIp(ip) ? cf : ip;
 }
 // which app answers: the platform's (its own domain, or /alpha… while developing) or an account's
-const PLATFORM_PATHS = /^\/(alpha(\/.*)?|platform(\/.*)?|stripe\/go\/[a-z]+|oauth\/(google|meta|tiktok|linkedin|pinterest|threads|quickbooks|xero|slack)\/callback|home|features(\/[a-z-]+)?|marketing|partners(\/[a-f0-9]+)?|news\/(confirm|unsub)\/[A-Za-z0-9]+|go\/[A-Za-z0-9_-]+|from\/[a-z0-9-]+|quote-from-photos|good-better-best|pricing|signup|sign-in(\/(google|apple)(\/callback)?)?|supporters|guides(\/[a-z0-9-]+|\/review\/[A-Za-z0-9_-]+|\/img\/[A-Za-z0-9_.-]+)?|industries(\/[a-z-]+)?|compare(\/[a-z-]+)?|tools(\/(pricing-calculator|invoice-generator|estimate-template)(\/[a-z-]+)?|\/google-review-qr-code)?|checkout\/.*|checkout\.(js|html)|api\/platform\/.*|api\/site(\/.*)?)$/;
+const PLATFORM_PATHS = /^\/(alpha(\/.*)?|platform(\/.*)?|stripe\/go\/[a-z]+|oauth\/(google|meta|tiktok|linkedin|pinterest|threads|quickbooks|xero|slack)\/callback|home|features(\/[a-z-]+)?|marketing|partners(\/[a-f0-9]+)?|news\/(confirm|unsub)\/[A-Za-z0-9]+|go\/[A-Za-z0-9_-]+|from\/[a-z0-9-]+|quote-from-photos|good-better-best|pricing|signup|sign-in(\/(google|apple)(\/callback)?)?|supporters|guides(\/[a-z0-9-]+|\/review\/[A-Za-z0-9_-]+|\/img\/[A-Za-z0-9_.-]+)?|industries(\/[a-z-]+)?|compare(\/[a-z-]+)?|tools(\/(pricing-calculator|invoice-generator|estimate-template)(\/[a-z-]+)?|\/google-review-qr-code|\/design-center(\/draw)?)?|checkout\/.*|checkout\.(js|html)|api\/platform\/.*|api\/site(\/.*)?)$/;
 // design.<platform domain>: the Design Center's own address. Someone logged in goes straight to it in their business's app (the wp_acct cookie
-// names the business, as on ideas.<domain>); anyone else signs in first and lands there. "design" is a reserved address, so no account can take it
+// names the business, as on ideas.<domain>); anyone else gets the free design tool, which has a Log in link. "design" is a reserved address, so no account can take it
 function designHost(req, res) {
   let slug = ''; try { slug = cookies(req)[IDEAS_HINT]; } catch (e) { /* a broken cookie: sign in instead */ }
   const t = slug && tenancy.platform().tenants.find((x) => x.slug === slug);
-  res.writeHead(302, { Location: t ? `${tenancy.subdomainUrl(t)}/design-center` : `${tenancy.platformUrl()}/sign-in?next=${encodeURIComponent('/design-center')}` }); res.end();
+  res.writeHead(302, { Location: t ? `${tenancy.subdomainUrl(t)}/design-center` : `${tenancy.platformUrl()}${require('./lib/design-tool').DRAW}` }); res.end();
 }
 function dispatch(req, res) {
   speed.track(req, res); // Alpha → Settings → Server speed

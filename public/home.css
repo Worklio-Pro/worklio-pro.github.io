@@ -533,13 +533,13 @@ body.hv2{background-color:var(--card);background-image:var(--hv-dust);background
 .h-tools-tag{display:inline-block;font-family:var(--hv-hand);font-size:19px;color:#b45309;transform:rotate(-2deg)}
 .hv2 .h-tools-head h2:not(#_):not(#_){font-family:var(--hv-head);font-weight:800;font-size:clamp(28px,3vw,36px);line-height:1;margin:6px 0 0;color:#1e293b;letter-spacing:0}
 .h-tools-head>a{font-weight:800;color:#1e293b;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:#f59e0b}
-.h-tools-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.h-tools-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .h-tool{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:12px 10px 8px;border-radius:6px;color:#1e293b;text-decoration:none}
 .h-tool+.h-tool{border-left:2px dashed #e0d7c6;border-radius:0}
 .h-tool svg{width:100%;max-width:170px;height:auto;display:block;transition:transform .15s}
 .h-tool b{font-size:17px;margin-top:2px}.h-tool span{font-size:14.5px;line-height:1.45;color:#475569;max-width:200px}
 .h-tool:hover svg{transform:rotate(-3deg) scale(1.04)}.h-tool:hover b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:#f59e0b}
-@media (max-width:860px){.h-tools-grid{grid-template-columns:1fr 1fr}.h-tool+.h-tool{border-left:0}.h-tools{padding:26px 18px 18px}}
+@media (max-width:860px){.h-tools-grid{grid-template-columns:1fr 1fr}.h-tool:last-child:nth-child(odd){grid-column:1/-1}.h-tool+.h-tool{border-left:0}.h-tools{padding:26px 18px 18px}}
 @media (max-width:480px){.h-tool span{display:none}.h-tool b{font-size:15.5px}}
 @media (prefers-reduced-motion:reduce){.h-tool svg{transition:none}.h-tool:hover svg{transform:none}}
 /* trades strip (home): a header in the headline font over an even grid of twelve boxes: the eleven most common trades (line icons) and "+ N more trades →"

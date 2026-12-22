@@ -4,6 +4,20 @@ window.HC = window.HC || (() => { const o = { hc: '', hi: 0 }; fetch('/api/hc').
 // "Start 30-day trial" on the home page: a two-step sign-up pop-up. Step 1 is the business and how to reach them,
 // step 2 the plan, web address and password. The account opens right away on the chosen plan, free for 30 days with no card
 // (lib/platform.js, SITE_TRIAL). Used on the home, pricing, features and industry pages; without self sign-up their buttons stay links to the pricing page.
+// a plan drawn in the free design tool (public/design-free.js keeps it in this browser): offered in step 2, and sent with the sign-up when they want it
+const wpDesign = () => new Promise((ok) => {
+  try {
+    if (!localStorage.getItem('wpDesign')) return ok(null); const r = indexedDB.open('wp-design', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('plan'); r.onerror = () => ok(null);
+    r.onsuccess = () => { const q = r.result.transaction('plan').objectStore('plan').get('now'); q.onerror = () => ok(null); q.onsuccess = () => { const v = q.result; ok(v && v.floors && v.floors[0] ? v : null); }; };
+  } catch (e) { ok(null); }
+});
+async function wpDesignPack(v) {
+  const { bg, ...floor } = v.floors[0]; const o = { name: v.name, floor }; if (!bg || !v.pic) return o;
+  const i = await createImageBitmap(v.pic); let side = Math.min(3200, Math.max(i.width, i.height)); // made smaller until it fits in the sign-up
+  do { const k = side / Math.max(i.width, i.height); const c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); o.picture = c.toDataURL('image/jpeg', 0.84); side *= 0.8; } while (o.picture.length > 2.6e6);
+  return o;
+}
 (async () => {
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,6 +60,7 @@ ${plans.map((p) => { const c = per(p); return `<label><input type="radio" name="
 <label>Your web address<div class="slug"><input name="slug" required maxlength="32" autocomplete="off" spellcheck="false"><span>.${esc(root)}</span></div><div class="hint"></div></label>
 <label class="tr-pw">Password (8+ characters)<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
 <p class="tr-sum"></p>
+<label class="tr-agree tr-design" hidden><input type="checkbox" name="bringDesign" checked> <span></span></label>
 <label class="tr-agree"><input type="checkbox" name="agree"> <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
 <button class="btn tr-go" disabled>Start my 30-day free trial</button><p class="tr-note">No credit card needed. Add one in Account and billing before your trial ends to keep your account.</p></form></div></div>`;
     document.body.appendChild(o);
@@ -96,6 +111,7 @@ ${plans.map((p) => { const c = per(p); return `<label><input type="radio" name="
       const end = new Date(Date.now() + 29 * 864e5).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
       $('.tr-sum', f2).innerHTML = `${S.trialCode ? `Code <b>${esc(S.trialCode)}</b> applied: ` : ''}<b>${esc(p.name)}</b> free until ${end}, then ${amount(c.v)}/${c.per} if you keep it.`; };
     f2.addEventListener('change', (e) => { if (e.target.name === 'plan') sum(); }); sum();
+    let plan = null; wpDesign().then((v) => { if (!v) return; plan = v; $('.tr-design span', f2).textContent = `Bring the plan I drew (${v.name}) into my account`; $('.tr-design', f2).hidden = false; });
     const agree = $('[name=agree]', f2); agree.addEventListener('change', () => { $('.tr-go', f2).disabled = !agree.checked; }); // ticking Terms and Privacy turns the button on
     f2.addEventListener('submit', async (e) => {
       e.preventDefault(); const b = { ...Object.fromEntries(new FormData(f1)), ...Object.fromEntries(new FormData(f2)) };
@@ -103,12 +119,13 @@ ${plans.map((p) => { const c = per(p); return `<label><input type="radio" name="
       if (!b.slug.trim()) return err(f2, 'Choose your web address.');
       if (!b.oauth && String(b.password || '').length < 8) return err(f2, 'Use a password with at least 8 characters.');
       if (!b.agree) return err(f2, 'Agree to the Terms of Service and Privacy Policy to start your trial.');
-      const p = plans.find((x) => x.id === b.plan); b.interval = per(p).per; b.slug = b.slug.trim().toLowerCase(); b.trial = true; delete b.agree;
+      const p = plans.find((x) => x.id === b.plan); b.interval = per(p).per; b.slug = b.slug.trim().toLowerCase(); b.trial = true; delete b.agree; const bring = plan && b.bringDesign; delete b.bringDesign;
       const n = b.phone.replace(/\D/g, ''); b.phone = dial() === '1' ? usPhone(n) : `+${dial()} ${n}`; delete b.country; // +1 numbers are saved as (123) 456-7890
       const btn = $('.tr-go', f2); btn.disabled = true; btn.textContent = 'Starting your trial…'; err(f2, '');
+      if (bring) try { b.design = await wpDesignPack(plan); } catch (x) { /* the trial matters more: it starts without the plan, which stays in the browser */ }
       const r = await fetch('/api/site/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...b, ...window.HC }) }).catch(() => null);
       const j = r ? await r.json().catch(() => ({})) : {};
-      if (r && r.ok) { location.href = j.url; return; }
+      if (r && r.ok) { if (j.design) try { localStorage.removeItem('wpDesign'); } catch (x) { /* offered again next time */ } location.href = j.url; return; }
       err(f2, `${esc(j.error || 'Something went wrong. Check your connection and try again.')}${j.signIn ? ' <a href="/sign-in">Log in</a>' : ''}`); // the email already has a login
       btn.disabled = !agree.checked; btn.textContent = 'Start my 30-day free trial';
     });
