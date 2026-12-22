@@ -130,6 +130,7 @@ function migrate() {
   for (const u of db.users) if (u.role === 'member') u.role = 'technician'; // the old "team member" role is now Technician
   if (!Array.isArray(db.roles)) db.roles = rolesLib.defaults(); // team roles (Settings → Roles & Permissions) start as Manager and Technician
   if (!db.coPerm) { for (const r of db.roles) if (['manager', 'technician'].includes(r.id) && !(r.perms || []).includes('changeOrders')) r.perms = [...(r.perms || []), 'changeOrders']; db.coPerm = true; } // Change orders (Nov 20, 2026): the starting roles get it once; owners can take it off
+  if (!db.designPerm) { for (const r of db.roles) if (['manager', 'technician'].includes(r.id) && !(r.perms || []).includes('designs')) r.perms = [...(r.perms || []), 'designs']; db.designPerm = true; } // Design Center (Dec 22, 2026): the starting roles get it once; owners can take it off
   [...db.quotes, ...db.invoices].forEach(computeTotals); // cost/markup fields, deposit amount
   // the first client importer stored the company as a "Company: …" line in notes; move it to the company field
   db.clients.forEach((c) => {
@@ -6505,7 +6506,7 @@ app.post('/api/clients/merge', (req, res) => {
   const others = [...new Set((req.body && req.body.mergeIds) || [])].filter((id) => id !== (keep && keep.id)).map(findClient).filter(Boolean);
   if (!keep || !others.length) return res.status(400).json({ error: 'Choose a client to keep and at least one to merge into it' });
   const ids = new Set(others.map((c) => c.id));
-  for (const col of ['quotes', 'jobs', 'invoices', 'notifications', 'requests', 'tasks', 'clientReviews']) (db[col] || []).forEach((x) => { if (ids.has(x.clientId)) { x.clientId = keep.id; if (col === 'notifications') x.clientName = keep.name; } });
+  for (const col of ['quotes', 'jobs', 'invoices', 'notifications', 'requests', 'tasks', 'clientReviews', 'designs']) (db[col] || []).forEach((x) => { if (ids.has(x.clientId)) { x.clientId = keep.id; if (col === 'notifications') x.clientName = keep.name; } });
   const tags = (c) => (Array.isArray(c.tags) ? c.tags : String(c.tags || '').split(',')).map((t) => t.trim()).filter(Boolean);
   // properties (older profiles have only an address) and contacts are combined; a property already on the kept profile isn't added twice
   const props = (c) => (Array.isArray(c.properties) ? c.properties : String(c.address || '').trim() ? [{ id: c.id === keep.id ? 'p0' : uid(), name: '', street1: c.address.trim(), street2: '', city: '', state: '', zip: '', country: '', contacts: [] }] : []);
@@ -6953,6 +6954,19 @@ const NET_NAMES = { facebook: 'Facebook', instagram: 'Instagram', google: 'Googl
 // ---------- the business's own automations (lib/business-automations.js) ----------
 const portalLink = (c) => { if (!c.portalToken) { c.portalToken = token(); save(); } return `${baseUrl()}/client-portal?c=${c.portalToken}`; };
 const bizAuto = require('./lib/business-automations')({ db, save, uid, token, iso, niceDate, money, findClient, tenancy, localNow, withStatus, quoteLink, quotePrice, invoiceLink, portalLink, baseUrl, renderEmail, notify, sendEmail, pushTo, jobCrew, pushTime, reviewRecord, reviewLink });
+// Design Center (lib/design-center.js): equipment placed on a blueprint or map, and a draft quote from it
+const designs = require('./lib/design-center')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, iso, can, placeAddresses, placeOf });
+const designRoute = (fn, code = 200) => async (req, res) => { try { res.status(code).json(await fn(req, currentUser(req))); } catch (e) { if (!e.status) console.error('design center:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong', ...(e.status === 409 ? { stale: true } : {}) }); } };
+app.get('/api/designs', designRoute((req, u) => designs.list(u)));
+app.get('/api/designs/place', designRoute((req) => designs.place(req.query.address)));
+app.put('/api/designs/links', designRoute((req) => designs.link(req.body)));
+app.post('/api/designs/plan', designRoute((req) => designs.savePlan(req.body), 201));
+app.get('/api/designs/:id', designRoute((req, u) => designs.one(req.params.id, u)));
+app.post('/api/designs', designRoute((req, u) => designs.create(req.body || {}, u), 201));
+app.put('/api/designs/:id', designRoute((req, u) => designs.update(req.params.id, req.body || {}, u)));
+app.post('/api/designs/:id/copy', designRoute((req, u) => designs.copy(req.params.id, u), 201));
+app.post('/api/designs/:id/quote', designRoute((req, u) => designs.quote(req.params.id, u), 201));
+app.delete('/api/designs/:id', designRoute((req, u) => designs.remove(req.params.id, u)));
 // Snap to quote (lib/snap-quote.js): a draft quote from job site photos and the tech's notes
 const snapQuote = require('./lib/snap-quote')({ db, save, uid, tenancy, aiClient, saveNoteFiles, computeTotals, nextNumber, token, iso, findClient });
 app.get('/api/snap-quote', (req, res) => res.json(snapQuote.status()));
@@ -7928,6 +7942,13 @@ function clientIp(req) {
 }
 // which app answers: the platform's (its own domain, or /alpha… while developing) or an account's
 const PLATFORM_PATHS = /^\/(alpha(\/.*)?|platform(\/.*)?|stripe\/go\/[a-z]+|oauth\/(google|meta|tiktok|linkedin|pinterest|threads|quickbooks|xero|slack)\/callback|home|features(\/[a-z-]+)?|marketing|partners(\/[a-f0-9]+)?|news\/(confirm|unsub)\/[A-Za-z0-9]+|go\/[A-Za-z0-9_-]+|from\/[a-z0-9-]+|quote-from-photos|good-better-best|pricing|signup|sign-in(\/(google|apple)(\/callback)?)?|supporters|guides(\/[a-z0-9-]+|\/review\/[A-Za-z0-9_-]+|\/img\/[A-Za-z0-9_.-]+)?|industries(\/[a-z-]+)?|compare(\/[a-z-]+)?|tools(\/(pricing-calculator|invoice-generator|estimate-template)(\/[a-z-]+)?|\/google-review-qr-code)?|checkout\/.*|checkout\.(js|html)|api\/platform\/.*|api\/site(\/.*)?)$/;
+// design.<platform domain>: the Design Center's own address. Someone logged in goes straight to it in their business's app (the wp_acct cookie
+// names the business, as on ideas.<domain>); anyone else signs in first and lands there. "design" is a reserved address, so no account can take it
+function designHost(req, res) {
+  let slug = ''; try { slug = cookies(req)[IDEAS_HINT]; } catch (e) { /* a broken cookie: sign in instead */ }
+  const t = slug && tenancy.platform().tenants.find((x) => x.slug === slug);
+  res.writeHead(302, { Location: t ? `${tenancy.subdomainUrl(t)}/design-center` : `${tenancy.platformUrl()}/sign-in?next=${encodeURIComponent('/design-center')}` }); res.end();
+}
 function dispatch(req, res) {
   speed.track(req, res); // Alpha → Settings → Server speed
   // a business's own domain, through the edge Worker (cloudflare/edge-worker.js): from here on the request is for the domain the visitor typed
@@ -7971,6 +7992,7 @@ function dispatch(req, res) {
   if (sl) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(notice('Link not found', 'This link isn’t valid. Check the text you were sent, or contact the business that sent it.')); }
   if (tenancy.isHelpHost(req.headers.host)) return helpApp(req, res);
   if (tenancy.isIdeasHost(req.headers.host)) return ideasApp(req, res); // the public Roadmap, Feedback and Changelog (lib/ideas.js)
+  if (tenancy.isDesignHost(req.headers.host)) return designHost(req, res);
   if (r.kind === 'platform' || p === '/api/site/domain-allowed' || (r.dev && PLATFORM_PATHS.test(p))) return platformApp(req, res);
   app(req, res);
 }
