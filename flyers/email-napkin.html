@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><!-- The picture in the Design Center email (public/img/email/napkin.jpg): open at 1120 × 800 and take a screenshot -->
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>body{margin:0;width:1120px;height:800px;overflow:hidden;background:#10203f}svg{display:block}text{font-family:'Permanent Marker',cursive;fill:#1e293b}</style>
+<svg width="1120" height="800" viewBox="0 0 1120 800" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+ <filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="7"/></filter>
+ <filter id="edge" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="3" seed="3"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>
+ <filter id="fiber"><feTurbulence type="fractalNoise" baseFrequency=".55 .4" numOctaves="3" seed="11"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .4  0 0 0 0 .32  0 0 0 .55 -.22"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+ <filter id="sh" x="-10%" y="-10%" width="125%" height="130%"><feDropShadow dx="10" dy="20" stdDeviation="16" flood-color="#000" flood-opacity=".45"/></filter>
+ <pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="6.5" cy="6.5" r="2" fill="#d9d1bf"/></pattern>
+ <pattern id="bp" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#5b8def" stroke-opacity=".17" stroke-width="1.5"/></pattern>
+</defs>
+<rect width="1120" height="800" fill="url(#bp)"/>
+<g transform="rotate(-3.2 560 400)">
+ <g filter="url(#sh)"><path filter="url(#edge)" d="M150 62L968 56L976 742L144 748Z" fill="#fbf8f0"/></g>
+ <path d="M150 62L968 56L976 742L144 748Z" fill="#000" filter="url(#fiber)" opacity=".55"/>
+ <path d="M166 78H954V112H166ZM166 692H960V728H166ZM166 112H200V692H166ZM922 112H958V692H922Z" fill="url(#dots)"/>
+ <path d="M560 62L562 744M148 404L972 398" stroke="#cfc6b2" stroke-width="3" opacity=".75"/><path d="M563 62L565 744M148 407L972 401" stroke="#fff" stroke-width="3"/>
+ <g transform="translate(832 596)" stroke="#9a6433"><circle r="76" stroke-width="9" opacity=".34" stroke-dasharray="330 40 90 18" filter="url(#rough)"/><circle r="70" stroke-width="3" opacity=".4" stroke-dasharray="200 26" filter="url(#rough)"/><circle cx="98" cy="58" r="6" fill="#9a6433" stroke="none" opacity=".35"/><circle cx="114" cy="34" r="3" fill="#9a6433" stroke="none" opacity=".35"/></g>
+ <g filter="url(#rough)" stroke="#1e293b" stroke-width="6">
+  <path d="M252 178L640 170L650 470L246 480L254 176"/><path d="M430 174L434 290M436 344L438 476M438 330L528 326M584 324L646 322"/>
+  <path d="M254 350L254 412" stroke="#fbf8f0" stroke-width="12"/><path d="M254 350L306 366" stroke-width="4"/>
+ </g>
+ <g filter="url(#rough)" stroke="#d9480f" stroke-width="5"><path d="M284 208l26 10-10 24-26-10zM312 224L400 244M304 240L352 316"/><circle cx="546" cy="238" r="6" fill="#d9480f"/><path d="M526 220Q546 200 566 220M514 206Q546 176 578 206"/></g>
+ <g filter="url(#rough)" stroke="#1e293b" stroke-width="5"><circle cx="340" cy="430" r="22"/><circle cx="340" cy="396" r="14"/><path d="M362 426l20-12M318 426l-18-12"/></g>
+ <text x="274" y="200" font-size="0"></text>
+ <text x="492" y="282" font-size="25" style="fill:#d9480f">wifi-ish</text><text x="290" y="342" font-size="25" style="fill:#d9480f">cam?</text>
+ <text x="470" y="396" font-size="23">water heater</text><text x="470" y="426" font-size="23">(or snowman)</text><path d="M462 404Q420 392 384 412M398 400L382 413L400 420" stroke="#1e293b" stroke-width="4" filter="url(#rough)"/>
+ <text x="262" y="520" font-size="23">not to scale. at all.</text>
+ <g transform="rotate(-5 790 240)"><text x="676" y="236" font-size="90" style="fill:#1d4ed8">I quit.</text><path d="M682 260Q790 242 906 252" stroke="#1d4ed8" stroke-width="8" filter="url(#rough)"/></g>
+ <g transform="rotate(-2 470 620)"><text x="250" y="612" font-size="40">It was an honor.</text><text x="250" y="664" font-size="40">— your napkin</text></g>
+</g>
+</svg>
