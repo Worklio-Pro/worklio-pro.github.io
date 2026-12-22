@@ -18,7 +18,7 @@
   try{if(/[?&]desktop=1/.test(location.search)){sessionStorage.setItem("desktopView","1");history.replaceState(null,"",location.pathname+location.search.replace(/([?&])desktop=1&?/,"$1").replace(/[?&]$/,"")+location.hash)}
   if(sessionStorage.getItem("desktopView")==="1")document.querySelector('meta[name="viewport"]').content="width=1280"}catch(e){}</script>
   <link rel="stylesheet" href="/styles.css?v=334">
-  <link rel="stylesheet" href="/design-center.css?v=1">
+  <link rel="stylesheet" href="/design-center.css?v=2">
   <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
@@ -53,7 +53,7 @@
   <script src="/tour.js?v=2"></script>
   <script src="/cancelflow.js?v=1"></script>
   <script src="/design-equipment.js?v=1"></script>
-  <script src="/design-center.js?v=1"></script>
+  <script src="/design-center.js?v=2"></script>
   <script src="/pages.js?v=278"></script>
   <script src="/chat.js?v=14" data-where="app" defer></script>
 </body>

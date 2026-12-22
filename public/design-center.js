@@ -97,6 +97,7 @@ const dcSet = (s) => DC_TYPES[s.t][s.k];
 
 /* ----- drawing a plan ----- */
 let dcE = null; // the open design
+const dcShown = () => { try { return JSON.parse(localStorage.getItem('dcShow')) || {}; } catch (e) { return {}; } }; // what's shown and hidden, remembered on this device
 const dcKind = (k) => { // a kind of equipment, or an item from the price list
   if (k.startsWith('svc:')) { const s = dcE && dcE.d.catalog.find((x) => x.id === k.slice(4)); return { g: 'price', name: s ? s.name : 'Price list item', short: '', ic: '<path d="M20 12l-8 8-9-9V3h8z"/><path d="M7.5 7.5h.01"/>', o: {} }; }
   const x = DE.KINDS[k] || DE.KINDS.pin; return { g: x[0], name: x[1], short: x[2], ic: x[3], o: x[4] || {} };
@@ -116,7 +117,7 @@ function dcMarkup(f, u, show, cache, sel) {
   }
   if (show.cover) o.push(`<clipPath id="dcclip"><rect width="${f.w}" height="${f.h}"/></clipPath><g clip-path="url(#dcclip)">`);
   if (show.cover) for (const i of f.items) {
-    const K = dcKind(i.k); const cov = K.o.cov; if (!cov) continue; const c = DE.GROUPS[K.g][1];
+    const K = dcKind(i.k); const cov = K.o.cov; if (!cov || i.hide) continue; const c = DE.GROUPS[K.g][1];
     o.push(`<path d="${cover(i, cov, 1)}" fill="${c}" fill-opacity="${has(i.id) ? 0.24 : 0.14}" stroke="${c}" stroke-opacity=".55" stroke-width="${1.2 * u}" pointer-events="none"/>`);
     if (cov.t === 'wifi') o.push(`<path d="${cover(i, cov, 0.55)}" fill="${c}" fill-opacity=".16" pointer-events="none"/>`); // the stronger part
   }
@@ -137,7 +138,7 @@ function dcMarkup(f, u, show, cache, sel) {
       const outline = K.o.round ? `<ellipse rx="${w / 2}" ry="${h / 2}"` : `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${Math.min(3 * u, w / 6, h / 6)}"`;
       body = `${outline} transform="rotate(${i.a || 0})" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="${2 * u}"/><circle r="${ic * 0.72}" fill="#fff" stroke="${c}" stroke-width="${1.2 * u}"/><g transform="scale(${ic / 24}) translate(-12 -12)" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g>${on ? `<circle r="${Math.max(ic, Math.hypot(w, h) / 2) + 4 * u}" fill="none" stroke="#2563eb" stroke-width="${2 * u}" stroke-dasharray="${5 * u} ${4 * u}"/>` : ''}`;
     } else {
-      const aim = K.o.cov && (i.f ?? K.o.cov.f) < 360 ? `<path d="M${-6 * u} ${-13 * u}L0 ${-22 * u}L${6 * u} ${-13 * u}Z" transform="rotate(${i.a || 0})" fill="${c}"/>` : '';
+      const aim = show.cover && !i.hide && K.o.cov && (i.f ?? K.o.cov.f) < 360 ? `<path d="M${-6 * u} ${-13 * u}L0 ${-22 * u}L${6 * u} ${-13 * u}Z" transform="rotate(${i.a || 0})" fill="${c}"/>` : '';
       body = `${aim}${on ? `<circle r="${19 * u}" fill="none" stroke="#2563eb" stroke-width="${2.5 * u}"/>` : ''}<circle r="${15 * u}" fill="${c}" stroke="#fff" stroke-width="${2 * u}"/><g transform="scale(${0.8 * u}) translate(-12 -12)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g>`;
     }
     o.push(`<g data-i="${i.id}" transform="translate(${i.x} ${i.y})">${body}${show.labels && i.label ? text(0, half + 14 * u, i.label, 11.5) : ''}</g>`);
@@ -159,12 +160,12 @@ PAGES['/design-center/edit'] = {
 };
 
 function dcOpen(main, d) {
-  const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: 'drywall', run: 'cat6', area: 'zone' }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: { cover: true, walls: true, runs: true, labels: true }, grp: 'all', q: '', dirty: false };
+  const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: 'drywall', run: 'cat6', area: 'zone' }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: { cover: true, walls: true, runs: true, labels: true, ...dcShown() }, grp: 'all', q: '', dirty: false };
   const ib = (k, ic, l, cls = '') => `<button type="button" class="dc-ib ${cls}" data-dc="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 18)}</button>`;
   main.innerHTML = `<div class="dc" id="dc"><header class="dc-top"><a class="dc-back" href="/design-center" data-link title="All designs" aria-label="All designs">${svgIcon(ICONS.back, 20)}</a>
 <input class="dc-name" maxlength="100" aria-label="Design name" value="${esc(d.name)}"><button type="button" class="dc-client" data-dc="details"></button><span class="dc-st" role="status"></span>
 <span class="dc-sp"></span>${ib('undo', DC_IC.undo, 'Undo')}${ib('redo', DC_IC.redo, 'Redo')}
-<details class="menu dc-show"><summary class="dc-ib" title="Show and hide" aria-label="Show and hide">${svgIcon(DC_IC.eye, 18)}</summary><div class="menu-list">${[['cover', 'Coverage'], ['walls', 'Walls'], ['runs', 'Runs and areas'], ['labels', 'Labels']].map(([k, l]) => `<label><input type="checkbox" data-show="${k}" checked>${l}</label>`).join('')}</div></details>
+<details class="menu dc-show"><summary class="dc-ib" title="Show and hide" aria-label="Show and hide">${svgIcon(DC_IC.eye, 18)}</summary><div class="menu-list">${[['cover', 'Coverage and direction'], ['walls', 'Walls'], ['runs', 'Runs and areas'], ['labels', 'Labels']].map(([k, l]) => `<label><input type="checkbox" data-show="${k}" ${E.show[k] ? 'checked' : ''}>${l}</label>`).join('')}</div></details>
 ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
 <details class="menu dc-exp"><summary class="btn alt">Export</summary><div class="menu-list"><button type="button" class="mi" data-dc="png">Download picture</button><button type="button" class="mi" data-dc="print">Print or save as PDF</button></div></details>
 <button type="button" class="btn dc-lb" data-dc="list" aria-label="Equipment list">${svgIcon(DC_IC.list, 17)}<span>Equipment list</span></button></header>
@@ -426,9 +427,12 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   const head = (t) => `<div class="dc-ih"><h3>${esc(t)}</h3>${ib('close', DC_IC.x, 'Close')}</div>`;
   const acts = '<div class="dc-ia"><button type="button" class="btn alt sm" data-dc="dup">Duplicate</button><button type="button" class="btn alt sm dc-del" data-dc="del">Delete</button></div>';
   const slider = (k, l, v, lo, hi, u) => `<label>${l}<span class="dc-n"><input type="range" data-p="${k}" min="${lo}" max="${hi}" step="${k === 'r' ? 1 : 5}" value="${v}" aria-label="${l}"><input type="number" data-p="${k}" min="0" step="any" value="${Math.round(v * 10) / 10}" aria-label="${l}"><em>${u}</em></span></label>`;
+  // hide what one piece of equipment, or everything selected, covers
+  const hider = (list) => { const L = list.filter((i) => i && dcKind(i.k).o.cov); return L.length ? `<label class="dc-ck"><input type="checkbox" data-hide="1" ${L.some((i) => !i.hide) ? 'checked' : ''}>Show coverage and direction</label>${E.show.cover ? '' : '<p class="muted">Coverage is hidden for the whole plan. Turn it back on with the eye button at the top.</p>'}` : ''; };
   function itemPanel(i) {
     const K = dcKind(i.k); const c = K.o.cov; const S = K.o.size; const o = [head(K.name)];
     o.push(K.o.free ? `<label>Text<textarea data-p="label" rows="3" maxlength="80">${esc(i.label)}</textarea></label>` : `<label>${i.k === 'pin' ? 'What is it?' : 'Label'}<input data-p="label" maxlength="80" value="${esc(i.label)}"></label>`);
+    if (c) o.push(hider([i]));
     if (c) o.push(slider('r', { wifi: 'Range with no walls', view: 'Sees up to', arc: 'Reach' }[c.t], i.r ?? c.r, 1, Math.max(150, i.r || 0), 'ft'));
     if (c && c.t !== 'wifi') o.push(slider('f', c.t === 'view' ? 'Field of view' : 'Spread', i.f ?? c.f, 10, 360, '°'));
     if (S) o.push(`<div class="row"><label>Width (ft)<input type="number" data-p="sw" min="0.1" step="any" value="${i.sw ?? S[0]}"></label><label>Depth (ft)<input type="number" data-p="sh" min="0.1" step="any" value="${i.sh ?? S[1]}"></label></div>`);
@@ -447,7 +451,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   }
   function panelDraw() {
     const ids = [...E.sel]; const top = side.scrollTop; if (!F() || (!ids.length && !E.list)) { side.hidden = true; side.innerHTML = ''; return reveal(); }
-    side.hidden = false; const i = item(ids[0]); side.innerHTML = !ids.length ? listPanel() : ids.length > 1 ? head(`${ids.length} selected`) + '<p class="muted">Drag any of them to move them together.</p>' + acts : i ? itemPanel(i) : shapePanel(shape(ids[0])); side.scrollTop = top;
+    side.hidden = false; const i = item(ids[0]); side.innerHTML = !ids.length ? listPanel() : ids.length > 1 ? head(`${ids.length} selected`) + '<p class="muted">Drag any of them to move them together.</p>' + hider(ids.map(item)) + acts : i ? itemPanel(i) : shapePanel(shape(ids[0])); side.scrollTop = top;
   }
   const tally = () => {
     const T = new Map(); const add = (key, k, name, q, u, c) => { const x = T.get(key) || { key, k, name, q: 0, u, c }; x.q += q; T.set(key, x); };
@@ -470,7 +474,8 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     mark(id + k); x[k] = k === 'a' ? ((v % 360) + 360) % 360 : k === 'f' ? Math.min(360, Math.max(5, v)) : v; $$(`[data-p="${k}"]`, side).forEach((o) => { if (o !== e.target) o.value = v; }); changed();
   });
   side.addEventListener('change', async (e) => {
-    const t = e.target; if (t.dataset.sk) { mark(); shape([...E.sel][0]).k = t.value; return changed(true); }
+    const t = e.target; if (t.dataset.hide) { mark(); for (const id of E.sel) { const i = item(id); if (i && dcKind(i.k).o.cov) { if (t.checked) delete i.hide; else i.hide = true; } } return changed(true); }
+    if (t.dataset.sk) { mark(); shape([...E.sel][0]).k = t.value; return changed(true); }
     if (!t.dataset.price) return;
     try { d.links = await api('PUT', '/api/designs/links', { kind: t.dataset.price, serviceId: t.value }); toast(t.value ? 'Saved. New quotes will use it' : 'Unlinked'); } catch (x) { toast(x.message, true); panelDraw(); }
   });
@@ -528,7 +533,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     const t = e.target.closest('[data-tool]'); if (t && t !== svg) return setTool(t.dataset.tool); const b = e.target.closest('[data-dc]'); if (!b) return;
     const mn = b.closest('details.menu'); if (mn) mn.open = false; DO[b.dataset.dc](b);
   });
-  root.addEventListener('change', (e) => { if (e.target.dataset.show) { E.show[e.target.dataset.show] = e.target.checked; paint(); } if (e.target.matches('.dc-name')) { d.name = e.target.value.trim() || d.name; e.target.value = d.name; touch(); } });
+  root.addEventListener('change', (e) => { if (e.target.dataset.show) { E.show[e.target.dataset.show] = e.target.checked; try { localStorage.setItem('dcShow', JSON.stringify(E.show)); } catch (x) { /* private window */ } paint(); panelDraw(); } if (e.target.matches('.dc-name')) { d.name = e.target.value.trim() || d.name; e.target.value = d.name; touch(); } });
   $('.dc-name', root).addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   clientDraw(); palDraw(); floors(); status(d.floors.length ? 'Saved' : ''); setTimeout(() => { if (live()) { fitBox(); fit(); paint(); } }, 30); // after the Beta bar goes in above
 }

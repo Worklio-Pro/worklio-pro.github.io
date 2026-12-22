@@ -49,7 +49,7 @@ input.dc-name{width:min(260px,24vw);font-weight:600;font-size:15px;border-color:
 .dc-n{display:grid;grid-template-columns:1fr 68px 16px;gap:8px;align-items:center;margin-top:2px}.dc-n input[type=range]{padding:0;height:28px;border:0;accent-color:var(--brand);min-width:0}.dc-n input[type=number]{height:34px;padding:0 8px}.dc-n em{font-style:normal}
 .dc-ia{display:flex;gap:8px;margin-top:14px}.btn.dc-del{color:var(--danger)}.dc-big{font-size:22px;font-weight:700;margin:4px 0 14px}
 .dc-ls>div{display:grid;grid-template-columns:26px 1fr auto;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.dc-ls i{width:26px;height:26px}.dc-ls strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}.dc-ls b{font-size:14px}.dc-ls select{grid-column:2/4;height:32px;font-size:12.5px}
-.btn.dc-only{display:none;justify-content:center;width:100%;margin-top:12px}.dc-q{margin-top:16px}.dc-q .btn{width:100%}
+.dc-in .dc-ck{display:flex;align-items:center;gap:8px;margin:4px 0 14px;color:var(--text);font-size:14px;cursor:pointer}.dc-ck input{width:auto;margin:0}.btn.dc-only{display:none;justify-content:center;width:100%;margin-top:12px}.dc-q{margin-top:16px}.dc-q .btn{width:100%}
 
 /* pop-ups: find the property, choose a PDF page */
 .modal.dc-mw{max-width:920px}.dc-mf{display:flex;gap:8px;margin-bottom:10px}.dc-mt{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
