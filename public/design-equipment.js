@@ -14,6 +14,7 @@
     switch: ['net', 'Network switch', 'SW', box + '<path d="M7 11v2M10.3 11v2M13.6 11v2M17 11v2"/>'],
     rack: ['net', 'Rack', 'RK', '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8 7h8M8 11h8M8 15h8"/>', { size: [2, 3] }],
     jack: ['net', 'Network jack', 'J', '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 15v-4h1.5V9h3v2H15v4z"/>'],
+    pos: ['net', 'POS / terminal', 'POS', '<rect x="6" y="6" width="12" height="15" rx="2"/><path d="M9 6V3h6v3M9 9.5h6v3H9zM9.5 16h.01M12 16h.01M14.5 16h.01M9.5 18.5h.01M12 18.5h.01M14.5 18.5h.01"/>'],
     dome: ['sec', 'Dome camera', 'CAM', '<path d="M4 9h16M6 9a6 6 0 0 0 12 0"/><circle cx="12" cy="11.5" r="1.6"/>', { cov: { t: 'view', r: 30, f: 105 } }],
     bullet: ['sec', 'Bullet camera', 'CAM', '<rect x="3" y="7" width="13" height="7" rx="2"/><path d="m16 9 5-2v7l-5-2M8 14v4h4"/>', { cov: { t: 'view', r: 60, f: 80 } }],
     ptz: ['sec', 'PTZ camera', 'PTZ', '<circle cx="12" cy="13" r="6"/><circle cx="12" cy="13" r="2"/><path d="M7 5h10M12 5v2"/>', { cov: { t: 'view', r: 100, f: 360 } }],
