@@ -3,14 +3,15 @@
    photo, a street map or a blank grid; coverage that walls block; cable runs and areas measured to scale; and a draft quote from the list.
    A map becomes a picture with a known scale when it's added, so every plan works the same way. What can be placed: design-equipment.js.
    Server: lib/design-center.js. Everything on a plan is in plan pixels; floor.ft is how many feet one pixel is. ===== */
-const DE = window.DesignEquipment;
+let DE = window.DesignEquipment.apply(); // with the business's settings (Settings → Design Center) once a design is open
+const dcInk = (c) => { const n = parseInt(c.slice(1), 16); return (n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 172 ? '#0f172a' : '#fff'; }; // an icon that shows on that color
 const DC_IC = {
   select: '<path d="m5 3 14 8-6 2-2.5 6z"/>', wall: '<path d="M3 5h18v14H3zM3 12h18M9 5v7M15 12v7"/>', run: '<circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h6a3 3 0 0 0 3-3V9a3 3 0 0 1 1-2.2"/>',
   area: '<path d="M5 6l13-2 2 13-12 3z"/>', measure: '<path d="m3 16 13-13 5 5L8 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>', scale: '<path d="M3 12h18M3 8v8M21 8v8M8 10v4M12 10v4M16 10v4"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', full: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>', upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>', grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', tag: '<path d="M20 12l-8 8-9-9V3h8z"/><path d="M7.5 7.5h.01"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const DC_FONT = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
 const dcId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -19,6 +20,7 @@ const dcWhen = (at) => new Date(at).toLocaleDateString('en-US', { month: 'short'
 
 /* ----- the list ----- */
 let dcQ = '';
+const dcCanSet = () => memberCan('/settings/design-center');
 PAGES['/design-center'] = {
   title: 'Design Center',
   async render(main) {
@@ -34,7 +36,7 @@ PAGES['/design-center'] = {
       const q = dcQ.trim().toLowerCase();
       return designs.filter((d) => !q || `${d.name} ${d.clientId ? clientName(d.clientId) : ''} ${d.address}`.toLowerCase().includes(q)).map(card).join('') || '<div class="card empty">No designs match that search.</div>';
     };
-    main.innerHTML = `<div class="head"><div><h1>Design Center</h1><p class="sub">Place equipment on a blueprint or a map, check what it covers, and turn it into a quote.</p></div>${designs.length ? '<button type="button" class="btn" data-act="dcNew">New design</button>' : ''}</div>
+    main.innerHTML = `<div class="head"><div><h1>Design Center</h1><p class="sub">Place equipment on a blueprint or a map, check what it covers, and turn it into a quote.</p></div><div class="dcl-h">${dcCanSet() ? '<a class="btn alt" href="/settings/design-center" data-link>Settings</a>' : ''}${designs.length ? '<button type="button" class="btn" data-act="dcNew">New design</button>' : ''}</div></div>
 ${designs.length ? `${designs.length > 6 ? `<input type="search" id="dcSearch" class="dcl-q" placeholder="Search designs" aria-label="Search designs" value="${esc(dcQ)}">` : ''}<div class="dcl-g" id="dcList">${rows()}</div>`
     : `<div class="card dcl-0">${svgIcon(NAV_ICONS['/design-center'], 44)}<h2>Plan the job before you’re on site</h2><p>Upload a floor plan or find the property on a map. Then place cameras, access points, sprinklers, AC units or anything from your price list right where they’ll go.</p><button type="button" class="btn" data-act="dcNew">Start your first design</button></div>`}`;
     const s = $('#dcSearch', main);
@@ -92,17 +94,20 @@ const dcMid = (pts) => { // the point halfway along a line
   for (let i = 1; i < pts.length; i++) { const l = dcLen([pts[i - 1], pts[i]]); if (l && l >= half) { const t = half / l; return [pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1])]; } half -= l; }
   return pts[0];
 };
-const DC_TYPES = { wall: DE.WALLS, run: DE.RUNS, area: DE.AREAS };
-const dcSet = (s) => DC_TYPES[s.t][s.k];
+const dcTypes = (t) => ({ wall: DE.WALLS, run: DE.RUNS, area: DE.AREAS }[t]);
+const dcSet = (s) => dcTypes(s.t)[s.k];
+const dcOn = (t, now) => Object.entries(dcTypes(t)).filter(([k]) => !DE.OFF[t][k] || k === now); // the ones to choose from
 
 /* ----- drawing a plan ----- */
 let dcE = null; // the open design
-const dcShown = () => { try { return JSON.parse(localStorage.getItem('dcShow')) || {}; } catch (e) { return {}; } }; // what's shown and hidden, remembered on this device
+// what's shown and hidden: the business's default, then what was picked on this device since that default last changed
+const dcShown = () => { const d = DE.DEFAULTS.show; try { const { base, ...s } = JSON.parse(localStorage.getItem('dcShow')) || {}; return { ...d, ...((base || JSON.stringify(window.DesignEquipment.DEFAULTS.show)) === JSON.stringify(d) ? s : {}) }; } catch (e) { return { ...d }; } };
 const dcKind = (k) => { // a kind of equipment, or an item from the price list
-  if (k.startsWith('svc:')) { const s = dcE && dcE.d.catalog.find((x) => x.id === k.slice(4)); return { g: 'price', name: s ? s.name : 'Price list item', short: '', ic: '<path d="M20 12l-8 8-9-9V3h8z"/><path d="M7.5 7.5h.01"/>', o: {} }; }
-  const x = DE.KINDS[k] || DE.KINDS.pin; return { g: x[0], name: x[1], short: x[2], ic: x[3], o: x[4] || {} };
+  if (k.startsWith('svc:')) { const s = dcE && dcE.d.catalog.find((x) => x.id === k.slice(4)); const G = DE.GROUPS.price; return { g: 'price', name: s ? s.name : 'Price list item', short: '', ic: G[3] || DC_IC.tag, o: {}, c: G[1], d: {} }; }
+  const x = DE.KINDS[k] || DE.KINDS.pin; return { g: x[0], name: x[1], short: x[2], ic: x[3], o: x[4], c: x[5], d: x[7] };
 };
-const dcColor = (k) => DE.GROUPS[dcKind(k).g][1];
+const dcColor = (k) => dcKind(k).c;
+const dcSize = () => ({ s: 0.8, l: 1.3 }[DE.DEFAULTS.size] || 1); // how big markers are
 
 // the drawing as SVG markup. u: plan pixels per screen pixel, so pins, lines and text keep their size on screen at any zoom
 function dcMarkup(f, u, show, cache, sel) {
@@ -117,7 +122,7 @@ function dcMarkup(f, u, show, cache, sel) {
   }
   if (show.cover) o.push(`<clipPath id="dcclip"><rect width="${f.w}" height="${f.h}"/></clipPath><g clip-path="url(#dcclip)">`);
   if (show.cover) for (const i of f.items) {
-    const K = dcKind(i.k); const cov = K.o.cov; if (!cov || i.hide) continue; const c = DE.GROUPS[K.g][1];
+    const K = dcKind(i.k); const cov = K.o.cov; if (!cov || i.hide) continue; const c = K.c;
     o.push(`<path d="${cover(i, cov, 1)}" fill="${c}" fill-opacity="${has(i.id) ? 0.24 : 0.14}" stroke="${c}" stroke-opacity=".55" stroke-width="${1.2 * u}" pointer-events="none"/>`);
     if (cov.t === 'wifi') o.push(`<path d="${cover(i, cov, 0.55)}" fill="${c}" fill-opacity=".16" pointer-events="none"/>`); // the stronger part
   }
@@ -128,7 +133,7 @@ function dcMarkup(f, u, show, cache, sel) {
     o.push(`<g data-s="${s.id}"><path d="${line(s)}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${16 * u}" pointer-events="stroke"/><path d="${line(s)}" fill="none" stroke="${c}" stroke-width="${w * u}" stroke-linecap="${s.t === 'wall' ? 'square' : 'round'}" stroke-linejoin="round"${s.t === 'run' && dash ? ` stroke-dasharray="${8 * u} ${6 * u}"` : ''}/>${show.labels && (s.t === 'run' || has(s.id)) ? text(m[0], m[1] - 7 * u, `${s.label || name} · ${dcFt(dcLen(s.pts) * f.ft)}`, 11.5) : ''}</g>`);
   }
   for (const i of f.items) {
-    const K = dcKind(i.k); const c = DE.GROUPS[K.g][1]; const S = K.o.size; const on = has(i.id); let half = 15 * u; let body;
+    const K = dcKind(i.k); const c = K.c; const S = K.o.size; const on = has(i.id); const m = dcSize(); let half = 15 * u * m; let body;
     if (K.o.free) { // a note: a small yellow card
       const lines = String(i.label || 'Note').split('\n'); const w = (Math.max(...lines.map((l) => l.length)) * 7 + 18) * u; const h = (lines.length * 16 + 10) * u;
       o.push(`<g data-i="${i.id}" transform="translate(${i.x} ${i.y})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${5 * u}" fill="#fef9c3" stroke="${on ? '#2563eb' : '#ca8a04'}" stroke-width="${(on ? 2.5 : 1) * u}"/>${lines.map((l, n) => `<text x="0" y="${-h / 2 + (17 + n * 16) * u}" font-family="${DC_FONT}" font-size="${12.5 * u}" text-anchor="middle" fill="#422006">${esc(l)}</text>`).join('')}</g>`); continue;
@@ -139,7 +144,7 @@ function dcMarkup(f, u, show, cache, sel) {
       body = `${outline} transform="rotate(${i.a || 0})" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="${2 * u}"/><circle r="${ic * 0.72}" fill="#fff" stroke="${c}" stroke-width="${1.2 * u}"/><g transform="scale(${ic / 24}) translate(-12 -12)" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g>${on ? `<circle r="${Math.max(ic, Math.hypot(w, h) / 2) + 4 * u}" fill="none" stroke="#2563eb" stroke-width="${2 * u}" stroke-dasharray="${5 * u} ${4 * u}"/>` : ''}`;
     } else {
       const aim = show.cover && !i.hide && K.o.cov && (i.f ?? K.o.cov.f) < 360 ? `<path d="M${-6 * u} ${-13 * u}L0 ${-22 * u}L${6 * u} ${-13 * u}Z" transform="rotate(${i.a || 0})" fill="${c}"/>` : '';
-      body = `${aim}${on ? `<circle r="${19 * u}" fill="none" stroke="#2563eb" stroke-width="${2.5 * u}"/>` : ''}<circle r="${15 * u}" fill="${c}" stroke="#fff" stroke-width="${2 * u}"/><g transform="scale(${0.8 * u}) translate(-12 -12)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g>`;
+      body = `<g transform="scale(${m})">${aim}${on ? `<circle r="${19 * u}" fill="none" stroke="#2563eb" stroke-width="${2.5 * u}"/>` : ''}<circle r="${15 * u}" fill="${c}" stroke="#fff" stroke-width="${2 * u}"/><g transform="scale(${0.8 * u}) translate(-12 -12)" fill="none" stroke="${dcInk(c)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g></g>`;
     }
     o.push(`<g data-i="${i.id}" transform="translate(${i.x} ${i.y})">${body}${show.labels && i.label ? text(0, half + 14 * u, i.label, 11.5) : ''}</g>`);
   }
@@ -160,7 +165,9 @@ PAGES['/design-center/edit'] = {
 };
 
 function dcOpen(main, d) {
-  const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: 'drywall', run: 'cat6', area: 'zone' }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: { cover: true, walls: true, runs: true, labels: true, ...dcShown() }, grp: 'all', q: '', dirty: false };
+  DE = window.DesignEquipment.apply(d.settings); const first = (t) => { const k = DE.DEFAULTS[t]; const L = dcOn(t); return DE.OFF[t][k] && L.length ? L[0][0] : k; };
+  const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: first('wall'), run: first('run'), area: first('area') }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: dcShown(), grp: 'all', q: '', dirty: false };
+  const usable = (t) => !dcTypes(t) || dcOn(t).length > 0; // every kind of wall, run or area turned off: no such tool
   const ib = (k, ic, l, cls = '') => `<button type="button" class="dc-ib ${cls}" data-dc="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 18)}</button>`;
   main.innerHTML = `<div class="dc" id="dc"><header class="dc-top"><a class="dc-back" href="/design-center" data-link title="All designs" aria-label="All designs">${svgIcon(ICONS.back, 20)}</a>
 <input class="dc-name" maxlength="100" aria-label="Design name" value="${esc(d.name)}"><button type="button" class="dc-client" data-dc="details"></button><span class="dc-st" role="status"></span>
@@ -169,10 +176,10 @@ function dcOpen(main, d) {
 ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
 <details class="menu dc-exp"><summary class="btn alt">Export</summary><div class="menu-list"><button type="button" class="mi" data-dc="png">Download picture</button><button type="button" class="mi" data-dc="print">Print or save as PDF</button></div></details>
 <button type="button" class="btn dc-lb" data-dc="list" aria-label="Equipment list">${svgIcon(DC_IC.list, 17)}<span>Equipment list</span></button></header>
-<div class="dc-mid"><aside class="dc-pal" aria-label="Equipment"><div class="dc-ph"><input type="search" placeholder="Search equipment" aria-label="Search equipment">${ib('pal', DC_IC.x, 'Close equipment', 'dc-pc')}</div><select aria-label="Type of equipment"><option value="all">All equipment</option>${Object.entries(DE.GROUPS).filter(([k]) => k !== 'price' || d.catalog.length).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join('')}</select><div class="dc-pl"></div></aside>
+<div class="dc-mid"><aside class="dc-pal" aria-label="Equipment"><div class="dc-ph"><input type="search" placeholder="Search equipment" aria-label="Search equipment">${ib('pal', DC_IC.x, 'Close equipment', 'dc-pc')}</div><select aria-label="Type of equipment"><option value="all">All equipment</option>${Object.entries(DE.GROUPS).filter(([k, g]) => !g[2] && (k !== 'price' || d.catalog.length)).map(([k, [n]]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select><div class="dc-pl"></div>${dcCanSet() ? '<a class="dc-ps" href="/settings/design-center" data-link>Choose what shows here</a>' : ''}</aside>
 <div class="dc-cv"><svg class="dc-svg" tabindex="0" role="application" aria-label="Plan"><g class="vp"><g class="bg"></g><g class="wd"></g><g class="ov"></g></g></svg>
 <nav class="dc-fl" aria-label="Plans"></nav><div class="dc-tip" role="status" hidden></div>
-<div class="dc-tb" role="toolbar" aria-label="Tools"><button type="button" class="dc-add" data-dc="pal">${svgIcon(DC_IC.plus, 18)}<span>Add</span></button>${[['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['run', 'Run', 'C'], ['area', 'Area', 'A'], ['measure', 'Measure', 'M'], ['scale', 'Scale', 'S']].map(([k, l, s]) => `<button type="button" data-tool="${k}" title="${l} (${s})">${svgIcon(DC_IC[k], 18)}<span>${l}</span></button>`).join('')}</div>
+<div class="dc-tb" role="toolbar" aria-label="Tools"><button type="button" class="dc-add" data-dc="pal">${svgIcon(DC_IC.plus, 18)}<span>Add</span></button>${[['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['run', 'Run', 'C'], ['area', 'Area', 'A'], ['measure', 'Measure', 'M'], ['scale', 'Scale', 'S']].filter(([k]) => usable(k)).map(([k, l, s]) => `<button type="button" data-tool="${k}" title="${l} (${s})">${svgIcon(DC_IC[k], 18)}<span>${l}</span></button>`).join('')}</div>
 <div class="dc-zm">${[['in', DC_IC.plus, 'Zoom in'], ['out', DC_IC.minus, 'Zoom out'], ['fit', DC_IC.fit, 'Fit the plan']].map(([k, ic, l]) => `<button type="button" data-dc="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 17)}</button>`).join('')}</div>
 <div class="dc-start" hidden></div></div><aside class="dc-in" aria-label="Details" hidden></aside></div></div>`;
   const root = $('#dc', main); const svg = $('.dc-svg', root); const vp = $('.vp', svg); const bg = $('.bg', svg); const wd = $('.wd', svg); const ov = $('.ov', svg);
@@ -254,7 +261,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     if (i && turns(i)) { const p = rotAt(i, u); o.push(`<path d="M${i.x} ${i.y}L${p[0]} ${p[1]}" stroke="#2563eb" stroke-width="${1.5 * u}" stroke-dasharray="${4 * u} ${3 * u}" pointer-events="none"/>${dot(p, u, 'data-rot="1" class="grab"', coarse ? 10 : 7)}`); }
     for (const g of E.guide || []) o.push(`<path d="${g[0] === 'x' ? `M${g[1]} 0V${f.h}` : `M0 ${g[1]}H${f.w}`}" stroke="#db2777" stroke-width="${u}" stroke-dasharray="${4 * u} ${4 * u}" pointer-events="none"/>`);
     if (E.box) { const [a, b] = E.box; o.push(`<rect x="${Math.min(a[0], b[0])}" y="${Math.min(a[1], b[1])}" width="${Math.abs(a[0] - b[0])}" height="${Math.abs(a[1] - b[1])}" fill="#2563eb" fill-opacity=".1" stroke="#2563eb" stroke-width="${u}"/>`); }
-    if (E.tool === 'place' && E.cur && !coarse) o.push(`<g transform="translate(${E.cur[0]} ${E.cur[1]}) scale(${u})" opacity=".75" pointer-events="none"><circle r="15" fill="${dcColor(E.kind)}" stroke="#fff" stroke-width="2"/><g transform="scale(.8) translate(-12 -12)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${dcKind(E.kind).ic}</g></g>`);
+    if (E.tool === 'place' && E.cur && !coarse) o.push(`<g transform="translate(${E.cur[0]} ${E.cur[1]}) scale(${u * dcSize()})" opacity=".75" pointer-events="none"><circle r="15" fill="${dcColor(E.kind)}" stroke="#fff" stroke-width="2"/><g transform="scale(.8) translate(-12 -12)" fill="none" stroke="${dcInk(dcColor(E.kind))}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${dcKind(E.kind).ic}</g></g>`);
     if (E.pts.length) {
       const two = E.tool === 'measure' || E.tool === 'scale'; const c = two ? '#db2777' : dcSet({ t: E.tool, k: E.sub[E.tool] })[1]; const pts = E.cur && !(two && E.pts.length > 1) ? [...E.pts, E.cur] : E.pts;
       o.push(`<path d="M${pts.map((p) => p.join(' ')).join('L')}${E.tool === 'area' && pts.length > 2 ? 'Z' : ''}" fill="${E.tool === 'area' ? c : 'none'}" fill-opacity=".15" stroke="${c}" stroke-width="${3 * u}" stroke-linejoin="round" pointer-events="none"/>${E.pts.map((p) => dot(p, u, 'pointer-events="none"')).join('')}`);
@@ -278,8 +285,8 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   function showTip() {
     const f = F(); const t = TIPS[E.tool]; tip.hidden = !f || (!t && f.scaled); tip.classList.toggle('warn', !t); if (tip.hidden) return;
     if (!t) { tip.innerHTML = '<span><strong>Set the scale</strong> so coverage and lengths are right.</span><button type="button" class="btn sm" data-tool="scale">Set scale</button>'; return; }
-    let s = t(); if (coarse) s = s.replace('double-click to finish', 'then tap Done').replace(/\bClick\b/g, 'Tap'); const T = DC_TYPES[E.tool];
-    tip.innerHTML = `${T ? `<select aria-label="Type">${Object.entries(T).map(([k, v]) => `<option value="${k}" ${E.sub[E.tool] === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>` : ''}<span>${esc(s)}</span><button type="button" class="btn alt sm" data-dc="done">Done</button>`;
+    let s = t(); if (coarse) s = s.replace('double-click to finish', 'then tap Done').replace(/\bClick\b/g, 'Tap'); const T = dcTypes(E.tool);
+    tip.innerHTML = `${T ? `<select aria-label="Type">${dcOn(E.tool).map(([k, v]) => `<option value="${k}" ${E.sub[E.tool] === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select>` : ''}<span>${esc(s)}</span><button type="button" class="btn alt sm" data-dc="done">Done</button>`;
   }
   tip.addEventListener('change', (e) => { if (e.target.matches('select')) { E.sub[E.tool] = e.target.value; paint(); } });
   function finish() {
@@ -294,14 +301,14 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     return e.shiftKey || Math.abs(a - sn) < 0.07 ? [last[0] + Math.cos(sn) * len, last[1] + Math.sin(sn) * len] : p;
   }
   function autoLabel(k) { // AP 1, AP 2… across every plan in the design
-    const K = dcKind(k); if (K.o.free) return 'Note'; if (k === 'pin') return 'Other equipment'; const base = K.short || K.name.slice(0, 24); let n = 0;
+    const K = dcKind(k); if (K.o.free) return 'Note'; if (k === 'pin') return K.name; const base = K.short || K.name.slice(0, 24); let n = 0; if (!DE.DEFAULTS.number) return base;
     for (const f of d.floors) for (const i of f.items) { const l = i.label || ''; if (l.startsWith(base + ' ') && /^\d+$/.test(l.slice(base.length + 1))) n = Math.max(n, +l.slice(base.length + 1)); }
     return `${base} ${n + 1}`;
   }
   function place(k, p, pick) {
     if (p[0] < 0 || p[1] < 0 || p[0] > F().w || p[1] > F().h) return toast('Place it on the plan itself', true);
-    mark(); const [x, y] = r1(p); const i = { id: dcId(), k, x, y, a: 0, label: autoLabel(k) }; const o = dcKind(k).o; const free = o.free;
-    if (o.cov && o.cov.f < 360) i.a = (Math.round((Math.atan2(F().h / 2 - y, F().w / 2 - x) * 180 / Math.PI + 90) / 5) * 5 + 360) % 360; // cameras start out facing the middle of the plan
+    mark(); const [x, y] = r1(p); const i = { id: dcId(), k, x, y, a: 0, label: autoLabel(k), ...dcKind(k).d }; const o = dcKind(k).o; const free = o.free; // d: the sizes and range chosen in settings
+    if (o.cov && (i.f ?? o.cov.f) < 360) i.a = (Math.round((Math.atan2(F().h / 2 - y, F().w / 2 - x) * 180 / Math.PI + 90) / 5) * 5 + 360) % 360; // cameras start out facing the middle of the plan
     F().items.push(i);
     if (free || pick) { if (E.tool !== 'select') setTool('select'); E.sel = new Set([i.id]); }
     changed(true); reveal(); if (free) { const t = $('textarea', side); if (t) { t.focus(); t.select(); } }
@@ -399,24 +406,24 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     else if (k === ' ') { if (!onBtn) { e.preventDefault(); E.space = true; svg.classList.add('pan'); } }
     else if (k === '0') fit(); else if (k === '=' || k === '+') zoom(1.25); else if (k === '-') zoom(0.8);
     else if (k.startsWith('arrow')) { if (E.sel.size) { e.preventDefault(); nudge(k, e.shiftKey); } }
-    else if (HOT[k]) setTool(HOT[k]);
+    else if (HOT[k] && usable(HOT[k])) setTool(HOT[k]);
   }
   document.addEventListener('keydown', keys); const unspace = () => { E.space = false; svg.classList.remove('pan'); }; svg.addEventListener('blur', unspace); root.addEventListener('keyup', (e) => { if (e.key === ' ') unspace(); });
 
   /* equipment: drag it onto the plan, or click it and then click the plan as many times as needed */
   function palDraw() {
-    const q = E.q.trim().toLowerCase(); const G = { price: d.catalog.map((s) => ['svc:' + s.id, s.name]) }; for (const [k, v] of Object.entries(DE.KINDS)) (G[v[0]] = G[v[0]] || []).push([k, v[1]]);
-    const top = pal.scrollTop; pal.innerHTML = Object.entries(DE.GROUPS).filter(([k]) => E.grp === 'all' || E.grp === k).map(([gk, [n, c]]) => {
+    const q = E.q.trim().toLowerCase(); const G = { price: d.catalog.map((s) => ['svc:' + s.id, s.name]) }; for (const [k, v] of Object.entries(DE.KINDS)) if (!v[6]) (G[v[0]] = G[v[0]] || []).push([k, v[1]]);
+    const top = pal.scrollTop; pal.innerHTML = Object.entries(DE.GROUPS).filter(([k, g]) => !g[2] && (E.grp === 'all' || E.grp === k)).map(([gk, [n]]) => {
       const hit = (G[gk] || []).filter(([, l]) => !q || `${l} ${n}`.toLowerCase().includes(q)); if (!hit.length) return '';
-      return `<h4>${n}</h4><div class="dc-pg">${hit.slice(0, 60).map(([k, name]) => `<button type="button" data-k="${esc(k)}" class="${E.tool === 'place' && E.kind === k ? 'on' : ''}" title="${esc(name)}"><i style="background:${c}">${svgIcon(dcKind(k).ic, 18)}</i><span>${esc(name)}</span></button>`).join('')}</div>${hit.length > 60 ? `<p class="muted">Search to see the other ${hit.length - 60}.</p>` : ''}`;
-    }).join('') || '<p class="muted">Nothing matches. Use “Other equipment” under Markers and type its name.</p>'; pal.scrollTop = top;
+      return `<h4>${esc(n)}</h4><div class="dc-pg">${hit.slice(0, 60).map(([k, name]) => `<button type="button" data-k="${esc(k)}" class="${E.tool === 'place' && E.kind === k ? 'on' : ''}" title="${esc(name)}"><i style="background:${dcColor(k)};color:${dcInk(dcColor(k))}">${svgIcon(dcKind(k).ic, 18)}</i><span>${esc(name)}</span></button>`).join('')}</div>${hit.length > 60 ? `<p class="muted">Search to see the other ${hit.length - 60}.</p>` : ''}`;
+    }).join('') || `<p class="muted">${!q ? 'No equipment is turned on.' : `Nothing matches.${DE.KINDS.pin[6] ? '' : ` Use “${esc(DE.KINDS.pin[1])}” under ${esc(DE.GROUPS.other[0])} and type its name.`}`}</p>`; pal.scrollTop = top;
   }
   $('.dc-ph input', root).addEventListener('input', (e) => { E.q = e.target.value; palDraw(); });
   $('.dc-pal>select', root).addEventListener('change', (e) => { E.grp = e.target.value; pal.scrollTop = 0; palDraw(); });
   let dragged = false;
   pal.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-k]'); if (!b || e.pointerType !== 'mouse' || e.button || !F()) return; const k = b.dataset.k; let ghost = null; dragged = false;
-    const mv = (m) => { if (!ghost) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 6) return; ghost = document.createElement('div'); ghost.className = 'dc-ghost'; ghost.style.background = dcColor(k); ghost.innerHTML = svgIcon(dcKind(k).ic, 22); document.body.appendChild(ghost); } ghost.style.transform = `translate(${m.clientX - 18}px,${m.clientY - 18}px)`; };
+    const mv = (m) => { if (!ghost) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 6) return; ghost = document.createElement('div'); ghost.className = 'dc-ghost'; ghost.style.background = dcColor(k); ghost.style.color = dcInk(dcColor(k)); ghost.innerHTML = svgIcon(dcKind(k).ic, 22); document.body.appendChild(ghost); } ghost.style.transform = `translate(${m.clientX - 18}px,${m.clientY - 18}px)`; };
     const end = (m) => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); if (!ghost) return; ghost.remove(); dragged = true; setTimeout(() => { dragged = false; }); const t = document.elementFromPoint(m.clientX, m.clientY); if (m.type === 'pointerup' && live() && t && t.closest('.dc-svg')) place(k, at(m), true); };
     addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   });
@@ -444,8 +451,8 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     return o.join('') + acts;
   }
   function shapePanel(s) {
-    const T = DC_TYPES[s.t]; const f = F(); const o = [head({ wall: 'Wall', run: 'Run', area: 'Area' }[s.t])];
-    o.push(`<p class="dc-big">${s.t === 'area' ? `${Math.ceil(dcArea(s.pts) * f.ft * f.ft - 0.05).toLocaleString('en-US')} sq ft` : dcFt(dcLen(s.pts) * f.ft)}</p><label>Type<select data-sk="1">${Object.entries(T).map(([k, v]) => `<option value="${k}" ${k === s.k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>`);
+    const T = dcTypes(s.t); const f = F(); const o = [head({ wall: 'Wall', run: 'Run', area: 'Area' }[s.t])];
+    o.push(`<p class="dc-big">${s.t === 'area' ? `${Math.ceil(dcArea(s.pts) * f.ft * f.ft - 0.05).toLocaleString('en-US')} sq ft` : dcFt(dcLen(s.pts) * f.ft)}</p><label>Type<select data-sk="1">${dcOn(s.t, s.k).map(([k, v]) => `<option value="${k}" ${k === s.k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select></label>`);
     if (s.t !== 'wall') { o.push(`<label>Label<input data-p="label" maxlength="80" value="${esc(s.label || '')}" placeholder="${esc(T[s.k][0])}"></label>`); if (d.catalog.length) o.push(`<label>On quotes, use this price list item (priced per ${s.t === 'run' ? 'foot' : 'square foot'})${priceSel(`${s.t}/${s.k}`)}</label>`); }
     return o.join('') + acts;
   }
@@ -463,7 +470,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   };
   function listPanel() {
     const T = tally(); const cl = d.clientId && byId(D.clients, d.clientId); const linkable = (x) => d.catalog.length && !/^(svc|pin):/.test(x.key);
-    const list = T.map((x) => `<div><i style="background:${x.c}">${x.k ? svgIcon(dcKind(x.k).ic, 15) : ''}</i><strong>${esc(x.name)}</strong><b>${x.u ? `${Math.ceil(x.q - 0.05).toLocaleString('en-US')} ${x.u}` : x.q}</b>${linkable(x) ? priceSel(x.key) : ''}</div>`).join('');
+    const list = T.map((x) => `<div><i style="background:${x.c};color:${dcInk(x.c)}">${x.k ? svgIcon(dcKind(x.k).ic, 15) : ''}</i><strong>${esc(x.name)}</strong><b>${x.u ? `${Math.ceil(x.q - 0.05).toLocaleString('en-US')} ${x.u}` : x.q}</b>${linkable(x) ? priceSel(x.key) : ''}</div>`).join('');
     const quote = !d.canQuote ? '' : `<div class="dc-q">${d.quote ? `<p>Quoted: <a href="/quotes/view?id=${d.quote.id}" data-link>${esc(d.quote.number)}</a></p>` : ''}${cl ? '' : '<p class="muted">Choose a client to make a quote. <button type="button" class="link-btn" data-dc="details">Choose client</button></p>'}<button type="button" class="btn" data-dc="quote" ${T.length && cl ? '' : 'disabled'}>${d.quote ? 'Create another quote' : 'Create quote'}</button><p class="muted">Makes a draft with these quantities. Items linked to your price list come in with their price; you set the rest.</p></div>`;
     return head('Equipment list') + (list ? `<div class="dc-ls">${list}</div>` : '<p class="muted">Nothing placed yet.</p>') + quote + '<button type="button" class="btn alt dc-only" data-dc="png">Download picture</button>'; // phones have no Export menu
   }
@@ -493,7 +500,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   function start(k) {
     closeModal(); if (k === 'map') return dcMap(d, addFloor);
     if (k === 'upload') { const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,image/png,image/jpeg,image/webp'; i.onchange = () => { if (i.files[0]) upload(i.files[0]); }; return i.click(); }
-    const b = modal('Blank grid', '<form><p class="muted" style="margin-top:0">How big is the space? Leave some room around it.</p><div class="row"><label>Width (feet)<input name="w" type="number" min="5" max="2000" value="60" required></label><label>Length (feet)<input name="h" type="number" min="5" max="2000" value="40" required></label></div><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Create</button></div></form>');
+    const b = modal('Blank grid', '<form><p class="muted" style="margin-top:0">How big is the space? Leave some room around it.</p><div class="row"><label>Width (feet)<input name="w" type="number" min="5" max="2000" value="' + DE.DEFAULTS.gridW + '" required></label><label>Length (feet)<input name="h" type="number" min="5" max="2000" value="' + DE.DEFAULTS.gridH + '" required></label></div><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Create</button></div></form>');
     $('form', b).addEventListener('submit', (e) => {
       e.preventDefault(); const w = Number(e.target.elements.w.value); const h = Number(e.target.elements.h.value); if (Math.max(w, h) / Math.min(w, h) > 14) return toast('That’s too long and thin. Make the short side bigger.', true);
       const px = 2000 / Math.max(w, h); closeModal(); addFloor({ name: nextName('Plan 1'), src: 'blank', w: Math.round(w * px), h: Math.round(h * px), ft: 1 / px, scaled: true });
@@ -533,7 +540,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     const t = e.target.closest('[data-tool]'); if (t && t !== svg) return setTool(t.dataset.tool); const b = e.target.closest('[data-dc]'); if (!b) return;
     const mn = b.closest('details.menu'); if (mn) mn.open = false; DO[b.dataset.dc](b);
   });
-  root.addEventListener('change', (e) => { if (e.target.dataset.show) { E.show[e.target.dataset.show] = e.target.checked; try { localStorage.setItem('dcShow', JSON.stringify(E.show)); } catch (x) { /* private window */ } paint(); panelDraw(); } if (e.target.matches('.dc-name')) { d.name = e.target.value.trim() || d.name; e.target.value = d.name; touch(); } });
+  root.addEventListener('change', (e) => { if (e.target.dataset.show) { E.show[e.target.dataset.show] = e.target.checked; try { localStorage.setItem('dcShow', JSON.stringify({ ...E.show, base: JSON.stringify(DE.DEFAULTS.show) })); } catch (x) { /* private window */ } paint(); panelDraw(); } if (e.target.matches('.dc-name')) { d.name = e.target.value.trim() || d.name; e.target.value = d.name; touch(); } });
   $('.dc-name', root).addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   clientDraw(); palDraw(); floors(); status(d.floors.length ? 'Saved' : ''); setTimeout(() => { if (live()) { fitBox(); fit(); paint(); } }, 30); // after the Beta bar goes in above
 }
@@ -573,12 +580,12 @@ const DC_R = 20037508.342789244; const DC_Q = '?bboxSR=3857&imageSR=3857&format=
 const DC_AIR = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export' + DC_Q; // quick: what the map shows
 const DC_SHARP = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage' + DC_Q; // sharper, but slow at times: tried once for the saved picture
 async function dcMap(d, add) {
-  const mb = modal('Find the property', `<form class="dc-mf"><input name="q" placeholder="Street address, city, state" aria-label="Address" autocomplete="off" value="${esc(d.address)}"><button class="btn alt">Find</button></form><div class="dc-mt" role="group" aria-label="Map type"><button type="button" class="on" data-m="aerial">Aerial photo</button><button type="button" data-m="street">Street map</button><span class="muted">Zoom until the property fills the box. The saved photo is sharper.</span></div><div class="dc-map"></div><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button type="button" class="btn" id="dcUse">Use this area</button></div>`, true);
+  const mb = modal('Find the property', `<form class="dc-mf"><input name="q" placeholder="Street address, city, state" aria-label="Address" autocomplete="off" value="${esc(d.address)}"><button class="btn alt">Find</button></form><div class="dc-mt" role="group" aria-label="Map type">${[['aerial', 'Aerial photo'], ['street', 'Street map']].map(([k, l]) => `<button type="button" class="${k === DE.DEFAULTS.map ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}<span class="muted">Zoom until the property fills the box.${DE.DEFAULTS.map === 'aerial' ? ' The saved photo is sharper.' : ''}</span></div><div class="dc-map"></div><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button type="button" class="btn" id="dcUse">Use this area</button></div>`, true);
   mb.closest('.modal').classList.add('dc-mw'); let L; try { L = await loadLeaflet(); } catch (e) { return toast(e.message, true); } if (!mb.isConnected) return;
-  const map = L.map($('.dc-map', mb), { zoomSnap: 0.5, maxZoom: 21 }).setView([39.5, -98.35], 4); let mode = 'aerial'; const box = $('.dc-mf input', mb);
+  const map = L.map($('.dc-map', mb), { zoomSnap: 0.5, maxZoom: 21 }).setView([39.5, -98.35], 4); let mode = DE.DEFAULTS.map; const box = $('.dc-mf input', mb);
   const Air = L.TileLayer.extend({ getTileUrl(c) { const s = (2 * DC_R) / 2 ** c.z; if (c.z <= 16) return `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${c.z}/${c.y}/${c.x}`; return `${DC_AIR}&size=256,256&bbox=${[c.x * s - DC_R, DC_R - (c.y + 1) * s, (c.x + 1) * s - DC_R, DC_R - c.y * s].join(',')}`; } });
   const layers = { aerial: new Air('', { maxZoom: 21, attribution: 'Imagery: USGS, USDA' }), street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }) };
-  layers.aerial.addTo(map); setTimeout(() => map.invalidateSize(), 60);
+  layers[mode].addTo(map); setTimeout(() => map.invalidateSize(), 60);
   $('.dc-mt', mb).addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === mode) return; map.removeLayer(layers[mode]); mode = b.dataset.m; layers[mode].addTo(map); $$('[data-m]', mb).forEach((x) => x.classList.toggle('on', x === b)); $('.dc-mt .muted', mb).textContent = 'Zoom until the property fills the box.' + (mode === 'aerial' ? ' The saved photo is sharper.' : ''); });
   let pin = null;
   const go = async () => {

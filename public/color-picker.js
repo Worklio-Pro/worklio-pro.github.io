@@ -55,7 +55,7 @@
     const start = /^#[0-9a-f]{6}$/i.test(inp.value) ? inp.value.toLowerCase() : '#000000';
     open = { inp, start, h: 0, s: 0, v: 0, el }; setHex(start);
     // under the input, or above it when there's no room; on phones it sits at the bottom of the screen (CSS)
-    const r = inp.getBoundingClientRect(); const w = el.offsetWidth; const hgt = el.offsetHeight;
+    const r = inp.getBoundingClientRect(); open.top = r.top; const w = el.offsetWidth; const hgt = el.offsetHeight;
     const top = r.bottom + 8 + hgt > innerHeight && r.top - 8 - hgt > 0 ? r.top - 8 - hgt : r.bottom + 8;
     el.style.left = clamp(r.left, 8, innerWidth - w - 8) + 'px'; el.style.top = clamp(top, 8, Math.max(8, innerHeight - hgt - 8)) + 'px';
     drag(el.querySelector('.cpk-sv'), (x, y) => { open.s = x; open.v = 1 - y; });
@@ -79,6 +79,6 @@
     show(inp);
   }, true);
   addEventListener('resize', () => close(true));
-  addEventListener('scroll', (e) => { if (open && !open.el.contains(e.target) && innerWidth > 600) close(true); }, true); // it doesn't follow the page
+  addEventListener('scroll', (e) => { if (open && !open.el.contains(e.target) && innerWidth > 600 && Math.abs(open.inp.getBoundingClientRect().top - open.top) > 4) close(true); }, true); // it doesn't follow the page (app.js nudges the page a pixel and back when a box loses focus: that doesn't count)
 
 })();

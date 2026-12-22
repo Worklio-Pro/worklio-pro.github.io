@@ -6960,6 +6960,8 @@ const designRoute = (fn, code = 200) => async (req, res) => { try { res.status(c
 app.get('/api/designs', designRoute((req, u) => designs.list(u)));
 app.get('/api/designs/place', designRoute((req) => designs.place(req.query.address)));
 app.put('/api/designs/links', designRoute((req) => designs.link(req.body)));
+app.get('/api/designs/settings', designRoute(() => designs.settingsPage()));
+app.put('/api/designs/settings', designRoute((req, u) => designs.saveSettings(req.body, u)));
 app.post('/api/designs/plan', designRoute((req) => designs.savePlan(req.body), 201));
 app.get('/api/designs/:id', designRoute((req, u) => designs.one(req.params.id, u)));
 app.post('/api/designs', designRoute((req, u) => designs.create(req.body || {}, u), 201));
