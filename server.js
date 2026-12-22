@@ -6957,7 +6957,7 @@ const NET_NAMES = { facebook: 'Facebook', instagram: 'Instagram', google: 'Googl
 const portalLink = (c) => { if (!c.portalToken) { c.portalToken = token(); save(); } return `${baseUrl()}/client-portal?c=${c.portalToken}`; };
 const bizAuto = require('./lib/business-automations')({ db, save, uid, token, iso, niceDate, money, findClient, tenancy, localNow, withStatus, quoteLink, quotePrice, invoiceLink, portalLink, baseUrl, renderEmail, notify, sendEmail, pushTo, jobCrew, pushTime, reviewRecord, reviewLink });
 // Equipment rentals (lib/rentals.js): only for accounts Alpha turned them on for (tenancy.lockedFeatureFor refuses the rest)
-const rentals = require('./lib/rentals')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, money, niceDate, fmtUsPhone, today: () => localNow().date, currentUser, can, renderEmail, notify, sendEmail, pushTo, usersWhoCan, baseUrl, removeSignatureFile, esc, shell, itemsTable, quoteSignBox, invoiceCredits, askForReview });
+const rentals = require('./lib/rentals')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, money, niceDate, fmtUsPhone, today: () => localNow().date, currentUser, can, renderEmail, notify, sendEmail, pushTo, usersWhoCan, baseUrl, removeSignatureFile, esc, shell, itemsTable, quoteSignBox, invoiceCredits, askForReview, onlineMethods, offlineMethods, settleInvoice });
 const rentalRoute = (fn, code = 200) => async (req, res) => { try { res.status(code).json(await fn(req, currentUser(req))); } catch (e) { if (!e.status) console.error('rentals:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong' }); } };
 const rentalPdf = (res, r) => { res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', `inline; filename="rental-${r.number}.pdf"`); res.end(rentals.pdf(r)); };
 app.get('/api/rentals', rentalRoute(() => rentals.list()));
@@ -6976,7 +6976,7 @@ app.post('/api/rentals/:id/send', rentalRoute((req, u) => rentals.send(req.param
 app.post('/api/rentals/:id/signature', rentalRoute((req, u) => rentals.signHere(req.params.id, req.body || {}, u), 201));
 app.post('/api/rentals/:id/invoice', rentalRoute((req, u) => rentals.invoice(req.params.id, u), 201));
 app.post('/api/rentals/:id/move/:what', rentalRoute((req, u) => rentals.move(req.params.id, req.params.what, req.body || {}, u)));
-app.delete('/api/rentals/:id', rentalRoute((req) => rentals.remove(req.params.id)));
+app.delete('/api/rentals/:id', rentalRoute((req, u) => rentals.remove(req.params.id, { invoices: req.query.invoices === '1' }, u)));
 // the client's link: the dates, the charges and the agreement to sign
 const rentalPage = (fn) => (req, res) => { const r = rentals.byToken(req.params.token); if (!r) return res.status(404).send(shell('Not found', '<h1>Rental not found</h1>')); fn(req, res, r); };
 app.get('/p/rental/:token', rentalPage((req, res, r) => { if (r.status === 'sent' && !r.viewedAt && !currentUser(req)) { r.viewedAt = new Date().toISOString(); save(); } res.send(rentals.page(r, req.query.done === 'signed' && r.signature ? 'Thank you. Your rental is reserved.' : '')); }));

@@ -82,17 +82,24 @@ ${g.id ? `<label class="rn-chk"><input type="checkbox" name="archived" ${g.archi
 };
 A.rnGearDel = (d) => { if (confirm('Delete this equipment? Past rentals keep its name and price.')) rnGo('Equipment deleted', () => api('DELETE', '/api/rentals/equipment/' + d.id)); };
 
+/* ----- the types of payment a rental takes: the online ones the business has set up, and cash and check ----- */
+function rnTypes(chosen) {
+  const on = (t) => (t.online ? (chosen || {})[t.key] !== false : (chosen || {})[t.key] === true); const off = RN.payTypes.filter((t) => !t.ready);
+  return `<fieldset class="rn-types"><legend>Payment types accepted</legend>${RN.payTypes.filter((t) => t.ready).map((t) => `<label class="rn-chk"><input type="checkbox" data-pt="${t.key}" ${on(t) ? 'checked' : ''}> ${t.label}</label>`).join('')}${off.length ? `<p class="muted">Not set up yet: ${off.map((t) => t.label).join(', ')}.${['owner', 'admin'].includes(role()) ? ' Set them up in <a href="/settings#payments" data-link>App Settings → Payments</a>.' : ''}</p>` : ''}</fieldset>`;
+}
+const rnTypesOf = (f) => Object.fromEntries($$('[data-pt]', f).map((x) => [x.dataset.pt, x.checked]));
+
 /* ----- agreement and defaults ----- */
 function rnSettings(main, head) {
   const s = RN.settings; const n = (k, l) => `<label>${l}<input name="${k}" type="number" min="0" step="0.01" value="${s[k] || ''}"></label>`;
   main.innerHTML = `${head}<form id="rnSet"><div class="card"><h2>Defaults for new rentals</h2><div class="grid g3 rn-g">${n('dropoffFee', 'Delivery fee')}${n('pickupFee', 'Pickup fee')}${n('waiverPct', 'Damage waiver, % of the rental')}</div>
 <p class="muted">The fees are added when you set a drop-off or pickup date. You can change everything on each rental.</p>
-<label class="rn-chk"><input type="checkbox" name="payFirst" ${s.payFirst ? 'checked' : ''}><span>Ask for full payment before the rental<br><small class="muted">The invoice is made when the client signs, and the equipment waits until it’s paid. This is for new rentals, and you can change it on each one.</small></span></label></div>
+<label class="rn-chk"><input type="checkbox" name="payFirst" ${s.payFirst ? 'checked' : ''}><span>Ask for full payment before the rental<br><small class="muted">The invoice is made when the client signs, and the equipment waits until it’s paid. This is for new rentals, and you can change it on each one.</small></span></label>${rnTypes(s.payTypes)}</div>
 <div class="card"><h2>Rental agreement</h2><p class="muted">Every new rental starts with this. {company} and {client} fill themselves in. Rentals you’ve already made keep their own copy.</p>
 <div class="notice">This is a general starting point, not legal advice. Have a lawyer in your state check it before you rely on it, especially default, repossession, the damage waiver and liability.</div>
 <label>Agreement<textarea name="agreement" rows="26" maxlength="40000" required>${esc(s.agreement)}</textarea></label>${s.agreement !== s.defaultAgreement ? '<button type="button" class="link-btn" id="rnReset">Put the original wording back</button>' : ''}<div class="foot"><button class="btn">Save</button></div></div></form>`;
   const f = $('#rnSet'); const reset = $('#rnReset'); if (reset) reset.addEventListener('click', () => { f.agreement.value = s.defaultAgreement; toast('Original wording is back. Save to keep it.'); });
-  f.addEventListener('submit', async (e) => { e.preventDefault(); try { await api('PUT', '/api/rentals/settings', { ...Object.fromEntries(new FormData(f)), payFirst: f.payFirst.checked }); toast('Saved'); refresh(); } catch (x) { toast(x.message, true); } });
+  f.addEventListener('submit', async (e) => { e.preventDefault(); try { await api('PUT', '/api/rentals/settings', { ...Object.fromEntries(new FormData(f)), payFirst: f.payFirst.checked, payTypes: rnTypesOf(f) }); toast('Saved'); refresh(); } catch (x) { toast(x.message, true); } });
 }
 
 /* ----- new / edit ----- */
@@ -100,9 +107,10 @@ PAGES['/rentals/edit'] = {
   title: 'Rental quote',
   async render(main) {
     await rnLoad(); const r = qp('id') ? rnGet(qp('id')) : null; if (qp('id') && !r) { main.innerHTML = '<div class="card"><h1>Rental not found</h1></div>'; return; }
-    if (r && !['draft', 'sent', 'declined'].includes(r.status)) return navigate('/rentals/view?id=' + r.id); // signed: Change terms first
+    if (r && ['out', 'returned'].includes(r.status)) return navigate('/rentals/view?id=' + r.id); // it has gone out: only its details can be edited
+    const again = !!r && ['approved', 'cancelled'].includes(r.status);
     const S = RN.settings; const gear = RN.equipment; const num = (v) => Number(v) || 0;
-    const d = r || { startDate: RN.today, length: 1, unit: 'day', lines: [], waiverPct: S.waiverPct, payFirst: S.payFirst, taxRate: RN.taxRate, agreement: S.agreement, clientId: qp('client') || '' };
+    const d = r || { startDate: RN.today, length: 1, unit: 'day', lines: [], waiverPct: S.waiverPct, payFirst: S.payFirst, payTypes: S.payTypes, taxRate: RN.taxRate, agreement: S.agreement, clientId: qp('client') || '' };
     let depTyped = !!r; // the deposit follows the equipment until it's typed in
     const opts = (sel) => `<option value="">Something else…</option>${gear.filter((g) => !g.archived || g.id === sel).map((g) => `<option value="${g.id}" ${g.id === sel ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}`;
     const line = (l) => `<div class="rn-line" data-custom="${l.equipmentId && l.custom ? 1 : ''}" data-details="${esc(l.details || '')}"><label>Equipment<select data-l="equipmentId">${opts(l.equipmentId)}</select></label><label>Unit or serial no.<input data-l="unitNo" maxlength="80" value="${esc(l.unitNo || '')}"></label>
@@ -110,7 +118,7 @@ PAGES['/rentals/edit'] = {
 <label class="rn-other">What it is<input data-l="name" maxlength="200" value="${esc(l.name || '')}"></label><div class="rn-how muted"></div></div>`;
     const leg = (k, l, none) => `<div><label>${l} date (optional)<input type="date" name="${k}Date" value="${d[k] ? d[k].date : ''}"></label><label>${l} time (optional)<input type="time" name="${k}Time" value="${d[k] ? d[k].time : ''}"></label><small class="muted">${none}</small></div>`;
     const N = (k, l) => `<label>${l}<input name="${k}" type="number" min="0" step="0.01" value="${d[k] || ''}"></label>`;
-    main.innerHTML = `<div class="head"><h1>${r ? `Rental ${esc(r.number)}` : 'New rental'}</h1></div><form id="rnF" class="rn-form"><div>
+    main.innerHTML = `<div class="head"><h1>${r ? `Rental ${esc(r.number)}` : 'New rental'}</h1></div>${again ? `<div class="notice">${r.status === 'approved' ? 'This rental is signed. If you save changes, the signature is removed and the client signs again. The equipment isn’t held for them until they do.' : 'This rental was cancelled. Saving opens it again as a draft for the client to sign.'}${r.invoices.length ? ' Its invoice follows the new terms once they sign, and anything already paid stays on it.' : ''}</div>` : ''}<form id="rnF" class="rn-form"><div>
 <div class="card"><h2>Client</h2><label>Client<select name="clientId" required>${clientOptions(d.clientId)}</select></label><div class="grid g2 rn-g"><label>Title (optional)<input name="title" maxlength="120" value="${esc(d.title || '')}" placeholder="e.g. Backyard dig"></label><label>Where it will be used<input name="address" maxlength="300" value="${esc(d.address || '')}" placeholder="Job site address"></label></div></div>
 <div class="card"><h2>Dates</h2><div class="grid g3 rn-g"><label>Rental starts<input type="date" name="startDate" required value="${d.startDate}"></label><label>For how long<input type="number" name="length" min="1" step="1" required value="${d.length}"></label>
 <label>Charged by<select name="unit">${[['day', 'Days'], ['week', 'Weeks'], ['month', 'Months (28 days)']].map(([k, l]) => `<option value="${k}" ${d.unit === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div><p id="rnDue" class="rn-due" aria-live="polite"></p>
@@ -118,7 +126,7 @@ PAGES['/rentals/edit'] = {
 <div class="card"><h2>Equipment</h2><div id="rnLines">${(d.lines.length ? d.lines : [{}]).map(line).join('')}</div><button type="button" class="btn alt" id="rnAdd">Add equipment</button><div id="rnShort" class="notice" role="status" hidden></div></div>
 <div class="card"><h2>Notes and agreement</h2><label>Notes for the client<textarea name="notes" rows="3" maxlength="3000">${esc(d.notes || '')}</textarea></label><details><summary>Rental agreement for this rental</summary><label>Agreement<textarea name="agreement" rows="16" maxlength="40000">${esc(d.agreement)}</textarea></label></details></div></div>
 <div class="card rn-side"><h2>Charges</h2>${N('dropoffFee', 'Delivery fee')}${N('pickupFee', 'Pickup fee')}${N('waiverPct', 'Damage waiver, %')}<div class="grid g2 rn-g">${N('discountValue', 'Discount')}<label>Discount in<select name="discountType"><option value="flat">$</option><option value="percent" ${d.discountType === 'percent' ? 'selected' : ''}>%</option></select></label></div>
-${N('taxRate', 'Tax rate, %')}${N('deposit', 'Security deposit (refundable)')}<label class="rn-chk"><input type="checkbox" name="payFirst" ${d.payFirst ? 'checked' : ''}><span>Full payment before the rental<br><small class="muted">The client gets the invoice when they sign, and the equipment waits until it’s paid.</small></span></label><div id="rnTot"></div><div class="foot"><a class="btn alt" href="${r ? '/rentals/view?id=' + r.id : '/rentals'}" data-link>Cancel</a><button class="btn">Save rental</button></div></div></form>`;
+${N('taxRate', 'Tax rate, %')}${N('deposit', 'Security deposit (refundable)')}<label class="rn-chk"><input type="checkbox" name="payFirst" ${d.payFirst ? 'checked' : ''}><span>Full payment before the rental<br><small class="muted">The client gets the invoice when they sign, and the equipment waits until it’s paid.</small></span></label>${rnTypes(d.payTypes)}<div id="rnTot"></div><div class="foot"><a class="btn alt" href="${r ? '/rentals/view?id=' + r.id : '/rentals'}" data-link>Cancel</a><button class="btn">Save rental</button></div></div></form>`;
     const f = $('#rnF'); const box = $('#rnLines'); const el = (row, k) => $(`[data-l=${k}]`, row); const gearOf = (row) => gear.find((g) => g.id === el(row, 'equipmentId').value);
     const len = () => $('[name=length]', f).value; // f.length is the form's own count of fields
     const nd = () => RR.daysOf(len(), f.unit.value); const legOf = (k) => { const date = f[k + 'Date'].value; return date ? { date, time: f[k + 'Time'].value } : null; };
@@ -156,7 +164,7 @@ ${N('taxRate', 'Tax rate, %')}${N('deposit', 'Security deposit (refundable)')}<l
       if (e.target.id === 'rnAdd') { box.insertAdjacentHTML('beforeend', line({})); $('.rn-line:last-child select', box).focus(); draw(); }
     });
     f.addEventListener('submit', async (e) => {
-      e.preventDefault(); const body = { ...Object.fromEntries(new FormData(f)), lines: read(), payFirst: f.payFirst.checked, dropoff: legOf('dropoff'), pickup: legOf('pickup'), ...(r ? { rev: r.rev } : {}) };
+      e.preventDefault(); const body = { ...Object.fromEntries(new FormData(f)), lines: read(), payFirst: f.payFirst.checked, payTypes: rnTypesOf(f), dropoff: legOf('dropoff'), pickup: legOf('pickup'), ...(r ? { rev: r.rev } : {}), ...(again ? { resign: true } : {}) };
       if (!body.clientId) return toast('Choose a client', true); if (!body.lines.length) return toast('Add at least one piece of equipment', true);
       const btn = $('.foot button', f); btn.disabled = true;
       try { const s = r ? await api('PUT', '/api/rentals/' + r.id, body) : await api('POST', '/api/rentals', body); toast(`Rental ${s.number} saved`); navigate('/rentals/view?id=' + s.id); } catch (x) { toast(x.message, true); btn.disabled = false; }
@@ -180,12 +188,12 @@ PAGES['/rentals/view'] = {
   async render(main) {
     await rnLoad(); const r = rnGet(qp('id')); if (!r) { main.innerHTML = '<div class="card"><h1>Rental not found</h1><p><a href="/rentals" data-link>All rentals</a></p></div>'; return; }
     const c = byId(D.clients, r.clientId) || {}; const open = ['draft', 'sent', 'declined'].includes(r.status); const live = !['returned', 'cancelled'].includes(r.status); const s = r.signature; const b = (act, l, cls) => rnBtn(act, r.id, l, cls);
-    const acts = open ? b('rnSend', r.status === 'sent' ? 'Send again' : 'Send to client', '') + b('rnSign', 'Sign here') + b('rnEdit', 'Edit') : r.status === 'approved' ? b('rnOut', 'Mark out', '') : r.status === 'out' ? b('rnReturn', 'Check in', '') + b('rnExtend', 'Extend') : '';
+    const acts = open ? b('rnSend', r.status === 'sent' ? 'Send again' : 'Send to client', '') + b('rnSign', 'Sign here') + b('rnEdit', 'Edit') : (r.status === 'approved' ? b('rnOut', 'Mark out', '') : r.status === 'out' ? b('rnReturn', 'Check in', '') + b('rnExtend', 'Extend') : '') + b('rnEdit', 'Edit');
     const fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`; const notes = [['For the client', r.notes], ['Condition going out', r.outNotes], ['Condition coming back', r.returnNotes]].filter((x) => x[1]);
     const items = r.items.map((i) => `<tr><td><strong>${esc(i.desc)}</strong>${i.details ? `<div class="muted" style="white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td class="r">${i.qty}</td><td class="r">${money(i.price)}</td><td class="r">${money(i.qty * i.price)}</td></tr>`).join('');
     const extra = (x) => vt(esc(x.desc) + (r.invoices.some((i) => i.id === x.invoiceId) ? '' : ' <span class="badge">Not invoiced</span>'), money(x.amount));
     main.innerHTML = `<div class="head"><div><h1>Rental ${esc(r.number)}${r.title ? ` · ${esc(r.title)}` : ''}</h1><p style="margin:6px 0 0">${rnBadge(r)} <a href="/clients/view?id=${esc(r.clientId)}" data-link>${esc(c.name || 'Client')}</a></p></div>
-<div class="actions">${acts}${r.canInvoice && canDo('invoices') && planHas('invoices') ? b('rnInvoice', 'Create invoice') : ''}</div></div>${r.short && live ? `<div class="notice" role="status">Not enough equipment for these dates. ${esc(r.short)}</div>` : ''}
+<div class="actions">${acts}${r.canInvoice && canDo('invoices') && planHas('invoices') ? b('rnInvoice', 'Create invoice') : ''}${b('rnDel', 'Delete', 'danger')}</div></div>${r.short && live ? `<div class="notice" role="status">Not enough equipment for these dates. ${esc(r.short)}</div>` : ''}
 <div class="rn-form"><div><div class="card"><h2>Dates</h2><dl class="rn-dl">${fact('Starts', fmtDate(r.startDate))}${fact('Due back', fmtDate(r.dueDate))}${fact('Drop-off', rnLeg(r.dropoff, 'Client collects'))}${fact('Pickup', rnLeg(r.pickup, 'Client returns'))}${r.address ? fact('Used at', esc(r.address)) : ''}${r.outAt ? fact('Went out', fmtDate(r.outAt)) : ''}${r.returnedAt ? fact('Came back', fmtDate(r.returnedAt)) : ''}</dl>${live ? b('rnSched', 'Set drop-off and pickup') : ''}</div>
 <div class="card"><h2>Equipment and charges</h2><table class="vitems"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Total</th></tr></thead><tbody>${items}</tbody></table>
 <div class="vtotals">${vt('Subtotal', money(r.subtotal))}${r.discount ? vt('Discount', '-' + money(r.discount)) : ''}${vt(`Tax (${r.taxRate}%)`, money(r.tax))}${vt('<strong>Total</strong>', `<strong>${money(r.total)}</strong>`)}</div>
@@ -193,13 +201,18 @@ ${r.extras.length ? `<h3>Charges added later</h3>${r.extras.map(extra).join('')}
 ${notes.length ? `<div class="card"><h2>Notes</h2>${notes.map(([h, t]) => `<h3>${h}</h3><p class="vtext">${esc(t)}</p>`).join('')}</div>` : ''}
 <div class="card"><h2>Rental agreement</h2>${s ? `<p>Signed by ${esc(s.name)} on ${fmtDate(s.signedAt.slice(0, 10))}${s.via === 'online' ? ', online' : s.collectedBy ? `, with ${esc(s.collectedBy)}` : ''}</p><img class="sig-img" src="${esc(s.file)}" alt="Signature of ${esc(s.name)}">` : '<p class="muted">Not signed yet.</p>'}<details><summary>Read the agreement</summary><p class="vtext">${esc((s && s.agreement) || rnAgreement(r))}</p></details></div></div>
 <div><div class="card"><h2>Security deposit</h2>${rnDepositCard(r, b)}</div>
-<div class="card"><h2>Invoices</h2>${rnPayNote(r)}${r.invoices.map((i) => `<p><a href="/invoices/view?id=${i.id}" data-link>${esc(i.number)}</a> · ${money(i.total)} · ${esc(i.status)}</p>`).join('') || (r.pay && open ? '' : '<p class="muted">None yet. Create one once the rental is signed; the client can pay it online.</p>')}</div>
-<div class="card rn-more"><h2>More</h2><a class="btn alt" href="${esc(r.signedCopy || `/api/rentals/${r.id}/pdf`)}" target="_blank" rel="noopener">${r.signedCopy ? 'Signed copy (PDF)' : 'PDF'}</a>${live ? b('rnLink', 'Copy client link') : ''}${b('rnCopy', 'Make a copy')}${r.status === 'approved' ? b('rnRevise', 'Change terms') : ''}${open || r.status === 'approved' ? b('rnCancel', 'Cancel rental') : ''}${open || r.status === 'cancelled' ? b('rnDel', 'Delete', 'danger') : ''}</div>
+<div class="card"><h2>Invoices</h2>${rnPayNote(r)}${r.takes ? `<p>Accepts ${esc(r.takes)}</p>` : ''}${r.invoices.map((i) => `<p><a href="/invoices/view?id=${i.id}" data-link>${esc(i.number)}</a> · ${money(i.total)} · ${esc(i.status)}</p>`).join('') || (r.pay && open ? '' : '<p class="muted">None yet. Create one once the rental is signed; the client can pay it online.</p>')}</div>
+<div class="card rn-more"><h2>More</h2><a class="btn alt" href="${esc(r.signedCopy || `/api/rentals/${r.id}/pdf`)}" target="_blank" rel="noopener">${r.signedCopy ? 'Signed copy (PDF)' : 'PDF'}</a>${live ? b('rnLink', 'Copy client link') : ''}${b('rnCopy', 'Make a copy')}${open || r.status === 'approved' ? b('rnCancel', 'Cancel rental') : ''}</div>
 <div class="card"><h2>History</h2><ul class="rn-log">${r.log.map((x) => `<li>${esc(x.text)}<div class="muted">${fmtDate(ymd(new Date(x.at)))}${x.by ? ` · ${esc(x.by)}` : ''}</div></li>`).join('')}</ul></div></div></div>`;
   },
 };
 const rnAgreement = (r) => { const c = byId(D.clients, r.clientId) || {}; const who = { company: company.name || 'the company', client: c.company ? `${c.name} (${c.company})` : c.name || 'the client' }; return r.agreement.replace(/\{(company|client)\}/g, (_, k) => who[k]); };
-A.rnEdit = (d) => navigate('/rentals/edit?id=' + d.id);
+A.rnEdit = (d) => {
+  const r = rnGet(d.id); if (!['out', 'returned'].includes(r.status)) return navigate('/rentals/edit?id=' + r.id);
+  const area = (k, l) => `<label>${l}<textarea name="${k}" rows="3" maxlength="3000">${esc(r[k] || '')}</textarea></label>`;
+  rnForm(`Edit rental ${esc(r.number)}`, `<label>Title (optional)<input name="title" maxlength="120" value="${esc(r.title || '')}"></label>${r.lines.map((l) => `<label>Unit or serial no. for ${esc(l.name)}<input name="u-${l.id}" maxlength="80" value="${esc(l.unitNo || '')}"></label>`).join('')}${area('outNotes', 'Condition going out')}${r.status === 'returned' ? area('returnNotes', 'Condition coming back') : ''}<p class="muted">The equipment has gone out on a signed agreement, so the dates and prices can’t change here.${r.status === 'out' ? ' Use Extend to keep it longer, or add charges when you check it in.' : ''}</p>`, 'Save',
+    async (b) => { await rnMove(r.id, 'details', { ...b, units: Object.fromEntries(r.lines.map((l) => [l.id, b['u-' + l.id]])) }); rnSaved('Rental saved'); });
+};
 A.rnSend = (d) => {
   const r = rnGet(d.id); const c = byId(D.clients, r.clientId) || {};
   rnForm(`Send rental ${esc(r.number)}`, `<p>${esc(c.name || 'The client')} gets a link to see the dates and charges, read the agreement and sign it. Signing reserves the equipment.</p><label>Email<input type="email" name="to" required value="${esc(c.email || '')}"></label>`, 'Send',
@@ -250,6 +263,11 @@ A.rnDepBack = (d) => {
 };
 A.rnInvoice = async (d) => { try { const x = await api('POST', `/api/rentals/${d.id}/invoice`, {}); toast(`Invoice ${x.number} created${x.draft ? ' as a draft' : ''}`); navigate('/invoices/view?id=' + x.invoiceId); } catch (e) { toast(e.message, true); } };
 A.rnCopy = async (d) => { try { const x = await api('POST', `/api/rentals/${d.id}/copy`, {}); toast(`Copied to ${x.number}`); navigate('/rentals/edit?id=' + x.id); } catch (e) { toast(e.message, true); } };
-A.rnRevise = (d) => { if (confirm('Change the terms? The client’s signature is removed, the equipment is no longer held, and they need to sign again.')) rnGo('You can edit this rental again', () => rnMove(d.id, 'revise')); };
 A.rnCancel = (d) => { const paid = rnGet(d.id).invoices.some((i) => i.paid > 0); if (confirm(`Cancel this rental? The equipment becomes free for these dates.${paid ? ' The client has already paid something. Cancelling doesn’t refund it; you can do that on the Payments page.' : ''}`)) rnGo('Rental cancelled', () => rnMove(d.id, 'cancel')); };
-A.rnDel = async (d) => { if (!confirm('Delete this rental? This can’t be undone.')) return; try { await api('DELETE', '/api/rentals/' + d.id); toast('Rental deleted'); navigate('/rentals'); } catch (e) { toast(e.message, true); } };
+A.rnDel = (d) => {
+  const r = rnGet(d.id); if (rnHeld(r)) return toast(`You’re still holding a ${money(r.depositPaid.amount)} security deposit. Record it as returned first.`, true);
+  const paid = r.invoices.filter((i) => i.hasPay); const open = r.invoices.filter((i) => !i.hasPay); const nos = (l) => l.map((i) => esc(i.number)).join(', ');
+  rnForm(`Delete rental ${esc(r.number)}?`, `<p>This can’t be undone.${r.signature ? ' The signed agreement and its PDF are deleted too, so download the signed copy first if you may need it.' : ''}</p>${r.status === 'out' ? '<div class="notice">This equipment is marked as out. Deleting the rental makes it show as available.</div>' : r.status === 'approved' ? '<p>The equipment becomes free for these dates.</p>' : ''}
+${paid.length ? `<p>Invoice ${nos(paid)} has payments on it, so it stays in Invoices. Deleting the rental doesn’t refund anything.</p>` : ''}${open.length ? (canDo('invoices') ? `<label class="rn-chk"><input type="checkbox" name="invoices"> Also delete unpaid invoice ${nos(open)}</label><p class="muted">If you leave it, it stays in Invoices as a draft.</p>` : `<p>Unpaid invoice ${nos(open)} stays in Invoices as a draft.</p>`) : ''}`, 'Delete rental',
+    async (b) => { await api('DELETE', `/api/rentals/${r.id}${b.invoices ? '?invoices=1' : ''}`); closeModal(); toast('Rental deleted'); navigate('/rentals'); });
+};
