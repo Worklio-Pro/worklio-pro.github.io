@@ -1,0 +1,13 @@
+/* Equipment rentals (public/rentals.js) */
+.rn-form{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}.rn-side{position:sticky;top:16px}
+.rn-g{gap:10px}.rn-due{margin:0 0 14px;font-size:14px}.rn-form h3{font-size:14px;margin:14px 0 6px}
+.rn-line{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) 74px 120px 36px;gap:8px;align-items:end;padding:12px 0;border-bottom:1px solid var(--line)}.rn-line label{margin:0}
+.rn-line .rn-other,.rn-line .rn-how{grid-column:1/-1}.rn-line .rn-other[hidden],.rn-how:empty{display:none}.rn-how .link-btn{margin-left:4px;font-size:13px}
+#rnAdd,#rnShort{margin-top:12px}.rn-name{margin:0;text-align:left;text-decoration:none}
+.rn-chk{display:flex;gap:10px;align-items:flex-start;color:var(--text);font-size:14px;margin:12px 0}.rn-chk input{width:20px;height:20px;margin:0;flex:none}
+.rn-agree{white-space:pre-line;font-size:13.5px;line-height:1.5;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:12px}
+.rn-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:0 0 16px}.rn-dl dt{font-size:12px;color:var(--muted)}.rn-dl dd{margin:2px 0 0;font-size:15px}
+.rn-more{display:flex;flex-wrap:wrap;gap:8px}.rn-more h2{flex:1 0 100%}.rn-log{list-style:none;margin:0;padding:0;font-size:14px}.rn-log li{padding:8px 0;border-top:1px solid var(--line)}.rn-log li:first-child{border-top:0}
+.cstatus.rn-late{background:var(--warn-bg);color:var(--warn-fg)}.rn-form summary{cursor:pointer;font-size:14px;font-weight:600;margin:8px 0}
+@media (max-width:900px){.rn-form{grid-template-columns:minmax(0,1fr)}.rn-side{position:static}}
+@media (max-width:600px){.rn-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px}.rn-line label:first-child{grid-column:1/3}.rn-line label:nth-child(2){grid-column:1/-1}.rn-line label:nth-child(4){grid-column:2/-1}.rn-list th:nth-child(2),.rn-list td:nth-child(2):not([colspan]){display:none}.rn-line .rn-x{grid-column:3;grid-row:1}.rn-g.g3,.rn-g.g2{grid-template-columns:minmax(0,1fr)}}

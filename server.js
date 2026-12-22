@@ -943,6 +943,7 @@ app.use('/api', (req, res, next) => {
 app.use('/api', (req, res, next) => {
   const f = tenancy.lockedFeatureFor(tenancy.current(), req.method, req.path); if (!f) return next();
   if (req.method === 'GET' && /^\/api\/[a-z-]+$/.test(req.path) && COLLECTIONS.includes(req.path.slice(5))) return res.json([]);
+  if (f.private) return res.status(404).json({ error: 'Not found' }); // a private feature: nobody hears about it
   res.status(403).json({ error: `${f.label} isn’t included in your ${tenancy.planOf(tenancy.current()).name} plan`, upgrade: f.key });
 });
 // without the "See prices on jobs" permission, jobs come without prices, totals or line items
@@ -1804,7 +1805,7 @@ app.get('/api/portal/:token/forms/:fid/pdf', (req, res) => {
 });
 
 // Roles & Permissions (owner/admin): the catalog, the roles, and how many logins have each; saving replaces the whole list
-const rolesView = () => ({ custom: customRolesOn(), catalog: rolesLib.catalog(), roles: teamRoles().map((r) => ({ ...r, users: db.users.filter((u) => u.role !== 'owner' && u.role !== 'admin' && roleKey(u) === r.id).length })), admins: db.users.filter((u) => u.role === 'admin').length });
+const rolesView = () => ({ custom: customRolesOn(), catalog: rolesLib.catalog().filter((p) => p.feature !== 'rentals' || tenancy.has('rentals')), roles: teamRoles().map((r) => ({ ...r, users: db.users.filter((u) => u.role !== 'owner' && u.role !== 'admin' && roleKey(u) === r.id).length })), admins: db.users.filter((u) => u.role === 'admin').length });
 app.get('/api/roles', (req, res) => res.json(rolesView()));
 app.put('/api/roles', (req, res) => {
   const inUse = {}; for (const u of db.users) inUse[u.role] = (inUse[u.role] || 0) + 1;
@@ -4725,7 +4726,7 @@ ${q.notes ? `<div class="qv-text">${esc(q.notes)}</div>` : ''}${q.disclaimer ? `
 ${act.trim() ? `<div class="qv-act">${act}</div>` : ''}</div></main></div></div>${poweredBy.html('quote', tx)}<script src="/phone.js?v=2" defer></script></body></html>`;
 }
 // the client signs by drawing (finger, stylus or mouse) or by typing their name, which is written out in a script font; posted as a PNG data URL
-function quoteSignBox(q, o = {}) { // o: another document signed the same way (a change order): its form action, heading, line and button
+function quoteSignBox(q, o = {}) { // o: another document signed the same way (a change order, a rental): its form action, heading, line and button; extra: more fields above the button
   const tab = 'flex:1;padding:8px;border:0;font-size:15px;cursor:pointer;background:transparent;color:#374151';
   return `<div style="background:#f0fdf4;padding:16px;border-radius:8px;margin-top:16px;border:1px solid #86efac">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&display=swap">
@@ -4736,7 +4737,7 @@ function quoteSignBox(q, o = {}) { // o: another document signed the same way (a
 <div style="position:relative;height:200px;background:#fff;border:1px solid #d1d5db;border-radius:8px;margin-bottom:6px;overflow:hidden"><canvas aria-label="${tx('Signature pad')}" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair"></canvas>
 <span style="position:absolute;left:20px;right:20px;bottom:46px;border-bottom:1.5px solid #cbd5e1;pointer-events:none"></span><span id="sigHint" style="position:absolute;left:20px;bottom:52px;color:#94a3b8;font-size:14px;pointer-events:none">${tx('Sign here with your finger or mouse')}</span></div>
 <div style="text-align:right;margin-bottom:8px;min-height:20px"><button type="button" id="sigClear" style="background:none;border:0;color:#2563eb;cursor:pointer;font-size:14px">${tx('Clear')}</button></div>
-<input type="hidden" name="dataUrl"><input type="hidden" name="sigMode" value="drawn"><label class="muted" for="sigName">${tx('Full name')}</label><input type="text" id="sigName" name="fullName" placeholder="${tx('Full name')}" required maxlength="100" autocomplete="name" value="${esc(findClient(q.clientId)?.name || '')}">
+<input type="hidden" name="dataUrl"><input type="hidden" name="sigMode" value="drawn"><label class="muted" for="sigName">${tx('Full name')}</label><input type="text" id="sigName" name="fullName" placeholder="${tx('Full name')}" required maxlength="100" autocomplete="name" value="${esc(findClient(q.clientId)?.name || '')}">${o.extra || ''}
 <p id="sigErr" style="color:#dc2626;margin:0 0 8px;display:none"></p>
 <button class="btn">${o.button || tx('Sign agreement')}</button>
 </form></div>
@@ -6506,7 +6507,7 @@ app.post('/api/clients/merge', (req, res) => {
   const others = [...new Set((req.body && req.body.mergeIds) || [])].filter((id) => id !== (keep && keep.id)).map(findClient).filter(Boolean);
   if (!keep || !others.length) return res.status(400).json({ error: 'Choose a client to keep and at least one to merge into it' });
   const ids = new Set(others.map((c) => c.id));
-  for (const col of ['quotes', 'jobs', 'invoices', 'notifications', 'requests', 'tasks', 'clientReviews', 'designs']) (db[col] || []).forEach((x) => { if (ids.has(x.clientId)) { x.clientId = keep.id; if (col === 'notifications') x.clientName = keep.name; } });
+  for (const col of ['quotes', 'jobs', 'invoices', 'notifications', 'requests', 'tasks', 'clientReviews', 'designs', 'rentals']) (db[col] || []).forEach((x) => { if (ids.has(x.clientId)) { x.clientId = keep.id; if (col === 'notifications') x.clientName = keep.name; } });
   const tags = (c) => (Array.isArray(c.tags) ? c.tags : String(c.tags || '').split(',')).map((t) => t.trim()).filter(Boolean);
   // properties (older profiles have only an address) and contacts are combined; a property already on the kept profile isn't added twice
   const props = (c) => (Array.isArray(c.properties) ? c.properties : String(c.address || '').trim() ? [{ id: c.id === keep.id ? 'p0' : uid(), name: '', street1: c.address.trim(), street2: '', city: '', state: '', zip: '', country: '', contacts: [] }] : []);
@@ -6954,6 +6955,42 @@ const NET_NAMES = { facebook: 'Facebook', instagram: 'Instagram', google: 'Googl
 // ---------- the business's own automations (lib/business-automations.js) ----------
 const portalLink = (c) => { if (!c.portalToken) { c.portalToken = token(); save(); } return `${baseUrl()}/client-portal?c=${c.portalToken}`; };
 const bizAuto = require('./lib/business-automations')({ db, save, uid, token, iso, niceDate, money, findClient, tenancy, localNow, withStatus, quoteLink, quotePrice, invoiceLink, portalLink, baseUrl, renderEmail, notify, sendEmail, pushTo, jobCrew, pushTime, reviewRecord, reviewLink });
+// Equipment rentals (lib/rentals.js): only for accounts Alpha turned them on for (tenancy.lockedFeatureFor refuses the rest)
+const rentals = require('./lib/rentals')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, money, niceDate, fmtUsPhone, today: () => localNow().date, currentUser, can, renderEmail, notify, sendEmail, pushTo, usersWhoCan, baseUrl, removeSignatureFile, esc, shell, itemsTable, quoteSignBox });
+const rentalRoute = (fn, code = 200) => async (req, res) => { try { res.status(code).json(await fn(req, currentUser(req))); } catch (e) { if (!e.status) console.error('rentals:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong' }); } };
+const rentalPdf = (res, r) => { res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', `inline; filename="rental-${r.number}.pdf"`); res.end(rentals.pdf(r)); };
+app.get('/api/rentals', rentalRoute(() => rentals.list()));
+app.put('/api/rentals/settings', rentalRoute((req) => rentals.saveSettings(req.body || {})));
+app.post('/api/rentals/check', rentalRoute((req) => rentals.check(req.body || {}, (req.body || {}).id)));
+app.post('/api/rentals/equipment', rentalRoute((req) => rentals.addGear(req.body || {}), 201));
+app.put('/api/rentals/equipment/:id', rentalRoute((req) => rentals.editGear(req.params.id, req.body || {})));
+app.delete('/api/rentals/equipment/:id', rentalRoute((req) => rentals.removeGear(req.params.id)));
+app.post('/api/rentals', rentalRoute((req, u) => rentals.create(req.body || {}, u), 201));
+app.get('/api/rentals/:id', rentalRoute((req) => rentals.one(req.params.id)));
+app.get('/api/rentals/:id/pdf', (req, res) => { try { rentalPdf(res, rentals.one(req.params.id)); } catch (e) { res.status(e.status || 500).send(e.status ? e.message : 'Something went wrong'); } });
+app.put('/api/rentals/:id', rentalRoute((req, u) => rentals.update(req.params.id, req.body || {}, u)));
+app.put('/api/rentals/:id/schedule', rentalRoute((req, u) => rentals.schedule(req.params.id, req.body || {}, u)));
+app.post('/api/rentals/:id/copy', rentalRoute((req, u) => rentals.copy(req.params.id, u), 201));
+app.post('/api/rentals/:id/send', rentalRoute((req, u) => rentals.send(req.params.id, req.body || {}, u)));
+app.post('/api/rentals/:id/signature', rentalRoute((req, u) => rentals.signHere(req.params.id, req.body || {}, u), 201));
+app.post('/api/rentals/:id/invoice', rentalRoute((req, u) => rentals.invoice(req.params.id, u), 201));
+app.post('/api/rentals/:id/move/:what', rentalRoute((req, u) => rentals.move(req.params.id, req.params.what, req.body || {}, u)));
+app.delete('/api/rentals/:id', rentalRoute((req) => rentals.remove(req.params.id)));
+// the client's link: the dates, the charges and the agreement to sign
+const rentalPage = (fn) => (req, res) => { const r = rentals.byToken(req.params.token); if (!r) return res.status(404).send(shell('Not found', '<h1>Rental not found</h1>')); fn(req, res, r); };
+app.get('/p/rental/:token', rentalPage((req, res, r) => { if (r.status === 'sent' && !r.viewedAt && !currentUser(req)) { r.viewedAt = new Date().toISOString(); save(); } res.send(rentals.page(r, req.query.done === 'signed' && r.signature ? 'Thank you. Your rental is reserved.' : '')); }));
+app.get('/p/rental/:token/pdf', rentalPage((req, res, r) => rentalPdf(res, r)));
+app.post('/p/rental/:token/sign', rentalPage((req, res, r) => {
+  const b = req.body || {}; if (r.signature) return res.redirect(`/p/rental/${r.token}`); // a double submit
+  try {
+    if (Number(b.rev) !== r.rev) throw Object.assign(new Error('This rental was updated after you opened it. Please check it again, then sign.'), { status: 409 });
+    if (b.agree !== 'yes') throw Object.assign(new Error('Please tick the box to agree to the rental agreement.'), { status: 400 });
+    rentals.sign(r, { name: b.fullName, dataUrl: b.dataUrl, mode: b.sigMode, via: 'online' });
+  } catch (e) { if (!e.status) console.error('rental sign:', e.message); return res.status(e.status || 500).send(rentals.page(r, '', e.status ? e.message : 'Something went wrong. Please try again.')); }
+  rentals.tell(r, 'signed'); res.redirect(`/p/rental/${r.token}?done=signed`);
+}));
+app.post('/p/rental/:token/decline', rentalPage((req, res, r) => { rentals.decline(r); res.redirect(`/p/rental/${r.token}`); }));
+
 // Design Center (lib/design-center.js): equipment placed on a blueprint or map, and a draft quote from it
 const designs = require('./lib/design-center')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, iso, can, placeAddresses, placeOf });
 const designRoute = (fn, code = 200) => async (req, res) => { try { res.status(code).json(await fn(req, currentUser(req))); } catch (e) { if (!e.status) console.error('design center:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong', ...(e.status === 409 ? { stale: true } : {}) }); } };

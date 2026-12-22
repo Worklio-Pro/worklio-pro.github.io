@@ -241,7 +241,7 @@ const clientOptions = (sel) => `<option value="">Select client…</option>` + D.
 /* ===== router ===== */
 const PAGES = {};
 const NAV = [
-  ['Operations', [['/business-overview', 'Home'], ['/calendar', 'Calendar'], ['/clients', 'Clients'], ['/messages', 'Messages'], ['/quotes', 'Quotes'], ['/jobs', 'Jobs'], ['/design-center', 'Design Center'], ['/timesheets', 'Timesheets'], ['/service-plans', 'Service Plans'], ['/invoices', 'Invoices']]],
+  ['Operations', [['/business-overview', 'Home'], ['/calendar', 'Calendar'], ['/clients', 'Clients'], ['/messages', 'Messages'], ['/quotes', 'Quotes'], ['/rentals', 'Rentals'], ['/jobs', 'Jobs'], ['/design-center', 'Design Center'], ['/timesheets', 'Timesheets'], ['/service-plans', 'Service Plans'], ['/invoices', 'Invoices']]],
   ['Money', [['/payments', 'Payments'], ['/services', 'Products & Services'], ['/expenses', 'Expenses'], ['/reports', 'Reports']]],
   ['Marketing', [['/marketing/dashboard', 'Marketing'], ['/reviews', 'Reviews'], ['/social-posts', 'Marketing'], ['/automations', 'Automations']]], // the Marketing hub, or (with it off) its pages on their own
   ['Records', [['/project-gallery', 'Project Gallery'], ['/notifications', 'Notifications Log']]],
@@ -302,7 +302,9 @@ const showLocked = () => isAdminMe();
 const msgsOn = () => !(company.account && company.account.messagesOn === false); // Alpha can turn the Messages inbox off for everyone
 // App Settings → General → Service plans (company.servicePlans, on unless turned off): off hides the page, its menu item, the client page card and the report
 const spOn = () => company.servicePlans !== false;
-const navOk = (p) => (p !== '/messages' || msgsOn()) && (p !== '/service-plans' || spOn()) && (!planLocked(p) || showLocked());
+// Equipment rentals (public/rentals.js): only accounts Alpha turned them on for. For everyone else the pages don't exist (no lock, no upgrade card)
+const rentalsOn = () => !!(company.account && (company.account.features || []).includes('rentals'));
+const navOk = (p) => (!p.startsWith('/rentals') || rentalsOn()) && (p !== '/messages' || msgsOn()) && (p !== '/service-plans' || spOn()) && (!planLocked(p) || showLocked());
 const LOCK_IC = '<path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="10" rx="2"/>';
 const lockTag = (p) => (planLocked(p) ? `<span class="nav-lock" title="Not in your plan" aria-label="Not in your plan">${svgIcon(LOCK_IC, 14)}</span>` : '');
 // a feature marked Beta in Alpha (for a tag on a feature that has no page of its own, e.g. the Calendar's Map view)
@@ -313,7 +315,7 @@ const betaPage = (path) => !!(company.account && (company.account.betaPages || [
 function navList() {
   const ord = company.account && company.account.navOrder; if (!ord) return NAV;
   const label = Object.fromEntries(NAV.flatMap(([, items]) => items)); const home = Object.fromEntries(NAV.flatMap(([g, items]) => items.map(([p]) => [p, g])));
-  const list = ord.filter((o) => label[o.path]); for (const p of Object.keys(label)) if (!list.some((o) => o.path === p)) list.push({ path: p, group: home[p] }); // pages Alpha doesn't know about yet
+  const list = ord.filter((o) => label[o.path]); for (const p of Object.keys(label)) if (!list.some((o) => o.path === p)) { const at = p === '/rentals' ? list.findIndex((o) => o.path === '/quotes') + 1 : 0; list.splice(at || list.length, 0, { path: p, group: at ? list[at - 1].group : home[p] }); } // pages Alpha doesn't know about yet (Rentals isn't in its list, being private: it sits under Quotes)
   return NAV.map(([g]) => [g, list.filter((o) => o.group === g).map((o) => [o.path, label[o.path]])]);
 }
 // Marketing's tabs (pages.js draws them). Owners and admins open the hub; a team member with only Reviews, Social posts or
@@ -487,6 +489,7 @@ const NAV_ICONS = {
   '/social-posts': '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>',
   '/marketing/dashboard': '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>',
   '/project-gallery': '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+  '/rentals': '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M17 6l3 3M15 8l2 2"/>',
   '/design-center': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h7V3M14 21v-7h7M10 10v3"/><circle cx="16.5" cy="7.5" r="1.5"/>',
   '/notifications': '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
   '/messages': '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>',
@@ -640,7 +643,7 @@ const FEATURE_EXTRAS = [['/quotes/new', 'New quote', 'Quotes', 'create estimate'
   ['/payments/settings', 'Payment settings', 'Money', 'card online payouts processing rates disputes'], ['/profile', 'My profile', 'Account', 'password photo name email login']];
 const FEATURE_WORDS = {
   '/business-overview': 'dashboard overview', '/calendar': 'schedule schedules appointments visits tasks events job calendar map dispatch route routes directions', '/clients': 'customers contacts',
-  '/quotes': 'estimates proposals', '/jobs': 'work orders visits', '/design-center': 'blueprint floor plan map layout drawing equipment wifi access point camera sprinkler cable wiring takeoff measure site plan', '/timesheets': 'time tracking clock in out hours payroll timecard labor', '/service-plans': 'memberships maintenance agreements contracts recurring billing subscriptions club', '/invoices': 'billing', '/payments': 'card online stripe', '/services': 'catalog products price list items',
+  '/quotes': 'estimates proposals', '/jobs': 'work orders visits', '/rentals': 'rental equipment rent hire agreement deposit drop off pickup', '/design-center': 'blueprint floor plan map layout drawing equipment wifi access point camera sprinkler cable wiring takeoff measure site plan', '/timesheets': 'time tracking clock in out hours payroll timecard labor', '/service-plans': 'memberships maintenance agreements contracts recurring billing subscriptions club', '/invoices': 'billing', '/payments': 'card online stripe', '/services': 'catalog products price list items',
   '/expenses': 'costs receipts spending', '/reports': 'financial revenue profit charts export csv invoices quotes visits clients lead source transactions timesheets expenses', '/tax-summary': 'sales tax', '/project-gallery': 'photos pictures', '/reviews': 'client google reviews ratings stars reply feedback', '/automations': 'automatic follow up reminder rules workflow messages overdue', '/social-posts': 'facebook instagram social media post marketing', '/marketing/dashboard': 'marketing dashboard performance leads referrals email campaigns website plan', '/notifications': 'emails texts sms sent messages log',
   '/requests': 'time off day off vacation sick leave request approve', '/settings/roles': 'roles permissions access manager technician what team can see do', '/settings/company': 'business details address phone social media facebook instagram tiktok', '/team': 'staff employees users access roles technicians', '/settings/emails': 'templates text messages sms reminders',
   '/settings/booking': 'online booking book now button widget website embed form wix wordpress squarespace schedule appointment request leads', '/settings/design-center': 'equipment categories icons colors blueprint coverage range defaults cameras access points hide turn off', '/settings/job-forms': 'checklists checklist forms form inspection safety check templates job photos required', '/settings/import-export': 'import export csv download upload spreadsheet excel backup clients quotes jobs invoices products services expenses timesheets payroll', '/settings/preferences': 'appearance theme dark mode light system push notifications alerts phone calendar link google calendar outlook apple ical ics feed sync subscribe', '/settings': 'tax settings tax rate tax id sales tax saved discounts number prefixes branding logo dark logo brand color accent color web address domain zelle venmo cash app cashapp cashtag paypal defaults stripe card payments online payments regional time zone date format time format week', '/settings/connections': 'integrations google facebook instagram ai', '/settings/accounting': 'quickbooks xero accounting bookkeeping books sync accountant', '/settings/business-page': 'qr code business card digital card link in bio links save contact vcard scan limit expiry', '/marketplace': 'apps integrations connect quickbooks xero accounting home depot lowes supplies materials zapier chatgpt claude ai automation calendar slack gusto payroll', '/settings/billing': 'subscription plan upgrade payment method features included add-ons', '/settings/support-access': 'grant revoke help troubleshoot permission',
@@ -889,10 +892,11 @@ async function render() {
   if (pausedNow() && !portal && isAdminMe() && /\/(new|edit|import)$/.test(path)) { toast('Your account is paused. Choose a plan to make changes again.', true); history.replaceState({}, '', '/settings/billing'); return render(); }
   if (!portal && path === '/service-plans' && !spOn()) { history.replaceState({}, '', isAdminMe() ? '/settings#service-plans' : '/business-overview'); return render(); } // turned off in App Settings
   if (!portal && path.startsWith('/marketing/') && !mkHub()) { history.replaceState({}, '', '/social-posts'); return render(); } // the hub is off: its own pages go to Marketing (social posts) as before
-  if (page && !memberCan(path)) { document.title = 'No access'; main.innerHTML = `<div class="card"><h1>You don't have access to this page</h1><p class="muted">Your access level doesn't include this page. Ask the account owner if you need more access.</p><p><a href="/calendar" data-link>Go to the job calendar</a></p></div>`; return; }
+  const hidden = !portal && path.startsWith('/rentals') && !rentalsOn();
+  if (page && !hidden && !memberCan(path)) { document.title = 'No access'; main.innerHTML = `<div class="card"><h1>You don't have access to this page</h1><p class="muted">Your access level doesn't include this page. Ask the account owner if you need more access.</p><p><a href="/calendar" data-link>Go to the job calendar</a></p></div>`; return; }
   if (page && planLocked(path) && mkPage(path) && typeof mkLockedPage === 'function') { document.title = page.title; await mkLockedPage(main, path); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); return; } // a feature in Beta says so on its upgrade page too
-  if (page && planLocked(path)) { document.title = page.title; main.innerHTML = (betaPage(path) ? BETA_BAR : '') + lockedPageHtml(path, page.title); return; }
-  if (!page) { document.title = 'Page not found'; document.body.classList.add('p404-only'); showTheme('light'); main.innerHTML = page404Html(); return; } // p404-only: no menus, bars or chat; always light (the next page puts the person's theme back)
+  if (page && !hidden && planLocked(path)) { document.title = page.title; main.innerHTML = (betaPage(path) ? BETA_BAR : '') + lockedPageHtml(path, page.title); return; }
+  if (!page || hidden) { document.title = 'Page not found'; document.body.classList.add('p404-only'); showTheme('light'); main.innerHTML = page404Html(); return; } // p404-only: no menus, bars or chat; always light (the next page puts the person's theme back)
   document.title = `${page.title} · ${company.name || (company.account && company.account.productName) || 'Worklio Pro'}`;
   try { D = portal ? {} : await loadAll(); timeOffBadge(); msgBadge(); await page.render(main); if (!portal) howTo(path, main); if (mkPage(path) && typeof mkTabs === 'function' && !$('.mk-tabs', main)) main.insertAdjacentHTML('afterbegin', mkTabs(path)); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); if (deskOnly(path)) main.insertAdjacentHTML('afterbegin', DESK_BAR); }
   catch (e) { main.innerHTML = `<div class="card"><h2>Something went wrong</h2><p>${esc(e.message)}</p></div>`; }
