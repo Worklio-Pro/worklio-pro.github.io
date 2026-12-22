@@ -8,8 +8,9 @@ const rnGet = (id) => RN.rentals.find((r) => r.id === id);
 const RN_ST = { draft: ['Draft', 'q-draft'], sent: ['Awaiting signature', 'q-sent'], approved: ['Reserved', 'q-approved'], out: ['Out', 'q-survey'], returned: ['Returned', 'q-draft'], declined: ['Declined', 'q-declined'], cancelled: ['Cancelled', 'q-declined'] };
 const rnBadge = (r) => (r.late ? `<span class="cstatus rn-late">${r.late} day${r.late === 1 ? '' : 's'} late</span>` : `<span class="cstatus ${RN_ST[r.status][1]}">${RN_ST[r.status][0]}</span>`);
 const rnHeld = (r) => !!(r.depositPaid && !r.depositDone);
+const rnOwed = (r) => (r.pay && r.status === 'approved' ? r.pay.due : 0); // full payment first: what's left to pay before it goes out
 // why a rental needs someone, most urgent first ('' when it doesn't)
-const rnWhy = (r) => (r.late ? 'Late back' : r.status === 'out' && r.dueDate === RN.today ? 'Due back today' : r.status === 'approved' && ((r.dropoff && r.dropoff.date) || r.startDate) <= RN.today ? 'Ready to go out'
+const rnWhy = (r) => (r.late ? 'Late back' : r.status === 'out' && r.dueDate === RN.today ? 'Due back today' : rnOwed(r) > 0 ? 'Waiting for full payment' : r.status === 'approved' && ((r.dropoff && r.dropoff.date) || r.startDate) <= RN.today ? 'Ready to go out'
   : r.short && ['draft', 'sent', 'approved'].includes(r.status) ? 'Not enough equipment' : r.status === 'returned' && rnHeld(r) ? 'Return the deposit' : r.status === 'returned' && r.canInvoice ? 'Charges to invoice'
     : r.status === 'approved' && r.deposit > 0 && !r.depositPaid ? 'Collect the deposit' : '');
 const rnLeg = (leg, none) => (leg ? `${fmtDate(leg.date)}${leg.time ? ` at ${fmtTime(leg.time)}` : ''}` : `<span class="muted">${none}</span>`);
@@ -85,12 +86,13 @@ A.rnGearDel = (d) => { if (confirm('Delete this equipment? Past rentals keep its
 function rnSettings(main, head) {
   const s = RN.settings; const n = (k, l) => `<label>${l}<input name="${k}" type="number" min="0" step="0.01" value="${s[k] || ''}"></label>`;
   main.innerHTML = `${head}<form id="rnSet"><div class="card"><h2>Defaults for new rentals</h2><div class="grid g3 rn-g">${n('dropoffFee', 'Delivery fee')}${n('pickupFee', 'Pickup fee')}${n('waiverPct', 'Damage waiver, % of the rental')}</div>
-<p class="muted">The fees are added when you set a drop-off or pickup date. You can change everything on each rental.</p></div>
+<p class="muted">The fees are added when you set a drop-off or pickup date. You can change everything on each rental.</p>
+<label class="rn-chk"><input type="checkbox" name="payFirst" ${s.payFirst ? 'checked' : ''}><span>Ask for full payment before the rental<br><small class="muted">The invoice is made when the client signs, and the equipment waits until it’s paid. This is for new rentals, and you can change it on each one.</small></span></label></div>
 <div class="card"><h2>Rental agreement</h2><p class="muted">Every new rental starts with this. {company} and {client} fill themselves in. Rentals you’ve already made keep their own copy.</p>
 <div class="notice">This is a general starting point, not legal advice. Have a lawyer in your state check it before you rely on it, especially default, repossession, the damage waiver and liability.</div>
 <label>Agreement<textarea name="agreement" rows="26" maxlength="40000" required>${esc(s.agreement)}</textarea></label>${s.agreement !== s.defaultAgreement ? '<button type="button" class="link-btn" id="rnReset">Put the original wording back</button>' : ''}<div class="foot"><button class="btn">Save</button></div></div></form>`;
   const f = $('#rnSet'); const reset = $('#rnReset'); if (reset) reset.addEventListener('click', () => { f.agreement.value = s.defaultAgreement; toast('Original wording is back. Save to keep it.'); });
-  f.addEventListener('submit', async (e) => { e.preventDefault(); try { await api('PUT', '/api/rentals/settings', Object.fromEntries(new FormData(f))); toast('Saved'); refresh(); } catch (x) { toast(x.message, true); } });
+  f.addEventListener('submit', async (e) => { e.preventDefault(); try { await api('PUT', '/api/rentals/settings', { ...Object.fromEntries(new FormData(f)), payFirst: f.payFirst.checked }); toast('Saved'); refresh(); } catch (x) { toast(x.message, true); } });
 }
 
 /* ----- new / edit ----- */
@@ -100,7 +102,7 @@ PAGES['/rentals/edit'] = {
     await rnLoad(); const r = qp('id') ? rnGet(qp('id')) : null; if (qp('id') && !r) { main.innerHTML = '<div class="card"><h1>Rental not found</h1></div>'; return; }
     if (r && !['draft', 'sent', 'declined'].includes(r.status)) return navigate('/rentals/view?id=' + r.id); // signed: Change terms first
     const S = RN.settings; const gear = RN.equipment; const num = (v) => Number(v) || 0;
-    const d = r || { startDate: RN.today, length: 1, unit: 'day', lines: [], waiverPct: S.waiverPct, taxRate: RN.taxRate, agreement: S.agreement, clientId: qp('client') || '' };
+    const d = r || { startDate: RN.today, length: 1, unit: 'day', lines: [], waiverPct: S.waiverPct, payFirst: S.payFirst, taxRate: RN.taxRate, agreement: S.agreement, clientId: qp('client') || '' };
     let depTyped = !!r; // the deposit follows the equipment until it's typed in
     const opts = (sel) => `<option value="">Something else…</option>${gear.filter((g) => !g.archived || g.id === sel).map((g) => `<option value="${g.id}" ${g.id === sel ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}`;
     const line = (l) => `<div class="rn-line" data-custom="${l.equipmentId && l.custom ? 1 : ''}" data-details="${esc(l.details || '')}"><label>Equipment<select data-l="equipmentId">${opts(l.equipmentId)}</select></label><label>Unit or serial no.<input data-l="unitNo" maxlength="80" value="${esc(l.unitNo || '')}"></label>
@@ -116,7 +118,7 @@ PAGES['/rentals/edit'] = {
 <div class="card"><h2>Equipment</h2><div id="rnLines">${(d.lines.length ? d.lines : [{}]).map(line).join('')}</div><button type="button" class="btn alt" id="rnAdd">Add equipment</button><div id="rnShort" class="notice" role="status" hidden></div></div>
 <div class="card"><h2>Notes and agreement</h2><label>Notes for the client<textarea name="notes" rows="3" maxlength="3000">${esc(d.notes || '')}</textarea></label><details><summary>Rental agreement for this rental</summary><label>Agreement<textarea name="agreement" rows="16" maxlength="40000">${esc(d.agreement)}</textarea></label></details></div></div>
 <div class="card rn-side"><h2>Charges</h2>${N('dropoffFee', 'Delivery fee')}${N('pickupFee', 'Pickup fee')}${N('waiverPct', 'Damage waiver, %')}<div class="grid g2 rn-g">${N('discountValue', 'Discount')}<label>Discount in<select name="discountType"><option value="flat">$</option><option value="percent" ${d.discountType === 'percent' ? 'selected' : ''}>%</option></select></label></div>
-${N('taxRate', 'Tax rate, %')}${N('deposit', 'Security deposit (refundable)')}<div id="rnTot"></div><div class="foot"><a class="btn alt" href="${r ? '/rentals/view?id=' + r.id : '/rentals'}" data-link>Cancel</a><button class="btn">Save rental</button></div></div></form>`;
+${N('taxRate', 'Tax rate, %')}${N('deposit', 'Security deposit (refundable)')}<label class="rn-chk"><input type="checkbox" name="payFirst" ${d.payFirst ? 'checked' : ''}><span>Full payment before the rental<br><small class="muted">The client gets the invoice when they sign, and the equipment waits until it’s paid.</small></span></label><div id="rnTot"></div><div class="foot"><a class="btn alt" href="${r ? '/rentals/view?id=' + r.id : '/rentals'}" data-link>Cancel</a><button class="btn">Save rental</button></div></div></form>`;
     const f = $('#rnF'); const box = $('#rnLines'); const el = (row, k) => $(`[data-l=${k}]`, row); const gearOf = (row) => gear.find((g) => g.id === el(row, 'equipmentId').value);
     const len = () => $('[name=length]', f).value; // f.length is the form's own count of fields
     const nd = () => RR.daysOf(len(), f.unit.value); const legOf = (k) => { const date = f[k + 'Date'].value; return date ? { date, time: f[k + 'Time'].value } : null; };
@@ -154,7 +156,7 @@ ${N('taxRate', 'Tax rate, %')}${N('deposit', 'Security deposit (refundable)')}<d
       if (e.target.id === 'rnAdd') { box.insertAdjacentHTML('beforeend', line({})); $('.rn-line:last-child select', box).focus(); draw(); }
     });
     f.addEventListener('submit', async (e) => {
-      e.preventDefault(); const body = { ...Object.fromEntries(new FormData(f)), lines: read(), dropoff: legOf('dropoff'), pickup: legOf('pickup'), ...(r ? { rev: r.rev } : {}) };
+      e.preventDefault(); const body = { ...Object.fromEntries(new FormData(f)), lines: read(), payFirst: f.payFirst.checked, dropoff: legOf('dropoff'), pickup: legOf('pickup'), ...(r ? { rev: r.rev } : {}) };
       if (!body.clientId) return toast('Choose a client', true); if (!body.lines.length) return toast('Add at least one piece of equipment', true);
       const btn = $('.foot button', f); btn.disabled = true;
       try { const s = r ? await api('PUT', '/api/rentals/' + r.id, body) : await api('POST', '/api/rentals', body); toast(`Rental ${s.number} saved`); navigate('/rentals/view?id=' + s.id); } catch (x) { toast(x.message, true); btn.disabled = false; }
@@ -168,6 +170,10 @@ function rnDepositCard(r, b) {
   const p = r.depositPaid; const back = r.depositDone; if (!r.deposit && !p) return '<p class="muted">No deposit on this rental.</p>';
   if (!p) return `<p>${money(r.deposit)} to collect</p>${['approved', 'out'].includes(r.status) ? b('rnDep', 'Record deposit') : '<p class="muted">You can record it once the rental is signed.</p>'}`;
   return `<p><strong>${money(p.amount)}</strong> received ${fmtDate(p.date)}, ${esc(RN.methods[p.method] || p.method)}</p>${back ? `<p>${money(back.returned)} returned ${fmtDate(back.date)}${back.kept ? `. ${money(back.kept)} kept: ${esc(back.reason)}` : ''}</p>` : b('rnDepBack', 'Return deposit')}`;
+}
+function rnPayNote(r) {
+  if (!r.pay) return ''; const signed = ['approved', 'out', 'returned'].includes(r.status); if (r.status === 'cancelled') return '';
+  return !signed ? '<p>Full payment before the rental. The invoice is made when the client signs.</p>' : r.pay.due > 0 ? `<p><strong>${money(r.pay.due)}</strong> still owed${r.status === 'approved' ? ' before the equipment goes out' : ''}.${r.pay.invoiceId ? ' Open the invoice to record a payment.' : ''}</p>` : '<p>Paid in full.</p>';
 }
 PAGES['/rentals/view'] = {
   title: 'Rental',
@@ -187,7 +193,7 @@ ${r.extras.length ? `<h3>Charges added later</h3>${r.extras.map(extra).join('')}
 ${notes.length ? `<div class="card"><h2>Notes</h2>${notes.map(([h, t]) => `<h3>${h}</h3><p class="vtext">${esc(t)}</p>`).join('')}</div>` : ''}
 <div class="card"><h2>Rental agreement</h2>${s ? `<p>Signed by ${esc(s.name)} on ${fmtDate(s.signedAt.slice(0, 10))}${s.via === 'online' ? ', online' : s.collectedBy ? `, with ${esc(s.collectedBy)}` : ''}</p><img class="sig-img" src="${esc(s.file)}" alt="Signature of ${esc(s.name)}">` : '<p class="muted">Not signed yet.</p>'}<details><summary>Read the agreement</summary><p class="vtext">${esc((s && s.agreement) || rnAgreement(r))}</p></details></div></div>
 <div><div class="card"><h2>Security deposit</h2>${rnDepositCard(r, b)}</div>
-<div class="card"><h2>Invoices</h2>${r.invoices.map((i) => `<p><a href="/invoices/view?id=${i.id}" data-link>${esc(i.number)}</a> · ${money(i.total)} · ${esc(i.status)}</p>`).join('') || '<p class="muted">None yet. Create one once the rental is signed; the client can pay it online.</p>'}</div>
+<div class="card"><h2>Invoices</h2>${rnPayNote(r)}${r.invoices.map((i) => `<p><a href="/invoices/view?id=${i.id}" data-link>${esc(i.number)}</a> · ${money(i.total)} · ${esc(i.status)}</p>`).join('') || (r.pay && open ? '' : '<p class="muted">None yet. Create one once the rental is signed; the client can pay it online.</p>')}</div>
 <div class="card rn-more"><h2>More</h2><a class="btn alt" href="${esc(r.signedCopy || `/api/rentals/${r.id}/pdf`)}" target="_blank" rel="noopener">${r.signedCopy ? 'Signed copy (PDF)' : 'PDF'}</a>${live ? b('rnLink', 'Copy client link') : ''}${b('rnCopy', 'Make a copy')}${r.status === 'approved' ? b('rnRevise', 'Change terms') : ''}${open || r.status === 'approved' ? b('rnCancel', 'Cancel rental') : ''}${open || r.status === 'cancelled' ? b('rnDel', 'Delete', 'danger') : ''}</div>
 <div class="card"><h2>History</h2><ul class="rn-log">${r.log.map((x) => `<li>${esc(x.text)}<div class="muted">${fmtDate(ymd(new Date(x.at)))}${x.by ? ` · ${esc(x.by)}` : ''}</div></li>`).join('')}</ul></div></div></div>`;
   },
@@ -213,8 +219,8 @@ A.rnSched = (d) => {
 };
 A.rnOut = (d) => {
   const r = rnGet(d.id);
-  rnForm(`Rental ${esc(r.number)} is going out`, `${r.deposit > 0 && !r.depositPaid ? `<div class="notice">The ${money(r.deposit)} security deposit isn’t recorded yet.</div>` : ''}<label>Date<input type="date" name="date" required max="${RN.today}" value="${RN.today}"></label><label>Condition<textarea name="notes" rows="4" maxlength="3000" placeholder="Existing scratches, fuel level, hour meter, attachments included"></textarea></label>`, 'Mark out',
-    async (b) => { await rnMove(r.id, 'out', b); rnSaved('Equipment is out'); });
+  rnForm(`Rental ${esc(r.number)} is going out`, `${r.deposit > 0 && !r.depositPaid ? `<div class="notice">The ${money(r.deposit)} security deposit isn’t recorded yet.</div>` : ''}${rnOwed(r) > 0 ? `<div class="notice">${money(rnOwed(r))} is still owed. This rental is paid in full before the equipment goes out.</div><label class="rn-chk"><input type="checkbox" name="unpaid" required> Let it go out before it’s paid</label>` : ''}<label>Date<input type="date" name="date" required max="${RN.today}" value="${RN.today}"></label><label>Condition<textarea name="notes" rows="4" maxlength="3000" placeholder="Existing scratches, fuel level, hour meter, attachments included"></textarea></label>`, 'Mark out',
+    async (b) => { await rnMove(r.id, 'out', { ...b, unpaid: b.unpaid === 'on' }); rnSaved('Equipment is out'); });
 };
 // what keeping it longer costs: the rates for the whole time, less the rates for the time already agreed; a price of your own goes by the day
 A.rnExtend = (d) => {
@@ -242,8 +248,8 @@ A.rnDepBack = (d) => {
   rnForm('Return the security deposit', `<p>${money(r.depositPaid.amount)} was received. Send the money back yourself, then record it here.</p><label>Amount you’re keeping<input type="number" name="kept" min="0" max="${r.depositPaid.amount}" step="0.01" placeholder="0.00"></label><label>Why (if you’re keeping any)<input name="reason" maxlength="500"></label><p class="muted">If you keep some for damage or late days, put that charge on an invoice too and record the kept amount as its payment, so it shows in your income.</p>`, 'Save',
     async (b) => { await rnMove(r.id, 'depositBack', b); rnSaved('Deposit recorded as returned'); });
 };
-A.rnInvoice = async (d) => { try { const x = await api('POST', `/api/rentals/${d.id}/invoice`, {}); toast(`Invoice ${x.number} created as a draft`); navigate('/invoices/view?id=' + x.invoiceId); } catch (e) { toast(e.message, true); } };
+A.rnInvoice = async (d) => { try { const x = await api('POST', `/api/rentals/${d.id}/invoice`, {}); toast(`Invoice ${x.number} created${x.draft ? ' as a draft' : ''}`); navigate('/invoices/view?id=' + x.invoiceId); } catch (e) { toast(e.message, true); } };
 A.rnCopy = async (d) => { try { const x = await api('POST', `/api/rentals/${d.id}/copy`, {}); toast(`Copied to ${x.number}`); navigate('/rentals/edit?id=' + x.id); } catch (e) { toast(e.message, true); } };
 A.rnRevise = (d) => { if (confirm('Change the terms? The client’s signature is removed, the equipment is no longer held, and they need to sign again.')) rnGo('You can edit this rental again', () => rnMove(d.id, 'revise')); };
-A.rnCancel = (d) => { if (confirm('Cancel this rental? The equipment becomes free for these dates.')) rnGo('Rental cancelled', () => rnMove(d.id, 'cancel')); };
+A.rnCancel = (d) => { const paid = rnGet(d.id).invoices.some((i) => i.paid > 0); if (confirm(`Cancel this rental? The equipment becomes free for these dates.${paid ? ' The client has already paid something. Cancelling doesn’t refund it; you can do that on the Payments page.' : ''}`)) rnGo('Rental cancelled', () => rnMove(d.id, 'cancel')); };
 A.rnDel = async (d) => { if (!confirm('Delete this rental? This can’t be undone.')) return; try { await api('DELETE', '/api/rentals/' + d.id); toast('Rental deleted'); navigate('/rentals'); } catch (e) { toast(e.message, true); } };

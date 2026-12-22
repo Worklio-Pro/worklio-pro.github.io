@@ -4794,6 +4794,7 @@ function reviewRecord(kind, doc) {
 const reviewLink = (r) => baseUrl() + '/p/review/' + r.token;
 function askForReview(kind, doc) {
   if (!tenancy.has('reviews') || !reviewSettings()[kind === 'job' ? 'afterJob' : 'afterInvoice']) return;
+  if (kind === 'invoice' && rentals.reviewLater(doc)) return;
   const c = findClient(doc.clientId); if (!c || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email || '')) return;
   const refs = reviewRefs(kind, doc); if (clientReviews().some((x) => refs.includes(x.refId) && (x.emailedAt || x.submittedAt))) return;
   const since = new Date(Date.now() - REVIEW_ASK_GAP_DAYS * 864e5).toISOString();
@@ -4809,7 +4810,7 @@ function askForReview(kind, doc) {
 const PREVIEW_NOTE = 'You’re previewing as the business, so these buttons are turned off. Your client can use them.';
 const previewOff = (html, style = '') => (html.trim() ? `<fieldset disabled class="preview-off" onclick="event.preventDefault()" style="border:0;margin:0;padding:0;min-width:0;${style}">${html}</fieldset>` : '');
 function reviewPrompt(inv, preview) {
-  if (!tenancy.has('reviews') || !reviewSettings().afterInvoice) return '';
+  if (!tenancy.has('reviews') || !reviewSettings().afterInvoice || rentals.reviewLater(inv)) return '';
   const refs = reviewRefs('invoice', inv); if (clientReviews().some((x) => refs.includes(x.refId) && x.submittedAt)) return '';
   // an eye-catching card: five big stars (each opens the review page with that rating picked) and the button. Previewing, nothing links.
   const href = preview ? '' : '/p/review/' + esc(reviewRecord('invoice', inv).token);
@@ -6956,7 +6957,7 @@ const NET_NAMES = { facebook: 'Facebook', instagram: 'Instagram', google: 'Googl
 const portalLink = (c) => { if (!c.portalToken) { c.portalToken = token(); save(); } return `${baseUrl()}/client-portal?c=${c.portalToken}`; };
 const bizAuto = require('./lib/business-automations')({ db, save, uid, token, iso, niceDate, money, findClient, tenancy, localNow, withStatus, quoteLink, quotePrice, invoiceLink, portalLink, baseUrl, renderEmail, notify, sendEmail, pushTo, jobCrew, pushTime, reviewRecord, reviewLink });
 // Equipment rentals (lib/rentals.js): only for accounts Alpha turned them on for (tenancy.lockedFeatureFor refuses the rest)
-const rentals = require('./lib/rentals')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, money, niceDate, fmtUsPhone, today: () => localNow().date, currentUser, can, renderEmail, notify, sendEmail, pushTo, usersWhoCan, baseUrl, removeSignatureFile, esc, shell, itemsTable, quoteSignBox });
+const rentals = require('./lib/rentals')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, money, niceDate, fmtUsPhone, today: () => localNow().date, currentUser, can, renderEmail, notify, sendEmail, pushTo, usersWhoCan, baseUrl, removeSignatureFile, esc, shell, itemsTable, quoteSignBox, invoiceCredits, askForReview });
 const rentalRoute = (fn, code = 200) => async (req, res) => { try { res.status(code).json(await fn(req, currentUser(req))); } catch (e) { if (!e.status) console.error('rentals:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong' }); } };
 const rentalPdf = (res, r) => { res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', `inline; filename="rental-${r.number}.pdf"`); res.end(rentals.pdf(r)); };
 app.get('/api/rentals', rentalRoute(() => rentals.list()));
