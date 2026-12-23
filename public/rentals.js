@@ -193,7 +193,7 @@ PAGES['/rentals/view'] = {
     const items = r.items.map((i) => `<tr><td><strong>${esc(i.desc)}</strong>${i.details ? `<div class="muted" style="white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td class="r">${i.qty}</td><td class="r">${money(i.price)}</td><td class="r">${money(i.qty * i.price)}</td></tr>`).join('');
     const extra = (x) => vt(esc(x.desc) + (r.invoices.some((i) => i.id === x.invoiceId) ? '' : ' <span class="badge">Not invoiced</span>'), money(x.amount));
     main.innerHTML = `<div class="head"><div><h1>Rental ${esc(r.number)}${r.title ? ` · ${esc(r.title)}` : ''}</h1><p style="margin:6px 0 0">${rnBadge(r)} <a href="/clients/view?id=${esc(r.clientId)}" data-link>${esc(c.name || 'Client')}</a></p></div>
-<div class="actions">${acts}${r.canInvoice && canDo('invoices') && planHas('invoices') ? b('rnInvoice', 'Create invoice') : ''}${b('rnDel', 'Delete', 'danger')}</div></div>${r.short && live ? `<div class="notice" role="status">Not enough equipment for these dates. ${esc(r.short)}</div>` : ''}
+<div class="actions">${acts}${planHas('sms') ? b('rnText', 'Text client') : ''}${r.canInvoice && canDo('invoices') && planHas('invoices') ? b('rnInvoice', 'Create invoice') : ''}${b('rnDel', 'Delete', 'danger')}</div></div>${r.short && live ? `<div class="notice" role="status">Not enough equipment for these dates. ${esc(r.short)}</div>` : ''}
 <div class="rn-form"><div><div class="card"><h2>Dates</h2><dl class="rn-dl">${fact('Starts', fmtDate(r.startDate))}${fact('Due back', fmtDate(r.dueDate))}${fact('Drop-off', rnLeg(r.dropoff, 'Client collects'))}${fact('Pickup', rnLeg(r.pickup, 'Client returns'))}${r.address ? fact('Used at', esc(r.address)) : ''}${r.outAt ? fact('Went out', fmtDate(r.outAt)) : ''}${r.returnedAt ? fact('Came back', fmtDate(r.returnedAt)) : ''}</dl>${live ? b('rnSched', 'Set drop-off and pickup') : ''}</div>
 <div class="card"><h2>Equipment and charges</h2><table class="vitems"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Total</th></tr></thead><tbody>${items}</tbody></table>
 <div class="vtotals">${vt('Subtotal', money(r.subtotal))}${r.discount ? vt('Discount', '-' + money(r.discount)) : ''}${vt(`Tax (${r.taxRate}%)`, money(r.tax))}${vt('<strong>Total</strong>', `<strong>${money(r.total)}</strong>`)}</div>
@@ -217,6 +217,11 @@ A.rnSend = (d) => {
   const r = rnGet(d.id); const c = byId(D.clients, r.clientId) || {};
   rnForm(`Send rental ${esc(r.number)}`, `<p>${esc(c.name || 'The client')} gets a link to see the dates and charges, read the agreement and sign it. Signing reserves the equipment.</p><label>Email<input type="email" name="to" required value="${esc(c.email || '')}"></label>`, 'Send',
     async (b) => { await api('POST', `/api/rentals/${r.id}/send`, b); rnSaved(`Sent to ${b.to}`); });
+};
+A.rnText = async (d) => {
+  const r = rnGet(d.id); const c = byId(D.clients, r.clientId) || {}; if (!phoneTexts() && !c.smsConsent) return toast(notAgreed, true);
+  let p; try { p = await api('GET', `/api/rentals/${r.id}/text`); } catch (e) { return toast(e.message, true); }
+  textPage({ title: `Text rental ${r.number}`, c, start: p.text, send: async (text, phones) => (await api('POST', `/api/rentals/${r.id}/text`, { text, phones })).results });
 };
 A.rnLink = async (d) => { const url = rnGet(d.id).link; try { await navigator.clipboard.writeText(url); toast('Link copied. The client can open it to review and sign.'); } catch (e) { prompt('Copy this link for the client:', url); } };
 A.rnSign = (d) => {
