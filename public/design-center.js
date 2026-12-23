@@ -557,26 +557,27 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
   /* sharing: comments on or off first, then by email, by text, or the link itself */
   async function share() {
     try { await flush(); if (E.dirty) throw new Error('This design hasn’t saved yet. Check your connection and try again.'); if (!d.floors.length) throw new Error('Add a plan to this design before you share it'); } catch (x) { return toast(x.message, true); }
-    const c = d.clientId ? byId(D.clients, d.clientId) : null; const S = () => d.share; let allow = !!(S() && S().comments); const noText = phoneTexts() ? '' : !c ? 'To text it, choose the client for this design first.' : !c.phone ? `To text it, add a phone number for ${c.name} first.` : c.smsConsent ? '' : notAgreed;
+    const c = d.clientId ? byId(D.clients, d.clientId) : null; const S = () => d.share; const on = { comments: !!(S() && S().comments), save: !!(S() && S().save) }; const noText = phoneTexts() ? '' : !c ? 'To text it, choose the client for this design first.' : !c.phone ? `To text it, add a phone number for ${c.name} first.` : c.smsConsent ? '' : notAgreed;
     const post = async (b) => { const r = await api('POST', `/api/designs/${d.id}/share`, { show: E.show, ...b }); d.share = r.share; cmBtn(); if (E.cm) panelDraw(); return r.draft; };
     const mb = modal('Share design', ''); const sent = (o) => { if (o.share) d.share = o.share; };
     const show = () => {
       const s = S(); const last = s && s.sent.length ? [...s.sent].reverse().filter((x, i, l) => l.findIndex((y) => y.to === x.to) === i).slice(0, 3) : [];
       mb.innerHTML = `<div class="dc-share"><p class="muted">People with the link can look at the plan and its equipment list, and see changes you make later. They can’t edit it, and they don’t see prices or notes for the crew.</p>
-<label class="sw-row"><span>Allow comments<small class="muted">They can point at a spot on the plan and write to you. You get an alert and can reply.</small></span><input type="checkbox" class="sw" id="dcAllow" ${allow ? 'checked' : ''}><i></i></label>
+<label class="sw-row"><span>Allow comments<small class="muted">They can point at a spot on the plan and write to you. You get an alert and can reply.</small></span><input type="checkbox" class="sw" data-on="comments" ${on.comments ? 'checked' : ''}><i></i></label>
+<label class="sw-row"><span>Allow saving and printing<small class="muted">They can download a picture, print the plans or save them as a PDF.</small></span><input type="checkbox" class="sw" data-on="save" ${on.save ? 'checked' : ''}><i></i></label>
 <div class="dc-sb"><button type="button" class="btn" data-sh="email">Email it</button>${planHas('sms') ? `<button type="button" class="btn" data-sh="text" ${noText ? 'disabled' : ''}>Text it</button>` : ''}<button type="button" class="btn alt" data-sh="copy">Copy link</button></div>${planHas('sms') && noText ? `<p class="muted">${esc(noText)}</p>` : ''}
 ${s ? `<input class="dc-url" readonly aria-label="Link" value="${esc(s.url)}"><p class="muted">${last.length ? `Sent to ${last.map((x) => esc(/@/.test(x.to) ? x.to : fmtUsPhone(x.to))).join(', ')} on ${dcWhen(last[0].at)}. ` : ''}${s.viewedAt ? `First opened ${dcWhen(s.viewedAt)}.` : 'Not opened yet.'}</p><button type="button" class="link-btn dc-stop" data-sh="stop">Stop sharing</button>` : ''}</div>`;
     };
     show();
-    mb.onchange = async (e) => { if (e.target.id !== 'dcAllow') return; allow = e.target.checked; if (!S()) return; try { await post({ comments: allow }); toast(allow ? 'Comments are on' : 'Comments are off'); } catch (x) { allow = !allow; e.target.checked = allow; toast(x.message, true); } };
+    mb.onchange = async (e) => { const k = e.target.dataset.on; if (!k) return; on[k] = e.target.checked; if (!S()) return; try { await post({ [k]: on[k] }); toast(`${k === 'save' ? 'Saving and printing are' : 'Comments are'} ${on[k] ? 'on' : 'off'}`); } catch (x) { on[k] = !on[k]; e.target.checked = on[k]; toast(x.message, true); } };
     mb.onclick = async (e) => {
       const u = e.target.closest('.dc-url'); if (u) return u.select(); const b = e.target.closest('[data-sh]'); if (!b) return; const k = b.dataset.sh; if (k === 'stop' && !confirm('Stop sharing this design? The link stops working for everyone who has it. Comments stay here.')) return; b.disabled = true;
       try {
         if (k === 'stop') { await post({ off: true }); toast('This design isn’t shared any more'); return show(); }
-        const dr = await post({ comments: allow });
+        const dr = await post({ ...on });
         if (k === 'copy') { show(); const i = $('.dc-url', mb); i.select(); try { await navigator.clipboard.writeText(S().url); toast('Link copied'); } catch (x) { toast('Copy the link from the box'); } return; }
         if (k === 'text') { closeModal(); return textPage({ title: 'Text this design', c, start: dr.text, stay: true, send: async (text, phones) => { const r = await api('POST', `/api/designs/${d.id}/text`, { text, phones }); sent(r); return r.results; } }); }
-        const m = modal('Email this design', `<form><label>To<input name="to" type="text" inputmode="email" autocomplete="off" required value="${esc((c && c.email) || '')}" placeholder="name@example.com"></label><label>Subject<input name="subject" maxlength="200" required value="${esc(dr.subject)}"></label><label>Message<textarea name="message" rows="5" maxlength="4000" required>${esc(dr.message)}</textarea></label><p class="muted">A button that opens the design goes under your message.${allow ? ' Comments are on.' : ''} Separate several addresses with commas.</p><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Send email</button></div></form>`);
+        const m = modal('Email this design', `<form><label>To<input name="to" type="text" inputmode="email" autocomplete="off" required value="${esc((c && c.email) || '')}" placeholder="name@example.com"></label><label>Subject<input name="subject" maxlength="200" required value="${esc(dr.subject)}"></label><label>Message<textarea name="message" rows="5" maxlength="4000" required>${esc(dr.message)}</textarea></label><p class="muted">A button that opens the design goes under your message.${on.comments ? ' Comments are on.' : ''} Separate several addresses with commas.</p><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Send email</button></div></form>`);
         const f = $('form', m); if (!f.elements.to.value) f.elements.to.focus();
         f.addEventListener('submit', async (ev) => {
           ev.preventDefault(); const go = $('.foot .btn:not(.alt)', f); go.disabled = true;
@@ -691,13 +692,14 @@ function dcSheetRows(f) {
   for (const s of f.shapes) if (s.t !== 'wall') row(s.t + s.k, dcSet(s)[0], dcSet(s)[1], s.t === 'run' ? 'ft' : 'sq ft').q += s.t === 'run' ? dcLen(s.pts) * f.ft : dcArea(s.pts) * f.ft * f.ft;
   return [...T.values()];
 }
+const dcSay = (E, k) => (E.d.words && E.d.words[k]) || k; // in the client's language on a shared design
 async function dcSheet(E, f) {
   const k = Math.min(2, 2400 / Math.max(f.w, f.h)); const W = Math.round(f.w * k); const H = Math.round(f.h * k); const u = Math.max(W, H) / 1300; const free = E.d.free; const rows = free ? [] : dcSheetRows(f);
   const cols = W > 1000 * u ? 2 : 1; const cw = W / cols; const rh = 26 * u; const top = 74 * u; const foot = rows.length ? Math.ceil(rows.length / cols) * rh + 34 * u : (free ? 40 : 20) * u; const [c, x] = dcCanvas(W, top + H + foot);
   const font = (s, b) => { x.font = `${b ? 700 : 400} ${s * u}px ${DC_FONT}`; }; const clip = (t, w) => { if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
   const cl = E.d.clientId && byId(D.clients, E.d.clientId); x.fillStyle = '#0f172a'; font(24, 1); x.fillText(clip(E.d.name + (E.d.floors.length > 1 ? ` · ${f.name}` : ''), W * 0.62), 20 * u, 34 * u);
   font(14); x.fillStyle = '#475569'; x.fillText(clip([cl && cl.name, E.d.address].filter(Boolean).join(' · '), W * 0.62), 20 * u, 57 * u);
-  x.textAlign = 'right'; x.fillText(clip(company.name || '', W * 0.32), W - 20 * u, 34 * u); x.fillText(f.scaled ? `Plan is ${dcFt(f.w * f.ft)} wide` : 'Not to scale', W - 20 * u, 57 * u); x.textAlign = 'left';
+  x.textAlign = 'right'; x.fillText(clip(company.name || '', W * 0.32), W - 20 * u, 34 * u); x.fillText(f.scaled ? dcSay(E, 'Plan is {width} wide').replace('{width}', dcFt(f.w * f.ft)) : dcSay(E, 'Not to scale'), W - 20 * u, 57 * u); x.textAlign = 'left';
   if (f.bg) x.drawImage(await dcImg(f.bg), 0, top, W, H);
   const s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${f.w} ${f.h}">${f.bg ? '' : dcGrid(f, 'g')}${dcMarkup(f, u / k, E.show, { m: new Map() }, null)}</svg>`; x.drawImage(await dcImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s)), 0, top, W, H);
   rows.forEach((r, i) => {
@@ -711,11 +713,11 @@ async function dcSheet(E, f) {
 async function dcExport(E, print) {
   const f = E.d.floors[E.fi]; if (!f) throw new Error('Choose what you’re drawing on first');
   if (!print) {
-    const c = await dcSheet(E, f); const b = await new Promise((ok) => { c.toBlob(ok, 'image/png'); }); if (!b) throw new Error('The picture couldn’t be made');
+    const c = await dcSheet(E, f); const b = await new Promise((ok) => { c.toBlob(ok, 'image/png'); }); if (!b) throw new Error(dcSay(E, 'The picture couldn’t be made'));
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ((E.d.name + (E.d.floors.length > 1 ? ' ' + f.name : '')).replace(/[^\w -]+/g, '').trim() || 'design') + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3); return;
   }
-  const w = window.open('', '_blank'); if (!w) throw new Error('Your browser blocked the print window. Allow pop-ups for this site and try again.');
-  w.document.write(`<!doctype html><title>${esc(E.d.name)}</title><style>@page{margin:10mm}body{margin:0}img{display:block;max-width:100%;max-height:96vh;margin:0 auto;page-break-after:always}img:last-child{page-break-after:auto}p{font:16px system-ui;padding:20px}</style><p>Getting your design ready…</p>`);
+  const w = window.open('', '_blank'); if (!w) throw new Error(dcSay(E, 'Your browser blocked the print window. Allow pop-ups for this site and try again.'));
+  w.document.write(`<!doctype html><title>${esc(E.d.name)}</title><style>@page{margin:10mm}body{margin:0}img{display:block;max-width:100%;max-height:96vh;margin:0 auto;page-break-after:always}img:last-child{page-break-after:auto}p{font:16px system-ui;padding:20px}</style><p>${esc(dcSay(E, 'Getting your design ready…'))}</p>`);
   try {
     const imgs = []; for (const x of E.d.floors) imgs.push((await dcSheet(E, x)).toDataURL('image/jpeg', 0.92));
     w.document.body.innerHTML = imgs.map((s) => `<img src="${s}" alt="">`).join(''); await Promise.all([...w.document.images].map((i) => i.decode().catch(() => {}))); w.focus(); w.print();

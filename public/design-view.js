@@ -10,7 +10,7 @@ const ICONS = {}; const PAGES = {}; const A = {}; const D = { clients: [] }; con
 function toast(msg, err) { const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; $('#toast').appendChild(t); setTimeout(() => t.remove(), err ? 6000 : 3200); }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const V = window.DCV; const T = (k) => V.words[k] || k; DE = window.DesignEquipment.apply(V.settings); dcE = { d: V };
+  const V = window.DCV; const T = (k) => V.words[k] || k; DE = window.DesignEquipment.apply(V.settings); dcE = { d: V }; company.name = V.company;
   const main = $('#main'); const touch = matchMedia('(pointer:coarse)').matches; const show = { ...DE.DEFAULTS.show, ...(V.show || {}) }; const cache = { m: new Map() };
   const E = { fi: 0, z: 1, tx: 0, ty: 0, open: '', adding: '', spot: null, reply: '', text: {} }; // adding: '' | 'spot' (choosing where) | 'form'
   let me = ''; try { me = localStorage.getItem('dcvName') || ''; } catch (e) { /* private window */ }
@@ -21,6 +21,11 @@ document.addEventListener('DOMContentLoaded', () => {
 <label class="dcv-cov"><input type="checkbox" ${show.cover ? 'checked' : ''}>${esc(T('Coverage'))}</label><div class="dc-zm">${zb('in', 'plus', 'Zoom in')}${zb('out', 'minus', 'Zoom out')}${zb('fit', 'fit', 'Fit the plan')}</div></div><aside class="dcv-side"></aside>`;
   const svg = $('.dc-svg', main); const vp = $('.vp', svg); const side = $('.dcv-side', main); const tip = $('.dc-tip', main); const F = () => V.floors[E.fi];
   $('.dcv-cov', main).hidden = !V.floors.some((f) => f.items.some((i) => !i.hide && dcKind(i.k).o.cov));
+
+  if (V.save) { // the business lets them keep a copy: this plan as a picture, or every plan printed
+    const box = document.createElement('div'); box.className = 'dcv-save'; box.innerHTML = [['png', 'Download picture'], ['print', 'Print or save as PDF']].map(([k, l]) => `<button type="button" class="btn alt" data-k="${k}">${esc(T(l))}</button>`).join(''); $('.dcv-top').appendChild(box);
+    box.addEventListener('click', async (e) => { const b = e.target.closest('[data-k]'); if (!b) return; b.disabled = true; try { await dcExport({ d: V, fi: E.fi, show }, b.dataset.k === 'print'); } catch (x) { toast(x.message, true); } b.disabled = false; });
+  }
 
   let raf = 0; let bgKey = -1; const paint = () => { if (!raf) raf = requestAnimationFrame(draw); };
   function draw() {
