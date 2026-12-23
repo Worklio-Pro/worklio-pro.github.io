@@ -183,17 +183,28 @@ function rnPayNote(r) {
   if (!r.pay) return ''; const signed = ['approved', 'out', 'returned'].includes(r.status); if (r.status === 'cancelled') return '';
   return !signed ? '<p>Full payment before the rental. The invoice is made when the client signs.</p>' : r.pay.due > 0 ? `<p><strong>${money(r.pay.due)}</strong> still owed${r.status === 'approved' ? ' before the equipment goes out' : ''}.${r.pay.invoiceId ? ' Open the invoice to record a payment.' : ''}</p>` : '<p>Paid in full.</p>';
 }
+// the ... menu: everything besides the next step and Edit, laid out like the quote's
+function rnMenu(r, { open, live }) {
+  const b = (act, icon, label) => `<button type="button" class="mi" data-act="${act}" data-id="${r.id}">${icon}${label}</button>`;
+  const groups = [
+    [r.status === 'sent' ? b('rnSend', QM.email, 'Send again') : '', open ? b('rnSign', QM.sign, 'Sign here') : '', planHas('sms') ? b('rnText', QM.text, 'Text client') : ''],
+    [`<a class="mi" href="${esc(r.signedCopy || `/api/rentals/${r.id}/pdf`)}" target="_blank" rel="noopener">${QM.pdf}${r.signedCopy ? 'Signed copy (PDF)' : 'PDF'}</a>`, live ? b('rnLink', RN_LINK, 'Copy client link') : '', b('rnCopy', QM.copy, 'Make a copy')],
+    [open || r.status === 'approved' ? b('rnCancel', QM.declined, 'Cancel rental') : '', b('rnDel', QM.trash, 'Delete')],
+  ];
+  return `<details class="menu more-menu">${MORE_SUM}<div class="menu-list">${groups.map((g) => g.join('')).filter(Boolean).join('<hr class="mi-sep">')}</div></details>`;
+}
+const RN_LINK = QI('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>');
 PAGES['/rentals/view'] = {
   title: 'Rental',
   async render(main) {
     await rnLoad(); const r = rnGet(qp('id')); if (!r) { main.innerHTML = '<div class="card"><h1>Rental not found</h1><p><a href="/rentals" data-link>All rentals</a></p></div>'; return; }
     const c = byId(D.clients, r.clientId) || {}; const open = ['draft', 'sent', 'declined'].includes(r.status); const live = !['returned', 'cancelled'].includes(r.status); const s = r.signature; const b = (act, l, cls) => rnBtn(act, r.id, l, cls);
-    const acts = open ? b('rnSend', r.status === 'sent' ? 'Send again' : 'Send to client', '') + b('rnSign', 'Sign here') + b('rnEdit', 'Edit') : (r.status === 'approved' ? b('rnOut', 'Mark out', '') : r.status === 'out' ? b('rnReturn', 'Check in', '') + b('rnExtend', 'Extend') : '') + b('rnEdit', 'Edit');
+    const acts = open ? (r.status === 'sent' ? '' : b('rnSend', 'Send to client', '')) + b('rnEdit', 'Edit') : (r.status === 'approved' ? b('rnOut', 'Mark out', '') : r.status === 'out' ? b('rnReturn', 'Check in', '') + b('rnExtend', 'Extend') : '') + b('rnEdit', 'Edit');
     const fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`; const notes = [['For the client', r.notes], ['Condition going out', r.outNotes], ['Condition coming back', r.returnNotes]].filter((x) => x[1]);
     const items = r.items.map((i) => `<tr><td><strong>${esc(i.desc)}</strong>${i.details ? `<div class="muted" style="white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td class="r">${i.qty}</td><td class="r">${money(i.price)}</td><td class="r">${money(i.qty * i.price)}</td></tr>`).join('');
     const extra = (x) => vt(esc(x.desc) + (r.invoices.some((i) => i.id === x.invoiceId) ? '' : ' <span class="badge">Not invoiced</span>'), money(x.amount));
     main.innerHTML = `<div class="head"><div><h1>Rental ${esc(r.number)}${r.title ? ` · ${esc(r.title)}` : ''}</h1><p style="margin:6px 0 0">${rnBadge(r)} <a href="/clients/view?id=${esc(r.clientId)}" data-link>${esc(c.name || 'Client')}</a></p></div>
-<div class="actions">${acts}${planHas('sms') ? b('rnText', 'Text client') : ''}${r.canInvoice && canDo('invoices') && planHas('invoices') ? b('rnInvoice', 'Create invoice') : ''}${b('rnDel', 'Delete', 'danger')}</div></div>${r.short && live ? `<div class="notice" role="status">Not enough equipment for these dates. ${esc(r.short)}</div>` : ''}
+<div class="actions rn-acts">${acts}${r.canInvoice && canDo('invoices') && planHas('invoices') ? b('rnInvoice', 'Create invoice') : ''}${rnMenu(r, { open, live })}</div></div>${r.short && live ? `<div class="notice" role="status">Not enough equipment for these dates. ${esc(r.short)}</div>` : ''}
 <div class="rn-form"><div><div class="card"><h2>Dates</h2><dl class="rn-dl">${fact('Starts', fmtDate(r.startDate))}${fact('Due back', fmtDate(r.dueDate))}${fact('Drop-off', rnLeg(r.dropoff, 'Client collects'))}${fact('Pickup', rnLeg(r.pickup, 'Client returns'))}${r.address ? fact('Used at', esc(r.address)) : ''}${r.outAt ? fact('Went out', fmtDate(r.outAt)) : ''}${r.returnedAt ? fact('Came back', fmtDate(r.returnedAt)) : ''}</dl>${live ? b('rnSched', 'Set drop-off and pickup') : ''}</div>
 <div class="card"><h2>Equipment and charges</h2><table class="vitems"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Total</th></tr></thead><tbody>${items}</tbody></table>
 <div class="vtotals">${vt('Subtotal', money(r.subtotal))}${r.discount ? vt('Discount', '-' + money(r.discount)) : ''}${vt(`Tax (${r.taxRate}%)`, money(r.tax))}${vt('<strong>Total</strong>', `<strong>${money(r.total)}</strong>`)}</div>
@@ -202,7 +213,6 @@ ${notes.length ? `<div class="card"><h2>Notes</h2>${notes.map(([h, t]) => `<h3>$
 <div class="card"><h2>Rental agreement</h2>${s ? `<p>Signed by ${esc(s.name)} on ${fmtDate(s.signedAt.slice(0, 10))}${s.via === 'online' ? ', online' : s.collectedBy ? `, with ${esc(s.collectedBy)}` : ''}</p><img class="sig-img" src="${esc(s.file)}" alt="Signature of ${esc(s.name)}">` : '<p class="muted">Not signed yet.</p>'}<details><summary>Read the agreement</summary><p class="vtext">${esc((s && s.agreement) || rnAgreement(r))}</p></details></div></div>
 <div><div class="card"><h2>Security deposit</h2>${rnDepositCard(r, b)}</div>
 <div class="card"><h2>Invoices</h2>${rnPayNote(r)}${r.takes ? `<p>Accepts ${esc(r.takes)}</p>` : ''}${r.invoices.map((i) => `<p><a href="/invoices/view?id=${i.id}" data-link>${esc(i.number)}</a> · ${money(i.total)} · ${esc(i.status)}</p>`).join('') || (r.pay && open ? '' : '<p class="muted">None yet. Create one once the rental is signed; the client can pay it online.</p>')}</div>
-<div class="card rn-more"><h2>More</h2><a class="btn alt" href="${esc(r.signedCopy || `/api/rentals/${r.id}/pdf`)}" target="_blank" rel="noopener">${r.signedCopy ? 'Signed copy (PDF)' : 'PDF'}</a>${live ? b('rnLink', 'Copy client link') : ''}${b('rnCopy', 'Make a copy')}${open || r.status === 'approved' ? b('rnCancel', 'Cancel rental') : ''}</div>
 <div class="card"><h2>History</h2><ul class="rn-log">${r.log.map((x) => `<li>${esc(x.text)}<div class="muted">${fmtDate(ymd(new Date(x.at)))}${x.by ? ` · ${esc(x.by)}` : ''}</div></li>`).join('')}</ul></div></div></div>`;
   },
 };
