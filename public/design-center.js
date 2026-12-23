@@ -560,17 +560,18 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
     const c = d.clientId ? byId(D.clients, d.clientId) : null; const S = () => d.share; const on = { comments: !!(S() && S().comments), save: !!(S() && S().save) }; const noText = phoneTexts() ? '' : !c ? 'To text it, choose the client for this design first.' : !c.phone ? `To text it, add a phone number for ${c.name} first.` : c.smsConsent ? '' : notAgreed;
     const post = async (b) => { const r = await api('POST', `/api/designs/${d.id}/share`, { show: E.show, ...b }); d.share = r.share; cmBtn(); if (E.cm) panelDraw(); return r.draft; };
     const mb = modal('Share design', ''); const sent = (o) => { if (o.share) d.share = o.share; };
+    const opt = (k, name, text) => `<label class="sw-row"><span>${name} <button type="button" class="est-i" data-info aria-expanded="false" aria-label="What is ${name}?" title="What is ${name}?">i</button><small class="muted" hidden>${text}</small></span><input type="checkbox" class="sw" data-on="${k}" ${on[k] ? 'checked' : ''}><i></i></label>`;
     const show = () => {
       const s = S(); const last = s && s.sent.length ? [...s.sent].reverse().filter((x, i, l) => l.findIndex((y) => y.to === x.to) === i).slice(0, 3) : [];
       mb.innerHTML = `<div class="dc-share"><p class="muted">People with the link can look at the plan and its equipment list, and see changes you make later. They can’t edit it, and they don’t see prices or notes for the crew.</p>
-<label class="sw-row"><span>Allow comments<small class="muted">They can point at a spot on the plan and write to you. You get an alert and can reply.</small></span><input type="checkbox" class="sw" data-on="comments" ${on.comments ? 'checked' : ''}><i></i></label>
-<label class="sw-row"><span>Allow saving and printing<small class="muted">They can download a picture, print the plans or save them as a PDF.</small></span><input type="checkbox" class="sw" data-on="save" ${on.save ? 'checked' : ''}><i></i></label>
+${opt('comments', 'Allow comments', 'They can point at a spot on the plan and write to you. You get an alert and can reply.')}${opt('save', 'Allow saving and printing', 'They can download a picture, print the plans or save them as a PDF.')}
 <div class="dc-sb"><button type="button" class="btn" data-sh="email">Email it</button>${planHas('sms') ? `<button type="button" class="btn" data-sh="text" ${noText ? 'disabled' : ''}>Text it</button>` : ''}<button type="button" class="btn alt" data-sh="copy">Copy link</button></div>${planHas('sms') && noText ? `<p class="muted">${esc(noText)}</p>` : ''}
 ${s ? `<input class="dc-url" readonly aria-label="Link" value="${esc(s.url)}"><p class="muted">${last.length ? `Sent to ${last.map((x) => esc(/@/.test(x.to) ? x.to : fmtUsPhone(x.to))).join(', ')} on ${dcWhen(last[0].at)}. ` : ''}${s.viewedAt ? `First opened ${dcWhen(s.viewedAt)}.` : 'Not opened yet.'}</p><button type="button" class="link-btn dc-stop" data-sh="stop">Stop sharing</button>` : ''}</div>`;
     };
     show();
     mb.onchange = async (e) => { const k = e.target.dataset.on; if (!k) return; on[k] = e.target.checked; if (!S()) return; try { await post({ [k]: on[k] }); toast(`${k === 'save' ? 'Saving and printing are' : 'Comments are'} ${on[k] ? 'on' : 'off'}`); } catch (x) { on[k] = !on[k]; e.target.checked = on[k]; toast(x.message, true); } };
     mb.onclick = async (e) => {
+      const q = e.target.closest('[data-info]'); if (q) { e.preventDefault(); const p = q.nextElementSibling; p.hidden = !p.hidden; q.setAttribute('aria-expanded', !p.hidden); return; }
       const u = e.target.closest('.dc-url'); if (u) return u.select(); const b = e.target.closest('[data-sh]'); if (!b) return; const k = b.dataset.sh; if (k === 'stop' && !confirm('Stop sharing this design? The link stops working for everyone who has it. Comments stay here.')) return; b.disabled = true;
       try {
         if (k === 'stop') { await post({ off: true }); toast('This design isn’t shared any more'); return show(); }
