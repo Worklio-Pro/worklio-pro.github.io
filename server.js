@@ -2088,7 +2088,7 @@ app.post('/api/auth/hours', (req, res) => {
   st.hours = hours; save(); res.json(profileOf(u));
 });
 // ---- push notifications (Gear → Preferences): each login picks what it gets; each browser or phone it turns them on for is saved on the login ----
-const PUSH_KINDS = ['overview', 'schedule', 'clock', 'request', 'booking', 'quoteViewed', 'quoteChanges', 'quoteApproved', 'textReply', 'review', 'automation', 'jobPost'];
+const PUSH_KINDS = ['overview', 'schedule', 'clock', 'request', 'booking', 'quoteViewed', 'quoteChanges', 'quoteApproved', 'textReply', 'review', 'automation', 'jobPost', 'designComment'];
 const pushPrefs = (u) => Object.fromEntries(PUSH_KINDS.map((k) => [k, !u.pushPrefs || u.pushPrefs[k] !== false]));
 const isOwnerOrAdmin = (u) => u.role === 'owner' || u.role === 'admin';
 // never throws: a notification must not get in the way of the work that caused it. A subscription the browser has dropped is forgotten.
@@ -6996,7 +6996,7 @@ app.post('/p/rental/:token/sign', rentalPage((req, res, r) => {
 app.post('/p/rental/:token/decline', rentalPage((req, res, r) => { rentals.decline(r); res.redirect(`/p/rental/${r.token}`); }));
 
 // Design Center (lib/design-center.js): equipment placed on a blueprint or map, and a draft quote from it
-const designs = require('./lib/design-center')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, iso, can, placeAddresses, placeOf });
+const designs = require('./lib/design-center')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, iso, can, placeAddresses, placeOf, notify, renderEmail, sendEmail, pushTo, usersWhoCan, baseUrl, shortLink, inClientLang, tx, i18n, humanCheck, phoneTexts, poweredBy, esc });
 const designRoute = (fn, code = 200) => async (req, res) => { try { res.status(code).json(await fn(req, currentUser(req))); } catch (e) { if (!e.status) console.error('design center:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong', ...(e.status === 409 ? { stale: true } : {}) }); } };
 app.get('/api/designs', designRoute((req, u) => designs.list(u)));
 app.get('/api/designs/place', designRoute((req) => designs.place(req.query.address)));
@@ -7010,6 +7010,14 @@ app.put('/api/designs/:id', designRoute((req, u) => designs.update(req.params.id
 app.post('/api/designs/:id/copy', designRoute((req, u) => designs.copy(req.params.id, u), 201));
 app.post('/api/designs/:id/quote', designRoute((req, u) => designs.quote(req.params.id, u), 201));
 app.delete('/api/designs/:id', designRoute((req, u) => designs.remove(req.params.id, u)));
+// sharing it with the client: a view-only link, sent by email or text, with comments when the switch is on
+app.post('/api/designs/:id/share', designRoute((req, u) => designs.share(req.params.id, req.body, u)));
+app.post('/api/designs/:id/email', designRoute((req, u) => designs.email(req.params.id, req.body || {}, u)));
+app.post('/api/designs/:id/text', designRoute((req, u) => designs.text(req.params.id, ownText(req), textPhones(req, findClient(designs.one(req.params.id, u).clientId)), u)));
+app.post('/api/designs/:id/comments', designRoute((req, u) => designs.comment(req.params.id, req.body, u)));
+const designPage = (fn) => (req, res) => { const d = designs.byToken(req.params.token); i18n.run(d ? langFor(d.clientId) : 'en', () => fn(req, res, d)); };
+app.get('/p/design/:token', designPage((req, res, d) => { if (!d) return res.status(404).send(shell('Not found', '<h1>This design isn’t shared any more</h1><p class="muted">Ask the business to send you a new link.</p>')); if (!currentUser(req)) designs.seen(d); res.setHeader('Cache-Control', 'no-store'); res.send(designs.page(d)); }));
+app.post('/p/design/:token/comments', designPage((req, res, d) => { if (!d) return res.status(404).json({ error: tx('This design isn’t shared any more') }); try { res.json(designs.clientComment(d, req.body, req.ip)); } catch (e) { if (!e.status) console.error('design comment:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : tx('Something went wrong. Please try again.') }); } }));
 // Snap to quote (lib/snap-quote.js): a draft quote from job site photos and the tech's notes
 const snapQuote = require('./lib/snap-quote')({ db, save, uid, tenancy, aiClient, saveNoteFiles, computeTotals, nextNumber, token, iso, findClient });
 app.get('/api/snap-quote', (req, res) => res.json(snapQuote.status()));

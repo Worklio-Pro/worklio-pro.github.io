@@ -1765,7 +1765,7 @@ ${why ? `<div class="notice">${why}</div>` : ''}${mField('Message', `<textarea n
 }
 // every text sent by hand shows first, so the wording can be changed: a reminder, On my way, a site visit's details.
 // start: the server's wording (preview); send(text, phones) posts it and returns the notify() results. Phones get the full page, computers a box
-function textPage({ title, c, start, again = false, send, done }) {
+function textPage({ title, c, start, again = false, send, done, stay = false }) { // stay: don't draw the page again behind it
   const btnLabel = again ? 'Resend Text' : 'Send Text';
   let f; let close;
   if (isPhone()) {
@@ -1787,7 +1787,7 @@ function textPage({ title, c, start, again = false, send, done }) {
     const b = $('.ms-save', f); b.disabled = true; let rs;
     try { rs = [].concat(await send(text, to) || []); } catch (err) { b.disabled = false; return toast(err.message, true); }
     if (rs.length && rs.every((x) => x.status === 'failed')) { b.disabled = false; return toast(rs[0].detail || 'The text wasn’t sent', true); }
-    close(); if (done) done(rs); refresh(); textSent(rs);
+    close(); if (done) done(rs); if (!stay) refresh(); textSent(rs);
   });
 }
 // "Leave this form?" over a phone page that would lose what's typed: Cancel stays, Leave closes it

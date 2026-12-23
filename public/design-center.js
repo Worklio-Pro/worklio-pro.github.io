@@ -12,6 +12,7 @@ const DC_IC = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', full: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>', upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>', grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/>', chat: '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', tag: '<path d="M20 12l-8 8-9-9V3h8z"/><path d="M7.5 7.5h.01"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const DC_FONT = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
@@ -30,7 +31,7 @@ PAGES['/design-center'] = {
       const who = d.clientId && byId(D.clients, d.clientId) ? clientName(d.clientId) : '';
       return `<article class="card dcl"><a href="/design-center/edit?id=${d.id}" data-link class="dcl-pic" aria-label="Open ${esc(d.name)}">${d.thumb ? `<img src="${esc(d.thumb)}" alt="" loading="lazy">` : svgIcon(DC_IC.grid, 40)}</a>
 <div class="dcl-b"><a href="/design-center/edit?id=${d.id}" data-link class="dcl-n">${esc(d.name)}</a><span class="muted">${esc([who, d.address].filter(Boolean).join(' · ')) || 'No client yet'}</span>
-<span class="muted">${d.items} item${d.items === 1 ? '' : 's'}${d.floors > 1 ? ` on ${d.floors} plans` : ''} · Edited ${dcWhen(d.updatedAt)}</span></div>
+<span class="muted">${d.items} item${d.items === 1 ? '' : 's'}${d.floors > 1 ? ` on ${d.floors} plans` : ''} · Edited ${dcWhen(d.updatedAt)}${d.shared ? ' · Shared' : ''}</span>${d.newComments ? `<a class="dcl-c" href="/design-center/edit?id=${d.id}&comments=1" data-link>${d.newComments} new comment${d.newComments === 1 ? '' : 's'}</a>` : ''}</div>
 <div class="dcl-a">${d.quote ? `<a class="btn alt sm" href="/quotes/view?id=${d.quote.id}" data-link>Quote ${esc(d.quote.number)}</a>` : '<span></span>'}<span><button type="button" class="icon-btn" data-act="dcCopy" data-id="${d.id}" title="Make a copy" aria-label="Make a copy of ${esc(d.name)}">${svgIcon(DC_IC.copy, 17)}</button>${d.canDelete ? `<button type="button" class="icon-btn" data-act="dcDelete" data-id="${d.id}" data-name="${esc(d.name)}" title="Delete" aria-label="Delete ${esc(d.name)}">${svgIcon(DC_IC.trash, 17)}</button>` : ''}</span></div></article>`;
     };
     const rows = () => {
@@ -154,6 +155,10 @@ function dcMarkup(f, u, show, cache, sel) {
 // the blank grid: a light line every foot, a darker one every 5
 const dcGrid = (f, id) => { const p = 1 / f.ft; return `<defs><pattern id="${id}" width="${p * 5}" height="${p * 5}" patternUnits="userSpaceOnUse"><path d="${[1, 2, 3, 4].map((n) => `M${p * n} 0V${p * 5}M0 ${p * n}H${p * 5}`).join('')}" stroke="#e2e8f0" stroke-width="${p / 24}" fill="none"/><path d="M0 0V${p * 5}M0 0H${p * 5}" stroke="#cbd5e1" stroke-width="${p / 9}" fill="none"/></pattern></defs><rect width="${f.w}" height="${f.h}" fill="#fff"/><rect width="${f.w}" height="${f.h}" fill="url(#${id})"/>`; };
 
+// comments on the plan: numbered pins, the same numbers as in the list beside it. The ones that are done show only while they're open
+const dcPin = (c, u, t, on, id = '') => `<g ${id ? `data-c="${id}"` : 'pointer-events="none"'} transform="translate(${c.x} ${c.y}) scale(${u})" style="cursor:pointer"><path d="M0 0C-4 -9 -14 -13 -14 -24a14 14 0 1 1 28 0C14 -13 4 -9 0 0Z" fill="${on ? '#2563eb' : '#0f172a'}" stroke="#fff" stroke-width="2"/><text y="-19.5" text-anchor="middle" font-family="${DC_FONT}" font-size="13" font-weight="700" fill="#fff">${t}</text></g>`;
+const dcPins = (list, floor, u, open) => (list || []).map((c, n) => (c.floor === floor && (!c.done || c.id === open) ? dcPin(c, u, n + 1, c.id === open, c.id) : '')).join('');
+
 /* ----- the editor ----- */
 PAGES['/design-center/edit'] = {
   title: 'Design',
@@ -167,7 +172,7 @@ PAGES['/design-center/edit'] = {
 
 function dcOpen(main, d) {
   DE = window.DesignEquipment.apply(d.settings); const first = (t) => { const k = DE.DEFAULTS[t]; const L = dcOn(t); return DE.OFF[t][k] && L.length ? L[0][0] : k; };
-  const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: first('wall'), run: first('run'), area: first('area') }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: dcShown(), grp: 'all', q: '', dirty: false };
+  const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: first('wall'), run: first('run'), area: first('area') }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: dcShown(), grp: 'all', q: '', dirty: false, cm: false, open: '', reply: '', text: '' };
   const usable = (t) => !dcTypes(t) || dcOn(t).length > 0; // every kind of wall, run or area turned off: no such tool
   const ib = (k, ic, l, cls = '') => `<button type="button" class="dc-ib ${cls}" data-dc="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 18)}</button>`;
   main.innerHTML = `<div class="dc" id="dc"><header class="dc-top"><a class="dc-back" ${d.free ? 'href="/tools/design-center" title="About this tool" aria-label="About this tool"' : 'href="/design-center" data-link title="All designs" aria-label="All designs"'}>${svgIcon(ICONS.back, 20)}</a>
@@ -175,6 +180,7 @@ function dcOpen(main, d) {
 <span class="dc-sp"></span>${ib('undo', DC_IC.undo, 'Undo')}${ib('redo', DC_IC.redo, 'Redo')}
 <details class="menu dc-show"><summary class="dc-ib" title="Show and hide" aria-label="Show and hide">${svgIcon(DC_IC.eye, 18)}</summary><div class="menu-list">${[['cover', 'Coverage and direction'], ['walls', 'Walls'], ['runs', 'Runs and areas'], ['labels', 'Labels']].map(([k, l]) => `<label><input type="checkbox" data-show="${k}" ${E.show[k] ? 'checked' : ''}>${l}</label>`).join('')}</div></details>
 ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
+${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" title="Comments" aria-label="Comments" hidden></button><button type="button" class="btn alt dc-sh" data-dc="share">${svgIcon(DC_IC.share, 16)}Share</button>`}
 <details class="menu dc-exp"><summary class="btn alt">Export</summary><div class="menu-list"><button type="button" class="mi" data-dc="png">Download picture</button><button type="button" class="mi" data-dc="print">Print or save as PDF</button></div></details>
 <button type="button" class="btn ${d.free ? 'alt ' : ''}dc-lb" data-dc="list" aria-label="Equipment list">${svgIcon(DC_IC.list, 17)}<span>Equipment list</span></button>${d.free ? '<button type="button" class="btn dc-up" data-dc="quote">Make it a quote</button><a class="dc-login" href="/sign-in?next=%2Fdesign-center">Log in</a>' : ''}</header>
 <div class="dc-mid"><aside class="dc-pal" aria-label="Equipment"><div class="dc-ph"><input type="search" placeholder="Search equipment" aria-label="Search equipment">${ib('pal', DC_IC.x, 'Close equipment', 'dc-pc')}</div><select aria-label="Type of equipment"><option value="all">All equipment</option>${Object.entries(DE.GROUPS).filter(([k, g]) => !g[2] && (k !== 'price' || d.catalog.length)).map(([k, [n]]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select><div class="dc-pl"></div>${dcCanSet() ? '<a class="dc-ps" href="/settings/design-center" data-link>Choose what shows here</a>' : ''}</aside>
@@ -250,7 +256,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     if (!f) { bg.innerHTML = ''; wd.innerHTML = ''; ov.innerHTML = ''; bgKey = ''; return; }
     vp.setAttribute('transform', `translate(${E.tx} ${E.ty}) scale(${E.z})`); const u = 1 / E.z;
     const k = [f.id, f.bg, f.w, f.h, f.bg ? '' : f.ft].join('|'); if (k !== bgKey) { bgKey = k; bg.innerHTML = f.bg ? `<rect width="${f.w}" height="${f.h}" fill="#fff"/><image href="${esc(f.bg)}" width="${f.w}" height="${f.h}" preserveAspectRatio="none"/>` : dcGrid(f, 'dcgrid'); }
-    wd.innerHTML = dcMarkup(f, u, E.show, E.cache, E.sel); ov.innerHTML = overlay(f, u);
+    wd.innerHTML = dcMarkup(f, u, E.show, E.cache, E.sel); ov.innerHTML = overlay(f, u) + dcPins(d.comments, f.id, u, E.open);
   }
   const dot = (p, u, extra = '', r = 5) => `<circle cx="${p[0]}" cy="${p[1]}" r="${r * u}" fill="#fff" stroke="#2563eb" stroke-width="${2 * u}" ${extra}/>`;
   const tag = (x, y, t, u) => `<g transform="translate(${x} ${y}) scale(${u})" pointer-events="none"><rect x="${-t.length * 3.8 - 8}" y="-12" width="${t.length * 7.6 + 16}" height="24" rx="6" fill="#0f172a"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">${esc(t)}</text></g>`;
@@ -340,6 +346,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     if (!F() || e.button > 1) return; svg.focus({ preventScroll: true }); svg.setPointerCapture(e.pointerId); ptr.set(e.pointerId, e); const p = at(e);
     if (ptr.size === 2) { if (g && g.undo) step(E.undo, []); g = { m: 'pinch', ...pair() }; E.box = null; return; }
     if (ptr.size > 2) return; const base = { sx: e.clientX, sy: e.clientY, p, tx: E.tx, ty: E.ty, moved: false };
+    const pin = E.tool === 'select' && !e.button && e.target.closest('[data-c]'); if (pin) { g = null; return DO.comments(null, pin.dataset.c); }
     if (E.tool !== 'select' || e.button === 1 || E.space) { g = { ...base, m: 'pan', tap: e.button === 0 && !E.space && E.tool !== 'select' }; return; }
     const h = e.target.closest('[data-rot],[data-v]'); const hit = e.target.closest('[data-i],[data-s]');
     if (h) { const id = [...E.sel][0]; g = h.dataset.rot ? { ...base, m: 'rot', i: item(id) } : { ...base, m: 'vert', s: shape(id), n: +h.dataset.v }; return; }
@@ -458,9 +465,25 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     return o.join('') + acts;
   }
   function panelDraw() {
-    const ids = [...E.sel]; const top = side.scrollTop; if (!F() || (!ids.length && !E.list)) { side.hidden = true; side.innerHTML = ''; return reveal(); }
+    const ids = [...E.sel]; const top = side.scrollTop; if (!ids.length && E.cm) { side.hidden = false; side.innerHTML = commentsPanel(); side.scrollTop = top; return; } if (!F() || (!ids.length && !E.list)) { side.hidden = true; side.innerHTML = ''; return reveal(); }
     side.hidden = false; const i = item(ids[0]); side.innerHTML = !ids.length ? listPanel() : ids.length > 1 ? head(`${ids.length} selected`) + '<p class="muted">Drag any of them to move them together.</p>' + hider(ids.map(item)) + acts : i ? itemPanel(i) : shapePanel(shape(ids[0])); side.scrollTop = top;
   }
+  /* what the client wrote on the shared design, and our answers */
+  const cmBtn = () => { const b = $('.dc-cm', root); if (!b) return; const n = d.comments.filter((c) => !c.done).length; b.hidden = !d.comments.length && !(d.share && d.share.comments); b.innerHTML = svgIcon(DC_IC.chat, 18) + (n ? `<b>${n}</b>` : ''); b.setAttribute('aria-label', `Comments${n ? ` (${n} open)` : ''}`); };
+  function commentsPanel() {
+    const say = (c) => `<p class="dcc-m"><strong>${esc(c.name || 'Your team')}</strong><time>${dcWhen(c.at)}</time></p><p class="dcc-t">${esc(c.text)}</p>`; const on = d.share && d.share.comments;
+    const rows = d.comments.map((c, n) => { const f = c.floor && d.floors.find((x) => x.id === c.floor); return `<li class="${c.done ? 'done' : ''} ${E.open === c.id ? 'on' : ''}" data-c="${c.id}"><i>${n + 1}</i><div>${say(c)}${!f || d.floors.length > 1 ? `<p class="muted">${f ? esc(f.name) : 'On the whole design'}</p>` : ''}${(c.replies || []).map((r) => `<div class="dcc-r">${say(r)}</div>`).join('')}
+${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxlength="1000" required aria-label="Your reply">${esc(E.text)}</textarea><div><button class="btn sm">Reply</button><button type="button" class="btn alt sm" data-cm="cancel">Cancel</button></div></form>` : `<p class="dcc-a">${on ? '<button type="button" class="link-btn" data-cm="reply">Reply</button>' : ''}<button type="button" class="link-btn" data-cm="done">${c.done ? 'Reopen' : 'Mark as done'}</button><button type="button" class="link-btn" data-cm="remove">Delete</button></p>`}</div></li>`; }).join('');
+    return head('Comments') + (rows ? `<ol class="dcc">${rows}</ol>` : '<p class="muted">No comments yet. You’ll get an alert when someone comments on this design.</p>') + (on ? `<p class="muted">${rows ? 'They see your replies on the shared page.' : ''}</p>` : '<p class="muted">Comments are off, so nobody can add new ones. Turn them on under <button type="button" class="link-btn" data-dc="share">Share</button>.</p>');
+  }
+  const cmPost = async (b) => { try { d.comments = (await api('POST', `/api/designs/${d.id}/comments`, b)).comments; return true; } catch (x) { toast(x.message, true); return false; } };
+  side.addEventListener('click', async (e) => {
+    const li = e.target.closest('.dcc [data-c]'); if (!li || e.target.closest('form') && !e.target.closest('[data-cm]')) return; const id = li.dataset.c; const k = (e.target.closest('[data-cm]') || { dataset: {} }).dataset.cm; const c = d.comments.find((x) => x.id === id);
+    if (!k) return DO.comments(null, id, true); if (k === 'cancel') { E.reply = ''; E.text = ''; } if (k === 'reply') { E.reply = id; E.text = ''; }
+    if (k === 'done' && !(await cmPost({ id, done: !c.done }))) return; if (k === 'remove' && (!confirm('Delete this comment and its replies? This can’t be undone.') || !(await cmPost({ id, remove: true })))) return;
+    cmBtn(); panelDraw(); paint(); if (k === 'reply') $('.dcc-f textarea', side).focus();
+  });
+  side.addEventListener('submit', async (e) => { if (!e.target.matches('.dcc-f')) return; e.preventDefault(); const b = $('button', e.target); b.disabled = true; if (!(await cmPost({ id: E.reply, text: E.text }))) { b.disabled = false; return; } E.reply = ''; E.text = ''; panelDraw(); });
   const tally = () => {
     const T = new Map(); const add = (key, k, name, q, u, c) => { const x = T.get(key) || { key, k, name, q: 0, u, c }; x.q += q; T.set(key, x); };
     for (const f of d.floors) {
@@ -473,9 +496,10 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
     const T = tally(); const cl = d.clientId && byId(D.clients, d.clientId); const linkable = (x) => d.catalog.length && !/^(svc|pin):/.test(x.key);
     const list = T.map((x) => `<div><i style="background:${x.c};color:${dcInk(x.c)}">${x.k ? svgIcon(dcKind(x.k).ic, 15) : ''}</i><strong>${esc(x.name)}</strong><b>${x.u ? `${Math.ceil(x.q - 0.05).toLocaleString('en-US')} ${x.u}` : x.q}</b>${linkable(x) ? priceSel(x.key) : ''}</div>`).join('');
     const quote = d.free ? '<div class="dc-q"><button type="button" class="btn" data-dc="quote">Make it a quote</button><p class="muted">The full Design Center puts these quantities on a quote at your prices.</p></div>' : !d.canQuote ? '' : `<div class="dc-q">${d.quote ? `<p>Quoted: <a href="/quotes/view?id=${d.quote.id}" data-link>${esc(d.quote.number)}</a></p>` : ''}${cl ? '' : '<p class="muted">Choose a client to make a quote. <button type="button" class="link-btn" data-dc="details">Choose client</button></p>'}<button type="button" class="btn" data-dc="quote" ${T.length && cl ? '' : 'disabled'}>${d.quote ? 'Create another quote' : 'Create quote'}</button><p class="muted">Makes a draft with these quantities. Items linked to your price list come in with their price; you set the rest.</p></div>`;
-    return head('Equipment list') + (list ? `<div class="dc-ls">${list}</div>` : '<p class="muted">Nothing placed yet.</p>') + quote + '<button type="button" class="btn alt dc-only" data-dc="png">Download picture</button>'; // phones have no Export menu
+    return head('Equipment list') + (list ? `<div class="dc-ls">${list}</div>` : '<p class="muted">Nothing placed yet.</p>') + quote + (d.free ? '' : '<button type="button" class="btn alt dc-only" data-dc="share">Share</button>') + '<button type="button" class="btn alt dc-only" data-dc="png">Download picture</button>'; // phones have no Export menu
   }
   side.addEventListener('input', (e) => {
+    if (e.target.closest('.dcc-f')) { E.text = e.target.value; return; }
     const k = e.target.dataset.p; const id = [...E.sel][0]; const x = k && (item(id) || shape(id)); if (!x) return;
     if (k === 'label' || k === 'note') { mark(id + k); x[k] = e.target.value; return changed(); }
     const v = Number(e.target.value); if (e.target.value === '' || !Number.isFinite(v) || (v <= 0 && k !== 'a')) return;
@@ -530,11 +554,49 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
       const q = await api('POST', `/api/designs/${d.id}/quote`, {}); toast(q.unpriced ? `Quote ${q.number} created. ${q.unpriced} item${q.unpriced === 1 ? ' needs' : 's need'} a price` : `Quote ${q.number} created`); navigate('/quotes/edit?id=' + q.id);
     } catch (x) { btn.disabled = false; toast(x.message, true); }
   }
+  /* sharing: comments on or off first, then by email, by text, or the link itself */
+  async function share() {
+    try { await flush(); if (E.dirty) throw new Error('This design hasn’t saved yet. Check your connection and try again.'); if (!d.floors.length) throw new Error('Add a plan to this design before you share it'); } catch (x) { return toast(x.message, true); }
+    const c = d.clientId ? byId(D.clients, d.clientId) : null; const S = () => d.share; let allow = !!(S() && S().comments); const noText = phoneTexts() ? '' : !c ? 'To text it, choose the client for this design first.' : !c.phone ? `To text it, add a phone number for ${c.name} first.` : c.smsConsent ? '' : notAgreed;
+    const post = async (b) => { const r = await api('POST', `/api/designs/${d.id}/share`, { show: E.show, ...b }); d.share = r.share; cmBtn(); if (E.cm) panelDraw(); return r.draft; };
+    const mb = modal('Share design', ''); const sent = (o) => { if (o.share) d.share = o.share; };
+    const show = () => {
+      const s = S(); const last = s && s.sent.length ? [...s.sent].reverse().filter((x, i, l) => l.findIndex((y) => y.to === x.to) === i).slice(0, 3) : [];
+      mb.innerHTML = `<div class="dc-share"><p class="muted">People with the link can look at the plan and its equipment list, and see changes you make later. They can’t edit it, and they don’t see prices or notes for the crew.</p>
+<label class="sw-row"><span>Allow comments<small class="muted">They can point at a spot on the plan and write to you. You get an alert and can reply.</small></span><input type="checkbox" class="sw" id="dcAllow" ${allow ? 'checked' : ''}><i></i></label>
+<div class="dc-sb"><button type="button" class="btn" data-sh="email">Email it</button>${planHas('sms') ? `<button type="button" class="btn" data-sh="text" ${noText ? 'disabled' : ''}>Text it</button>` : ''}<button type="button" class="btn alt" data-sh="copy">Copy link</button></div>${planHas('sms') && noText ? `<p class="muted">${esc(noText)}</p>` : ''}
+${s ? `<input class="dc-url" readonly aria-label="Link" value="${esc(s.url)}"><p class="muted">${last.length ? `Sent to ${last.map((x) => esc(/@/.test(x.to) ? x.to : fmtUsPhone(x.to))).join(', ')} on ${dcWhen(last[0].at)}. ` : ''}${s.viewedAt ? `First opened ${dcWhen(s.viewedAt)}.` : 'Not opened yet.'}</p><button type="button" class="link-btn dc-stop" data-sh="stop">Stop sharing</button>` : ''}</div>`;
+    };
+    show();
+    mb.onchange = async (e) => { if (e.target.id !== 'dcAllow') return; allow = e.target.checked; if (!S()) return; try { await post({ comments: allow }); toast(allow ? 'Comments are on' : 'Comments are off'); } catch (x) { allow = !allow; e.target.checked = allow; toast(x.message, true); } };
+    mb.onclick = async (e) => {
+      const u = e.target.closest('.dc-url'); if (u) return u.select(); const b = e.target.closest('[data-sh]'); if (!b) return; const k = b.dataset.sh; if (k === 'stop' && !confirm('Stop sharing this design? The link stops working for everyone who has it. Comments stay here.')) return; b.disabled = true;
+      try {
+        if (k === 'stop') { await post({ off: true }); toast('This design isn’t shared any more'); return show(); }
+        const dr = await post({ comments: allow });
+        if (k === 'copy') { show(); const i = $('.dc-url', mb); i.select(); try { await navigator.clipboard.writeText(S().url); toast('Link copied'); } catch (x) { toast('Copy the link from the box'); } return; }
+        if (k === 'text') { closeModal(); return textPage({ title: 'Text this design', c, start: dr.text, stay: true, send: async (text, phones) => { const r = await api('POST', `/api/designs/${d.id}/text`, { text, phones }); sent(r); return r.results; } }); }
+        const m = modal('Email this design', `<form><label>To<input name="to" type="text" inputmode="email" autocomplete="off" required value="${esc((c && c.email) || '')}" placeholder="name@example.com"></label><label>Subject<input name="subject" maxlength="200" required value="${esc(dr.subject)}"></label><label>Message<textarea name="message" rows="5" maxlength="4000" required>${esc(dr.message)}</textarea></label><p class="muted">A button that opens the design goes under your message.${allow ? ' Comments are on.' : ''} Separate several addresses with commas.</p><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Send email</button></div></form>`);
+        const f = $('form', m); if (!f.elements.to.value) f.elements.to.focus();
+        f.addEventListener('submit', async (ev) => {
+          ev.preventDefault(); const go = $('.foot .btn:not(.alt)', f); go.disabled = true;
+          try { const r = await api('POST', `/api/designs/${d.id}/email`, { to: f.elements.to.value, subject: f.elements.subject.value, message: f.elements.message.value }); sent(r); closeModal(); const bad = r.results.filter((x) => x.status === 'failed'); toast(bad.length ? `Not sent to ${bad.map((x) => x.to).join(', ')}` : r.results.some((x) => x.status === 'simulated') ? 'Email recorded, not delivered (no email provider connected)' : 'Email sent', !!bad.length); }
+          catch (x) { go.disabled = false; toast(x.message, true); }
+        });
+      } catch (x) { b.disabled = false; toast(x.message, true); }
+    };
+  }
   const exp = (print) => dcExport(E, print).catch((x) => toast(x.message, true));
   const DO = {
+    share, comments: (b, id, stay) => { // from the button (open or close), a pin, or the comment itself: goes to its spot
+      if (!id && E.cm && !side.hidden && !E.sel.size) return DO.close(); E.cm = true; E.list = false; E.sel = new Set(); E.open = id && !(stay && E.open === id) ? id : ''; const c = E.open && d.comments.find((x) => x.id === id);
+      if (c && c.floor) { const i = d.floors.findIndex((f) => f.id === c.floor); if (i >= 0 && i !== E.fi) goFloor(i); }
+      const all = E.fitted && E.fitted[0] === E.z && E.fitted[1] === E.tx && E.fitted[2] === E.ty; panelDraw(); if (c && c.floor && c.floor === (F() || {}).id && !(all && getComputedStyle(side).position !== 'absolute')) { const w = svg.clientWidth; const h = svg.clientHeight - (getComputedStyle(side).position === 'absolute' ? side.offsetHeight - 60 : 0); const x = c.x * E.z + E.tx; const y = c.y * E.z + E.ty; if (x < 40 || y < 60 || x > w - 40 || y > h - 100) { E.tx += w / 2 - x; E.ty += h / 2 - y; } }
+      const li = E.open && $('.dcc .on', side); if (li && !stay) li.scrollIntoView({ block: 'nearest' }); paint(); if (d.comments.some((x) => !x.team)) cmPost({ read: true });
+    },
     undo: () => step(E.undo, E.redo), redo: () => step(E.redo, E.undo), in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, full, del, dup, details, quote, floor: floorMenu, png: () => exp(false), print: () => (d.free ? window.dcFree.up('print') : exp(true)),
-    done: () => { if (E.pts.length > 1 && DRAWS.includes(E.tool)) finish(); else setTool('select'); }, close: () => { E.list = false; E.sel = new Set(); panelDraw(); paint(); }, pal: () => root.classList.toggle('pal-open'),
-    list: () => { E.list = side.hidden || E.sel.size > 0; E.sel = new Set(); panelDraw(); paint(); }, addfloor: () => { if (d.free) return window.dcFree.up('floors'); const m = modal('Add a plan', `<p class="muted" style="margin-top:0">Another floor, a different building, or the yard.</p>${pick3}`, true); m.addEventListener('click', (x) => { const y = x.target.closest('[data-start]'); if (y) start(y.dataset.start); }); },
+    done: () => { if (E.pts.length > 1 && DRAWS.includes(E.tool)) finish(); else setTool('select'); }, close: () => { E.list = false; E.cm = false; E.open = ''; E.sel = new Set(); panelDraw(); paint(); }, pal: () => root.classList.toggle('pal-open'),
+    list: () => { E.list = side.hidden || E.sel.size > 0 || E.cm; E.cm = false; E.open = ''; E.sel = new Set(); panelDraw(); paint(); }, addfloor: () => { if (d.free) return window.dcFree.up('floors'); const m = modal('Add a plan', `<p class="muted" style="margin-top:0">Another floor, a different building, or the yard.</p>${pick3}`, true); m.addEventListener('click', (x) => { const y = x.target.closest('[data-start]'); if (y) start(y.dataset.start); }); },
   };
   root.addEventListener('click', (e) => {
     const s = e.target.closest('[data-start]'); if (s) return start(s.dataset.start); const f = e.target.closest('[data-f]'); if (f) return goFloor(+f.dataset.f);
@@ -543,7 +605,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
   });
   root.addEventListener('change', (e) => { if (e.target.dataset.show) { E.show[e.target.dataset.show] = e.target.checked; try { localStorage.setItem('dcShow', JSON.stringify({ ...E.show, base: JSON.stringify(DE.DEFAULTS.show) })); } catch (x) { /* private window */ } paint(); panelDraw(); } if (e.target.matches('.dc-name')) { d.name = e.target.value.trim() || d.name; e.target.value = d.name; touch(); } });
   $('.dc-name', root).addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
-  clientDraw(); palDraw(); floors(); status(d.floors.length ? 'Saved' : ''); setTimeout(() => { if (live()) { fitBox(); fit(); paint(); } }, 30); // after the Beta bar goes in above
+  d.comments = d.comments || []; cmBtn(); clientDraw(); palDraw(); floors(); status(d.floors.length ? 'Saved' : ''); setTimeout(() => { if (live()) { fitBox(); fit(); paint(); if (!d.free && qp('comments')) DO.comments(); } }, 30); // after the Beta bar goes in above
 }
 
 /* ----- a blueprint: a picture, or a page of a PDF (drawn here in the browser with pdf.js) ----- */
