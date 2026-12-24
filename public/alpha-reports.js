@@ -1,6 +1,9 @@
-// Alpha → Reports (lib/usage.js): Worklio Pro's own analytics. The most popular pages and features, who uses them, for how long, and when.
+// Alpha → Reports: Worklio Pro's own analytics. In the app (lib/usage.js): the most popular pages and features, who uses them, for how long, and when.
+// On the public website (lib/visits.js): visitors, pages, where they came from, and sign-ups.
 // Loaded after platform.js and uses its helpers (A, api, esc, $, sideNav, sideLayout).
-const RP_TABS = [['overview', 'Overview'], ['now', 'Right now'], ['pages', 'Pages'], ['features', 'Features'], ['actions', 'Actions'], ['people', 'People'], ['times', 'Busiest times'], ['activity', 'Activity log']];
+const RP_TABS = [['overview', 'Overview'], ['now', 'Right now'], ['pages', 'Pages'], ['features', 'Features'], ['actions', 'Actions'], ['people', 'People'], ['times', 'Busiest times'], ['activity', 'Activity log'],
+  ['web', 'Overview'], ['webpages', 'Pages'], ['websources', 'Where they come from'], ['webwho', 'Countries & devices']];
+const rpWeb = () => rpTab.startsWith('web'); let RW = null; const rwF = { p: '', s: '' }; // the website's reports and what they're narrowed to
 const rpF = { days: '30', a: '', u: '', f: '', p: '' }; let RP = null; let rpTab = 'overview'; let rpAsk = 0; let rpAll = false; let rpTimer = null;
 const rpTz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
 const rpNum = (n) => Number(n || 0).toLocaleString('en-US');
@@ -11,20 +14,29 @@ const rpHour = (h) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 const rpDay = (d) => (/^\d{1,2}$/.test(d) ? rpHour(Number(d)) : d.length === 7 ? new Date(d + '-15T12:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }));
 
 function reportsView(main) {
-  main.innerHTML = `<div class="head"><div><h1>Reports</h1><p class="sub" style="margin:4px 0 0">What businesses and their teams do in ${esc(D.settings.productName)}.</p></div></div>
-${sideNav('Reports', 'rpTab', RP_TABS.map(([k, l]) => [k, l, undefined, rpTab === k]))}<div id="rpBox">${RP ? '' : '<p class="muted">Loading…</p>'}</div>`;
-  sideLayout(main); if (RP) rpDraw(); rpLoad();
+  main.innerHTML = `<div class="head"><div><h1>Reports</h1><p class="sub" style="margin:4px 0 0">${rpWeb() ? 'Visits to your public website.' : `What businesses and their teams do in ${esc(D.settings.productName)}.`}</p></div></div>
+${sideNav('Reports', 'rpTab', RP_TABS.map(([k, l]) => [k, l, undefined, rpTab === k]))}<div id="rpBox">${(rpWeb() ? RW : RP) ? '' : '<p class="muted">Loading…</p>'}</div>`;
+  sideLayout(main);
+  // the two groups in the list: the app, and the website
+  const first = $('.set-nav [data-k="web"]', main); first.insertAdjacentHTML('beforebegin', '<div class="set-nav-g">Public website</div>'); $('.set-nav', main).insertAdjacentHTML('afterbegin', '<div class="set-nav-g">In the app</div>');
+  const sel = $('.set-pick select', main); const os = [...sel.options]; for (const [l, web] of [['In the app', false], ['Public website', true]]) { const g = document.createElement('optgroup'); g.label = l; g.append(...os.filter((o) => o.value.startsWith('web') === web)); sel.append(g); } sel.value = rpTab;
+  if (rpWeb() ? RW : RP) rpDraw(); rpLoad();
 }
 A.rpTab = (d) => { rpTab = d.k; rpAll = false; reportsView($('#main')); window.scrollTo({ top: 0 }); };
 async function rpLoad() {
   clearTimeout(rpTimer); const n = ++rpAsk;
+  if (rpWeb()) {
+    try { const r = await api('GET', '/api/platform/visits?' + new URLSearchParams({ days: rpF.days, ...rwF, tz: rpTz })); if (n !== rpAsk) return; RW = r; rpDraw(); }
+    catch (x) { if (n === rpAsk && $('#rpBox')) $('#rpBox').innerHTML = `<p class="muted">${esc(x.message)}</p>`; }
+    return;
+  }
   // Right now is about this minute: every feature and page, and it keeps itself up to date while it's open
   const q = rpTab === 'now' ? { days: '1', a: rpF.a } : rpF;
   try { const r = await api('GET', '/api/platform/usage?' + new URLSearchParams({ ...q, tz: rpTz })); if (n !== rpAsk) return; RP = r; rpDraw(); }
   catch (x) { if (n === rpAsk && $('#rpBox')) $('#rpBox').innerHTML = `<p class="muted">${esc(x.message)}</p>`; }
   if (n === rpAsk && rpTab === 'now' && $('#rpBox')) rpTimer = setTimeout(() => { if (rpTab === 'now' && $('#rpBox')) rpLoad(); }, 30e3);
 }
-const rpSet = (o) => { Object.assign(rpF, o); rpAll = false; rpLoad(); };
+const rpSet = (o) => { Object.assign(rpF, o); rpAll = false; if ('days' in o) { if (rpWeb()) RP = null; else RW = null; } rpLoad(); };
 
 // a table: heads, rows of cells ({ h: html, v: value for the CSV } or plain text), and its Download button
 let rpTables = {};
@@ -66,10 +78,10 @@ function rpChart() {
   return `<div class="card"><h2>Activity by ${per}</h2><div class="us-bars" role="img" aria-label="Activity over time; the most in one ${per} was ${top}">${RP.chart.map((c) => { const n = c.views + c.actions; return `<i data-tip="${esc(rpDay(c.d))}: ${rpS(c.views, 'page view')}, ${rpS(c.actions, 'thing')} done, ${rpS(c.people, 'person', 'people')}"><b style="height:${n ? Math.max(2, (n / top) * 100) : 0}%"></b></i>`; }).join('')}</div>
 <div class="us-x"><span>${esc(rpDay(RP.chart[0].d))}</span><span>Most: ${rpNum(top)}</span><span>${esc(rpDay(RP.chart[RP.chart.length - 1].d))}</span></div></div>`;
 }
-function rpHeat() {
-  const top = Math.max(1, ...RP.heat.flat());
-  return `<div class="card"><h2>Busiest times of the week</h2><div class="us-heat"><span></span>${[0, 6, 12, 18].map((h) => `<span class="h">${rpHour(h)}</span>`).join('')}${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<span>${d}</span>${RP.heat[i].map((n, h) => `<i data-tip="${d} ${rpHour(h)}: ${rpS(n, 'use')}"${n ? ` style="background:color-mix(in srgb,var(--brand) ${Math.round(15 + (n / top) * 85)}%,var(--surface-2))"` : ''}></i>`).join('')}`).join('')}</div>
-<p class="muted" style="font-size:13px;margin-bottom:0">Stronger color means busier. Times are in your time zone (${esc(RP.tz.replace(/_/g, ' '))}).</p></div>`;
+function rpHeat(R = RP, unit = 'use') {
+  const top = Math.max(1, ...R.heat.flat());
+  return `<div class="card"><h2>Busiest times of the week</h2><div class="us-heat"><span></span>${[0, 6, 12, 18].map((h) => `<span class="h">${rpHour(h)}</span>`).join('')}${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<span>${d}</span>${R.heat[i].map((n, h) => `<i data-tip="${d} ${rpHour(h)}: ${rpS(n, unit)}"${n ? ` style="background:color-mix(in srgb,var(--brand) ${Math.round(15 + (n / top) * 85)}%,var(--surface-2))"` : ''}></i>`).join('')}`).join('')}</div>
+<p class="muted" style="font-size:13px;margin-bottom:0">Stronger color means busier. Times are in your time zone (${esc(R.tz.replace(/_/g, ' '))}).</p></div>`;
 }
 const RP_VIEWS = {
   overview: () => {
@@ -98,6 +110,7 @@ ${RP.unused.length ? `<h3 class="hc-h3" style="margin-top:16px">Not used in this
     return `<div class="card">${rpHead('Activity log', 'activity')}<p class="muted" style="font-size:13px;margin-top:0">The latest ${rpNum(RP.recent.length)}. Choose a person, page or feature to narrow it down.</p>${t}${!rpAll && RP.recent.length > 50 ? '<p style="margin-bottom:0"><button type="button" class="btn alt sm" data-act="rpMore">Show more</button></p>' : ''}</div>`; },
 };
 function rpDraw() {
+  if (rpWeb()) return rwDraw();
   const box = $('#rpBox'); if (!box || !RP) return; rpTables = {};
   const opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
   const accts = [...D.accounts].sort((x, y) => x.name.localeCompare(y.name)); const one = rpF.u && RP.people.find((p) => p.u === rpF.u);
@@ -110,6 +123,9 @@ ${nowTab ? '' : `${rpF.u ? chip(one ? one.name : 'One person', 'u') : ''}${rpF.p
 ${RP_VIEWS[rpTab]()}
 ${RP.since ? `<p class="muted" style="font-size:13px">Recording started ${esc(new Date(RP.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))}.</p>` : ''}<div class="us-tip" hidden></div>`;
   box.querySelectorAll('[data-rp]').forEach((s) => s.addEventListener('change', () => rpSet({ [s.dataset.rp]: s.value, ...(s.dataset.rp === 'a' ? { u: '' } : {}) })));
+  rpTips(box);
+}
+function rpTips(box) {
   const tip = $('.us-tip', box);
   box.onpointerover = box.onpointermove = (e) => { const t = e.target.closest('[data-tip]'); tip.hidden = !t; if (!t) return; tip.textContent = t.dataset.tip; tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 12)) + 'px'; tip.style.top = Math.max(8, e.clientY - 42) + 'px'; };
   box.onpointerleave = () => { tip.hidden = true; };
@@ -122,3 +138,52 @@ A.rpPage = (d) => rpGo({ p: d.p, f: '' }, 'overview');
 A.rpFeature = (d) => rpGo({ f: d.f, p: '' }, 'overview');
 A.rpPerson = (d) => rpGo({ u: d.u, a: d.a }, 'activity');
 A.rpClear = (d) => rpSet({ [d.k]: '', ...(d.k === 'u' ? { a: '' } : {}) });
+
+/* ===== the public website ===== */
+function rwStats() {
+  const T = RW.totals; const B = RW.before; const diff = (a, b) => { if (!b) return a ? 'None the period before' : 'Same as before'; const p = Math.round(((a - b) / b) * 100); return p ? `${p > 0 ? '▲' : '▼'} ${rpNum(Math.abs(p))}% vs. before` : 'Same as before'; };
+  return `<div class="stats us-stats">${[['Visitors', 'visitors'], ['Visits', 'visits'], ['Page views', 'views'], ['Sign-ups', 'signups'], ['Left after one page', 'bounce', (x) => x + '%'], ['Average time on site', 'visitTime', rpLen]].map(([l, k, f]) => `<div class="card"><div class="l">${rwF.p && k === 'visitTime' ? 'Time on this page' : l}</div><div class="v">${(f || rpNum)(T[k])}</div>${B ? `<div class="d">${diff(T[k], B[k])}</div>` : ''}</div>`).join('')}</div>
+<p class="muted" style="font-size:13px;margin:-6px 0 16px"><strong>${rpNum(RW.live.five)}</strong> on the site in the last 5 minutes · ${rpNum(RW.live.thirty)} in the last 30. Someone who comes back another day counts as a new visitor. Bots, and browsers logged in to Alpha, aren’t counted.${B ? ` “Before” is the ${RW.days === 1 ? 'same time yesterday' : `${RW.days} days before these`}.` : ''}</p>`;
+}
+function rwChart() {
+  const top = Math.max(1, ...RW.chart.map((c) => c.visitors)); const per = RW.days === 1 ? 'hour' : RW.days > 92 ? 'month' : 'day';
+  return `<div class="card"><h2>Visitors by ${per}</h2><div class="us-bars" role="img" aria-label="Visitors over time; the most in one ${per} was ${top}">${RW.chart.map((c) => `<i data-tip="${esc(rpDay(c.d))}: ${rpS(c.visitors, 'visitor')}, ${rpS(c.views, 'page view')}, ${rpS(c.signups, 'sign-up')}"><b style="height:${c.visitors ? Math.max(2, (c.visitors / top) * 100) : 0}%"></b></i>`).join('')}</div>
+<div class="us-x"><span>${esc(rpDay(RW.chart[0].d))}</span><span>Most: ${rpNum(top)}</span><span>${esc(rpDay(RW.chart[RW.chart.length - 1].d))}</span></div></div>`;
+}
+const rwCountry = (c) => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c) || c; } catch (e) { return c; } };
+// sources, campaigns, countries and devices all have the same columns
+function rwGroup(id, head, rows, name, limit) {
+  const top = rows.length ? rows[0].visits : 1;
+  return limit ? rpTable(id, [head, 'Visits', 'Sign-ups'], rows.map((r) => [name(r), rpBar(r.visits, top), r.signups]), limit)
+    : rpTable(id, [head, 'Visits', 'Visitors', 'Page views', 'Left after one page', 'Sign-ups'], rows.map((r) => [name(r), rpBar(r.visits, top), r.visitors, r.views, { h: r.bounce + '%', v: r.bounce }, r.signups]));
+}
+const rwSource = (r) => rpLink('rwSource', { s: r.k }, r.k);
+function rwPagesTable(limit) {
+  const top = RW.pages.length ? RW.pages[0].views : 1;
+  return limit ? rpTable('top-website-pages', ['Page', 'Views', 'Visitors'], RW.pages.map((p) => [rpLink('rwPage', { p: p.p }, p.name), rpBar(p.views, top), p.visitors]), limit)
+    : rpTable('website-pages', ['Page', 'Views', 'Visitors', 'Average time', 'Visits started here', 'Visits ended here'], RW.pages.map((p) => [rpLink('rwPage', { p: p.p }, p.name, p.p), rpBar(p.views, top), p.visitors, rpTime(p.time), p.starts, p.ends]));
+}
+const RW_VIEWS = {
+  web: () => { const p = rwPagesTable(8); const s = rwGroup('top-sources', 'Source', RW.sources, rwSource, 8);
+    return `${rwStats()}${rwChart()}<div class="us-two">${rwF.p ? '' : `<div class="card"><h2>Most popular pages</h2>${p}<p style="margin-bottom:0"><button type="button" class="btn alt sm" data-act="rpTab" data-k="webpages">See all pages</button></p></div>`}
+<div class="card"><h2>Where they come from</h2>${s}<p style="margin-bottom:0"><button type="button" class="btn alt sm" data-act="rpTab" data-k="websources">See all sources</button></p></div></div>${rpHeat(RW, 'visit')}`; },
+  webpages: () => { const t = rwPagesTable(); return `<div class="card">${rpHead('Most popular pages', 'website-pages')}<p class="muted" style="font-size:13px;margin-top:0">Choose a page to see where its visitors come from. Average time is how long the page was on screen.</p>${t}</div>`; },
+  websources: () => { const s = rwGroup('website-sources', 'Source', RW.sources, rwSource); const c = rwGroup('website-campaigns', 'Campaign', RW.campaigns, (r) => r.k);
+    return `<div class="card">${rpHead('Where they come from', 'website-sources')}<p class="muted" style="font-size:13px;margin-top:0">The site, search engine or app with the link they followed. Direct: they typed the address, used a bookmark, or the app they came from doesn’t say.</p>${s}</div>
+<div class="card">${rpHead('Campaigns', 'website-campaigns')}<p class="muted" style="font-size:13px;margin-top:0">To follow a post, flyer or ad, add a tag to the link you share, like <code>?utm_source=facebook&amp;utm_campaign=spring-sale</code>.</p>${c}</div>`; },
+  webwho: () => { const c = rwGroup('website-countries', 'Country', RW.countries, (r) => rwCountry(r.k)); const d = rwGroup('website-devices', 'Device', RW.devices, (r) => (r.k === 'm' ? 'Phone or tablet' : 'Computer'));
+    return `<div class="card">${rpHead('Countries', 'website-countries')}${c}</div><div class="card">${rpHead('Devices', 'website-devices')}${d}</div>`; },
+};
+function rwDraw() {
+  const box = $('#rpBox'); if (!box || !RW) return; rpTables = {};
+  const chip = (label, k) => `<span class="pf-chip">${esc(label)} <button type="button" class="linkish" data-act="rwClear" data-k="${k}">Clear</button></span>`;
+  const list = rpTab === 'webpages'; // always lists every page
+  box.innerHTML = `<div class="us-f"><select data-rp="days" aria-label="Period">${[['1', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months']].map(([v, l]) => `<option value="${v}" ${v === rpF.days ? 'selected' : ''}>${l}</option>`).join('')}</select>
+${rwF.p && !list ? chip(`Page: ${(RW.pages.find((p) => p.p === rwF.p) || { name: rwF.p }).name}`, 'p') : ''}${rwF.s ? chip(`From: ${rwF.s}`, 's') : ''}<button type="button" class="btn alt sm" data-act="rpRefresh">Refresh</button></div>
+${RW_VIEWS[rpTab]()}<p class="muted" style="font-size:13px">${RW.since ? `Recording started ${esc(new Date(RW.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))}.` : 'No visits recorded yet. They show up here as people open your website.'}</p><div class="us-tip" hidden></div>`;
+  $('[data-rp]', box).addEventListener('change', (e) => rpSet({ days: e.target.value })); rpTips(box);
+}
+const rwGo = (o) => { Object.assign(rwF, o); rpTab = 'web'; RW = null; reportsView($('#main')); window.scrollTo({ top: 0 }); };
+A.rwPage = (d) => rwGo({ p: d.p });
+A.rwSource = (d) => rwGo({ s: d.s });
+A.rwClear = (d) => { rwF[d.k] = ''; rpLoad(); };
