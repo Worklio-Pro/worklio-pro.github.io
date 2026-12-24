@@ -856,6 +856,12 @@ const page404Logo = () => { const p = (company.account && company.account.produc
 const page404Html = () => `<div class="p404">${page404Logo()}${P404_YORKIE}<div class="p404-code">Error 404</div><h1>Ruh-roh! This page ran off.</h1>
 <p class="muted">Yoya sniffed under every couch cushion, but couldn’t find the page you’re looking for. It may have moved, or the link might be a little off.</p>
 <div class="p404-acts"><a class="btn" href="/business-overview" data-link>Take me home</a><button type="button" class="btn alt" data-act="p404Back">Go back</button></div></div>`;
+// usage statistics (lib/usage.js): tells the server which page was opened (its address only, nothing in it). A refresh of the same page isn't counted again
+let usagePage = '';
+function tellUsage(page, did) {
+  if (!did) { if (page === usagePage) return; usagePage = page; }
+  fetch('/api/usage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page, did }), keepalive: true }).catch(() => {});
+}
 async function render() {
   const path = curPath(); document.body.classList.remove('p404-only'); if (path !== '/messages') document.body.classList.remove('msg-open'); document.body.classList.toggle('on-desk', isDeskHref(path)); // the 404 page hides the menus; every other page shows them
   if (path !== renderedPath) { $$('.qc').forEach((el) => el.remove()); renderedPath = path; } // the calendar's add/edit box floats on the page: it goes when the page changes (a refresh keeps it)
@@ -897,6 +903,7 @@ async function render() {
   if (page && planLocked(path) && mkPage(path) && typeof mkLockedPage === 'function') { document.title = page.title; await mkLockedPage(main, path); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); return; } // a feature in Beta says so on its upgrade page too
   if (page && !hidden && planLocked(path)) { document.title = page.title; main.innerHTML = (betaPage(path) ? BETA_BAR : '') + lockedPageHtml(path, page.title); return; }
   if (!page || hidden) { document.title = 'Page not found'; document.body.classList.add('p404-only'); showTheme('light'); main.innerHTML = page404Html(); return; } // p404-only: no menus, bars or chat; always light (the next page puts the person's theme back)
+  if (!portal && me) tellUsage(path);
   document.title = `${page.title} · ${company.name || (company.account && company.account.productName) || 'Worklio Pro'}`;
   try { D = portal ? {} : await loadAll(); timeOffBadge(); msgBadge(); await page.render(main); if (!portal) howTo(path, main); if (mkPage(path) && typeof mkTabs === 'function' && !$('.mk-tabs', main)) main.insertAdjacentHTML('afterbegin', mkTabs(path)); if (betaPage(path)) main.insertAdjacentHTML('afterbegin', BETA_BAR); if (deskOnly(path)) main.insertAdjacentHTML('afterbegin', DESK_BAR); }
   catch (e) { main.innerHTML = `<div class="card"><h2>Something went wrong</h2><p>${esc(e.message)}</p></div>`; }

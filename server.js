@@ -26,6 +26,8 @@ const seo = require('./lib/seo');
 const maintenance = require('./lib/maintenance');
 const speed = require('./lib/speed'); // Alpha → Settings → Server speed: slow moments and what caused them
 speed.init(tenancy.DATA_DIR);
+const usage = require('./lib/usage'); // Alpha → Usage: which features people use, and when
+usage.init(tenancy.DATA_DIR);
 const stripeLib = require('./lib/stripe');
 const social = require('./lib/social');
 const signInWith = require('./lib/sign-in-with'); // Continue with Google / Apple (lib/platform.js has the routes)
@@ -866,6 +868,7 @@ function startSession(res, user, { expires = Date.now() + SESSION_DAYS * 864e5, 
   const pending = !sup && needsTwoStep(user);
   db.sessions[sha(token)] = pending ? { userId: user.id, expires: now + PENDING_MINUTES * 60e3, pending: true, fullExpires: expires } : { userId: user.id, expires, ...(sup ? { support: sup } : {}) }; save();
   res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.round((expires - now) / 1000)}${BASE_URL.startsWith('https') && !plainLocal(res.req) ? '; Secure' : ''}`);
+  if (!pending && !sup) usage.login(tenancy.current(), user, res.req);
   return pending;
 }
 // the login waiting for its code (pending session), or null
@@ -909,6 +912,9 @@ app.use((req, res, next) => {
   if (currentUser(req)) return next();
   res.redirect('/login' + (p !== '/' ? '?next=' + encodeURIComponent(req.url) : ''));
 });
+// usage statistics (lib/usage.js, Alpha → Usage): what a logged-in person does. Before the access checks below, so every role is counted. Support Access sessions aren't
+app.use('/api', (req, res, next) => { const u = currentUser(req); if (u && !req._support) usage.track(req, res, tenancy.current(), u); next(); });
+app.post('/api/usage', (req, res) => { if (!req._support) usage.fromApp(req, tenancy.current(), currentUser(req)); res.json({ ok: true }); }); // the app: a page was opened
 // Access: the owner and admins can do everything. Everyone else gets the permissions of their role (lib/roles.js),
 // which the business edits in Settings → Roles & Permissions; each permission opens certain pages and API routes.
 // Custom roles is a plan feature. Without it there are three levels: Owner, Manager and Team Member (fixed);
@@ -2008,7 +2014,7 @@ app.post('/api/auth/two-step', (req, res) => {
   if (twoStep.isOn(u)) { if (!twoStep.verify(u, otp)) { recordFailure(key); save(); return res.status(400).json({ error: badCode }); } }
   else { backupCodes = twoStep.confirm(u, otp); if (!backupCodes) { recordFailure(key); return res.status(400).json({ error: 'That code isn’t right. Enter the 6-digit code your app shows now.' }); } }
   failures.delete(key); s.expires = s.fullExpires || Date.now() + SESSION_DAYS * 864e5; delete s.pending; delete s.fullExpires; save();
-  ideasHint(req, res, true); res.json({ ...publicUser(u), backupCodes });
+  usage.login(tenancy.current(), u, req); ideasHint(req, res, true); res.json({ ...publicUser(u), backupCodes });
 });
 const myTwoStepRoute = (fn) => (req, res) => { const u = currentUser(req); if (!u) return res.status(401).json({ error: 'Please log in' }); if (req._support) return res.status(403).json({ error: 'Support sessions can’t change this. Ask the account owner.' }); fn(req, res, u); };
 const myCode = (req, res, u) => { // a code from the app (or a backup code) before changing anything

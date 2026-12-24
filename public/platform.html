@@ -40,6 +40,17 @@
     .pf-chip{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--neutral-bg);color:var(--neutral-fg)}.pf-chip.ok{background:var(--ok-bg);color:var(--ok-fg)}.pf-chip.wait{background:var(--warn-bg);color:var(--warn-fg)}
     .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
     .acc-tools{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin:0 0 12px}.acc-tools label{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600}.acc-tools select{height:36px;min-width:200px;font-weight:400}.acc-tools .btn{height:36px}
+    /* usage tab */
+    .us-f{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 16px}.us-f select{width:auto;min-width:150px;max-width:260px}
+    .us-stats{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+    .us-bars{display:flex;align-items:flex-end;gap:2px;height:150px;border-bottom:1px solid var(--line)}
+    .us-bars>i{flex:1;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center}.us-bars>i:hover{background:var(--surface-2)}
+    .us-bars b{display:block;width:100%;max-width:24px;background:var(--brand);border-radius:4px 4px 0 0}
+    .us-x{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px}
+    .us-heat{display:grid;grid-template-columns:34px repeat(24,minmax(9px,1fr));gap:2px;font-size:11px;color:var(--muted);align-items:center}.us-heat i{height:20px;border-radius:3px;background:var(--surface-2)}
+    .us-heat i:hover{outline:2px solid var(--text)}.us-heat .h{grid-column:span 6}
+    .us-n{display:grid;grid-template-columns:52px minmax(40px,1fr);gap:8px;align-items:center;min-width:130px;font-variant-numeric:tabular-nums}.us-n b{display:block;height:8px;background:var(--brand);border-radius:0 4px 4px 0}
+    #main .us-tip{position:fixed;z-index:40;pointer-events:none;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-lg);padding:6px 10px;font-size:13px}
     /* help center tab */
     .pf-modal.wide{max-width:900px}
     .hc-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}.hc-pager .btn{min-width:34px}
@@ -426,6 +437,7 @@
     .am-sum{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:4px}.am-sum>.sm{font-size:13px;color:var(--muted);margin:0 0 10px}
     .am-sum dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px;margin:0;font-size:14px}.am-sum dl>div{min-width:0}.am-sum dt{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}.am-sum dd{margin:0;min-width:0;overflow-wrap:anywhere}
     @media (max-width:640px){.acc thead{display:none}.acc tr{display:block;border-bottom:1px solid var(--line);padding:10px 0}.acc td{display:block;border:0;padding:4px 0}.acts{justify-content:flex-start}
+      #usBox .acc td{display:flex;justify-content:space-between;gap:12px;text-align:right}#usBox .acc td::before{content:attr(data-l);color:var(--muted);font-size:13px;font-weight:400;text-align:left;flex:none}
       .stats~.card .acc tbody tr[data-id]{display:flex;align-items:center;gap:10px;cursor:pointer;-webkit-tap-highlight-color:transparent}.stats~.card .acc tbody tr[data-id]>td:not(.acc-biz):not(.acc-st){display:none}
       .stats~.card .acc td.acc-biz{display:block;flex:1;min-width:0}.stats~.card .acc td.acc-biz .sm{display:none}.stats~.card .acc td.acc-st{display:block;text-align:right}
       .am-sum dl{grid-template-columns:minmax(0,1fr)}.am-sum dl>div{display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px;align-items:center}.am-sum dt{margin:0}}
@@ -439,9 +451,10 @@
   <script src="/cancelflow.js?v=1"></script>
   <script src="/qr.js?v=2"></script>
   <script src="/color-picker.js?v=2"></script>
-  <script src="/platform.js?v=167"></script>
+  <script src="/platform.js?v=168"></script>
   <script src="/alpha-creators.js?v=5"></script>
   <script src="/alpha-import.js?v=5"></script>
   <script src="/alpha-newsletter.js?v=2"></script>
+  <script src="/alpha-usage.js?v=1"></script>
 </body>
 </html>
