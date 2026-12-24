@@ -28,6 +28,7 @@ const speed = require('./lib/speed'); // Alpha → Settings → Server speed: sl
 speed.init(tenancy.DATA_DIR);
 const usage = require('./lib/usage'); // Alpha → Reports: which pages and features people use, and when
 usage.init(tenancy.DATA_DIR);
+require('./lib/own-visits').init(tenancy.DATA_DIR); // the Alpha owner's own connections, left out of Reports
 require('./lib/visits').init(tenancy.DATA_DIR); // Alpha → Reports: visits to the public website
 const stripeLib = require('./lib/stripe');
 const social = require('./lib/social');

@@ -121,7 +121,7 @@ function rpDraw() {
 ${nowTab ? '' : `${rpF.u ? chip(one ? one.name : 'One person', 'u') : ''}${rpF.p && !lists ? chip(`Page: ${(RP.pages.find((p) => p.p === rpF.p) || { name: rpF.p }).name}`, 'p') : ''}${rpF.f && !lists ? chip(`Feature: ${(RP.features.find((f) => f.k === rpF.f) || { name: rpF.f }).name}`, 'f') : ''}`}
 <button type="button" class="btn alt sm" data-act="rpRefresh">Refresh</button></div>
 ${RP_VIEWS[rpTab]()}
-${RP.since ? `<p class="muted" style="font-size:13px">Recording started ${esc(new Date(RP.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))}.</p>` : ''}<div class="us-tip" hidden></div>`;
+${RP.since ? `<p class="muted" style="font-size:13px">Recording started ${esc(new Date(RP.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))}. Any internet connection you’ve opened Alpha from in the last 30 days isn’t counted.</p>` : ''}<div class="us-tip" hidden></div>`;
   box.querySelectorAll('[data-rp]').forEach((s) => s.addEventListener('change', () => rpSet({ [s.dataset.rp]: s.value, ...(s.dataset.rp === 'a' ? { u: '' } : {}) })));
   rpTips(box);
 }
@@ -143,7 +143,7 @@ A.rpClear = (d) => rpSet({ [d.k]: '', ...(d.k === 'u' ? { a: '' } : {}) });
 function rwStats() {
   const T = RW.totals; const B = RW.before; const diff = (a, b) => { if (!b) return a ? 'None the period before' : 'Same as before'; const p = Math.round(((a - b) / b) * 100); return p ? `${p > 0 ? '▲' : '▼'} ${rpNum(Math.abs(p))}% vs. before` : 'Same as before'; };
   return `<div class="stats us-stats">${[['Visitors', 'visitors'], ['Visits', 'visits'], ['Page views', 'views'], ['Sign-ups', 'signups'], ['Left after one page', 'bounce', (x) => x + '%'], ['Average time on site', 'visitTime', rpLen]].map(([l, k, f]) => `<div class="card"><div class="l">${rwF.p && k === 'visitTime' ? 'Time on this page' : l}</div><div class="v">${(f || rpNum)(T[k])}</div>${B ? `<div class="d">${diff(T[k], B[k])}</div>` : ''}</div>`).join('')}</div>
-<p class="muted" style="font-size:13px;margin:-6px 0 16px"><strong>${rpNum(RW.live.five)}</strong> on the site in the last 5 minutes · ${rpNum(RW.live.thirty)} in the last 30. Someone who comes back another day counts as a new visitor. Bots, and browsers logged in to Alpha, aren’t counted.${B ? ` “Before” is the ${RW.days === 1 ? 'same time yesterday' : `${RW.days} days before these`}.` : ''}</p>`;
+<p class="muted" style="font-size:13px;margin:-6px 0 16px"><strong>${rpNum(RW.live.five)}</strong> on the site in the last 5 minutes · ${rpNum(RW.live.thirty)} in the last 30. Someone who comes back another day counts as a new visitor. Bots, and any internet connection you’ve opened Alpha from in the last 30 days, aren’t counted.${B ? ` “Before” is the ${RW.days === 1 ? 'same time yesterday' : `${RW.days} days before these`}.` : ''}</p>`;
 }
 function rwChart() {
   const top = Math.max(1, ...RW.chart.map((c) => c.visitors)); const per = RW.days === 1 ? 'hour' : RW.days > 92 ? 'month' : 'day';
