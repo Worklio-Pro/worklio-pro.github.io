@@ -26,7 +26,7 @@ const seo = require('./lib/seo');
 const maintenance = require('./lib/maintenance');
 const speed = require('./lib/speed'); // Alpha → Settings → Server speed: slow moments and what caused them
 speed.init(tenancy.DATA_DIR);
-const usage = require('./lib/usage'); // Alpha → Usage: which features people use, and when
+const usage = require('./lib/usage'); // Alpha → Reports: which pages and features people use, and when
 usage.init(tenancy.DATA_DIR);
 const stripeLib = require('./lib/stripe');
 const social = require('./lib/social');
@@ -912,7 +912,7 @@ app.use((req, res, next) => {
   if (currentUser(req)) return next();
   res.redirect('/login' + (p !== '/' ? '?next=' + encodeURIComponent(req.url) : ''));
 });
-// usage statistics (lib/usage.js, Alpha → Usage): what a logged-in person does. Before the access checks below, so every role is counted. Support Access sessions aren't
+// usage statistics (lib/usage.js, Alpha → Reports): what a logged-in person does. Before the access checks below, so every role is counted. Support Access sessions aren't
 app.use('/api', (req, res, next) => { const u = currentUser(req); if (u && !req._support) usage.track(req, res, tenancy.current(), u); next(); });
 app.post('/api/usage', (req, res) => { if (!req._support) usage.fromApp(req, tenancy.current(), currentUser(req)); res.json({ ok: true }); }); // the app: a page was opened
 // Access: the owner and admins can do everything. Everyone else gets the permissions of their role (lib/roles.js),

@@ -178,7 +178,7 @@ const TAB_ICONS = { // bottom bar icons (phones), by section
   forum: ico('<path d="M17 9a6 6 0 0 0-11.5-2.4A5 5 0 0 0 3 15.3L2 19l3.7-1A6 6 0 0 0 17 9z"/><path d="M14 18.6A6 6 0 0 0 22 13a5 5 0 0 0-2.5-4.3"/>'),
   social: ico('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>'),
   plans: ico('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14.5 17.5l2 2 4-4"/>'),
-  usage: ico('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+  reports: ico('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   more: ico('<path d="M4 6h16M4 12h16M4 18h16"/>'),
   settings: ico('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
 };
@@ -202,7 +202,7 @@ ${D.maintenance && D.maintenance.on ? `<div class="mt-bar" role="status"><strong
 <main class="pf-main" id="main"></main>
 ${phoneBar(secs, cur, badge)}`;
   $('#main').dataset.tab = tab; // box title bands are styled per tab (platform.html)
-  ({ accounts: accountsView, plans: plansView, discounts: promoView, messages: messagesView, forum: forumView, help: helpView, guides: guidesView, social: socialView, usage: usageView, settings: settingsView })[tab]($('#main'));
+  ({ accounts: accountsView, plans: plansView, discounts: promoView, messages: messagesView, forum: forumView, help: helpView, guides: guidesView, social: socialView, reports: reportsView, settings: settingsView })[tab]($('#main'));
 }
 // the top bar: one link per section, opening its first page. Pricing (Plans & features, Promotions) and Help Center (articles, Board)
 // hold more than one page, switched by the tabs under their title. Integrations is part of Settings.
@@ -212,7 +212,7 @@ const NAV = [
   { k: 'messages', l: 'Messages', pages: ['messages'] },
   { k: 'help', l: 'Help Center', short: 'Help', pages: ['help', 'forum', 'guides'] },
   { k: 'social', l: 'Social', pages: ['social'] },
-  { k: 'usage', l: 'Usage', pages: ['usage'] },
+  { k: 'reports', l: 'Reports', pages: ['reports'] },
   { k: 'settings', l: 'Settings', pages: ['settings'] },
 ];
 const TABS = NAV.flatMap((n) => n.pages);
@@ -220,7 +220,7 @@ const TABS = NAV.flatMap((n) => n.pages);
 const isSupport = () => !!(D && D.admin && D.admin.role === 'support');
 const tabsFor = () => (isSupport() ? ['accounts', 'messages', 'forum', 'help'] : TABS);
 const tabFromHash = () => {
-  let h = location.hash.slice(1); if (h === 'pricing') h = 'plans';
+  let h = location.hash.slice(1); if (h === 'pricing') h = 'plans'; if (h === 'usage') h = 'reports';
   if (h === 'automations' && !isSupport()) { msgTab = 'automations'; return 'messages'; }
   if (h === 'compare' && !isSupport()) { frCompare = true; return 'forum'; } // #compare: Help Center → Comparison (owner only)
   if (h === 'integrations' && !isSupport()) { setTab = 'integrations'; return 'settings'; } // Integrations moved into Settings; old links still land there
