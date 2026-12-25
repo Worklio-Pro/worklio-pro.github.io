@@ -10,11 +10,18 @@ const DC_IC = {
   select: '<path d="m5 3 14 8-6 2-2.5 6z"/>', wall: '<path d="M3 5h18v14H3zM3 12h18M9 5v7M15 12v7"/>', run: '<circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h6a3 3 0 0 0 3-3V9a3 3 0 0 1 1-2.2"/>',
   area: '<path d="M5 6l13-2 2 13-12 3z"/>', measure: '<path d="m3 16 13-13 5 5L8 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>', scale: '<path d="M3 12h18M3 8v8M21 8v8M8 10v4M12 10v4M16 10v4"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  room: '<path d="M4 4h16v16h-7M4 4v16h4"/><path d="M8 20a5 5 0 0 1 5-5v5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100"/>', print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.600-1.700"/>', off: '<path d="M3 3l18 18M10.600 5.100A10 10 0 0 1 12 5c6.500 0 10 7 10 7a17 17 0 0 1-3 3.800M6.300 6.300A17 17 0 0 0 2 12s3.500 7 10 7a10 10 0 0 0 5-1.400"/>',
+  rack: '<rect x="4" y="3" width="16" height="18" rx="1.500"/><path d="M4 9h16M4 15h16M7.500 6h.01M7.500 12h.01M7.500 18h.01"/>', alarm: '<path d="M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6zM12 8v4M12 15.500h.01"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', price: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>', keys: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', full: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>', upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>', grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/>', chat: '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', tag: '<path d="M20 12l-8 8-9-9V3h8z"/><path d="M7.5 7.5h.01"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
+const dcLum = (c) => { const n = parseInt(c.slice(1), 16); return (n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114; };
+// a color bright enough to read on the dark canvas
+const dcLift = (c) => { const l = dcLum(c); if (l >= 145) return c; const t = (145 - l) / (255 - l); const n = parseInt(c.slice(1), 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * t).toString(16).padStart(2, '0')).join(''); };
 const DC_FONT = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
 const dcId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('');
 const dcFt = (n) => { if (n >= 100) return `${Math.round(n).toLocaleString('en-US')} ft`; const i = Math.round(n * 12); return `${Math.floor(i / 12)}′${i % 12 ? ` ${i % 12}″` : ''}`; };
@@ -91,12 +98,17 @@ function dcCover(it, cov, walls, ft) {
 }
 const dcLen = (pts) => { let n = 0; for (let i = 1; i < pts.length; i++) n += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return n; };
 const dcArea = (pts) => { let a = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(a) / 2; };
+const dcCenter = (pts) => { // the middle of a room, weighted by area; the average corner when it has none
+  let a = 0; let x = 0; let y = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; const k = p[0] * q[1] - q[0] * p[1]; a += k; x += (p[0] + q[0]) * k; y += (p[1] + q[1]) * k; });
+  return Math.abs(a) > 1 ? [x / (3 * a), y / (3 * a)] : [pts.reduce((v, p) => v + p[0], 0) / pts.length, pts.reduce((v, p) => v + p[1], 0) / pts.length];
+};
 const dcMid = (pts) => { // the point halfway along a line
   let half = dcLen(pts) / 2;
   for (let i = 1; i < pts.length; i++) { const l = dcLen([pts[i - 1], pts[i]]); if (l && l >= half) { const t = half / l; return [pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1])]; } half -= l; }
   return pts[0];
 };
-const dcTypes = (t) => ({ wall: DE.WALLS, run: DE.RUNS, area: DE.AREAS }[t]);
+const dcTypes = (t) => ({ wall: DE.WALLS, run: DE.RUNS, area: DE.AREAS, room: DE.ROOMS }[t]);
+const dcClosed = (t) => t === 'area' || t === 'room'; const dcSold = (s) => s.t === 'run' || s.t === 'area'; // measured and put on the quote
 const dcSet = (s) => dcTypes(s.t)[s.k];
 const dcOn = (t, now) => Object.entries(dcTypes(t)).filter(([k]) => !DE.OFF[t][k] || k === now); // the ones to choose from
 
@@ -112,48 +124,69 @@ const dcColor = (k) => dcKind(k).c;
 const dcSize = () => ({ s: 0.8, l: 1.3 }[DE.DEFAULTS.size] || 1); // how big markers are
 
 // the drawing as SVG markup. u: plan pixels per screen pixel, so pins, lines and text keep their size on screen at any zoom
+// show: cover, walls, rooms, runs, labels; and from the editor: dark (the dark canvas), hid and nocov (categories hidden, or without their coverage), heat (Wi-Fi as a heat map), lock (what can't be picked)
 function dcMarkup(f, u, show, cache, sel) {
   const segs = f.shapes.filter((s) => s.t === 'wall').flatMap((s) => s.pts.slice(1).map((p, i) => ({ a: s.pts[i], b: p, pass: DE.WALLS[s.k][2], see: DE.WALLS[s.k][3] })));
   const sig = f.ft + JSON.stringify(segs); if (cache.sig !== sig || cache.m.size > 4000) { cache.sig = sig; cache.m = new Map(); }
   const cover = (i, cov, part) => { const key = [i.x, i.y, i.a, i.r, i.f, i.k, part].join(); let d = cache.m.get(key); if (!d) { d = dcCover(part === 1 ? i : { ...i, r: (i.r ?? cov.r) * part }, cov, segs, f.ft); cache.m.set(key, d); } return d; };
   const has = (id) => !!sel && sel.has(id); const line = (s) => 'M' + s.pts.map((p) => p.join(' ')).join('L'); const o = [];
-  const text = (x, y, t, size) => `<text x="${x}" y="${y}" font-family="${DC_FONT}" font-size="${size * u}" font-weight="600" text-anchor="middle" fill="#0f172a" stroke="#fff" stroke-width="${3 * u}" stroke-linejoin="round" paint-order="stroke">${esc(t)}</text>`;
+  const dark = !!show.dark; const hid = show.hid || {}; const nocov = show.nocov || {}; const lock = show.lock || {}; const lift = dark ? dcLift : (c) => c; const items = f.items.filter((i) => !hid[dcKind(i.k).g]);
+  const id = (s, layer) => (lock[layer] ? 'pointer-events="none"' : `data-s="${s.id}"`);
+  // a label: dark letters with a white edge on paper, a small dark plate on the dark canvas
+  const text = (x, y, t, size, c = '#94a3b8') => { if (dark) { const w = (t.length * size * 0.57 + 13) * u; const h = (size + 7) * u; return `<rect x="${x - w / 2}" y="${y - (size * 0.36 + (size + 7) / 2) * u}" width="${w}" height="${h}" rx="${h / 2}" fill="#0b1114" fill-opacity=".92" stroke="${c}" stroke-opacity=".7" stroke-width="${u}"/><text x="${x}" y="${y}" font-family="${DC_FONT}" font-size="${size * u}" font-weight="600" text-anchor="middle" fill="#f4f7f8">${esc(t)}</text>`; }
+    return `<text x="${x}" y="${y}" font-family="${DC_FONT}" font-size="${size * u}" font-weight="600" text-anchor="middle" fill="#0f172a" stroke="#fff" stroke-width="${3 * u}" stroke-linejoin="round" paint-order="stroke">${esc(t)}</text>`; };
+  if (show.rooms !== false) for (const s of f.shapes) if (s.t === 'room') { // picked by its name or its outline, so the plan can still be dragged from inside it
+    const c = lift(dcSet(s)[1]); const xs = s.pts.map((p) => p[0]); const w = Math.max(...xs) - Math.min(...xs); const name = (s.label || 'Room').toUpperCase(); const [cx, cy] = dcCenter(s.pts); const size = Math.min(13 * u, (w * 0.9) / (name.length * 0.74)); const on = has(s.id);
+    o.push(`<g ${id(s, 'rooms')}><path d="${line(s)}Z" fill="${c}" fill-opacity="${on ? 0.16 : 0.06}" stroke="${c}" stroke-opacity="${on ? 1 : 0.55}" stroke-width="${(on ? 2.5 : 1.2) * u}"${on ? '' : ` stroke-dasharray="${5 * u} ${4 * u}"`} pointer-events="none"/><path d="${line(s)}Z" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${10 * u}" pointer-events="stroke"/><text x="${cx}" y="${cy + size * 0.35}" font-family="${DC_FONT}" font-size="${size}" font-weight="700" letter-spacing="${size * 0.1}" text-anchor="middle" fill="${dark ? '#7fb0c0' : '#47707d'}">${esc(name)}</text></g>`);
+  }
   if (show.runs) for (const s of f.shapes) if (s.t === 'area') {
-    const [name, c] = dcSet(s); const n = s.pts.length; const cx = s.pts.reduce((v, p) => v + p[0], 0) / n; const cy = s.pts.reduce((v, p) => v + p[1], 0) / n;
-    o.push(`<g data-s="${s.id}"><path d="${line(s)}Z" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="${(has(s.id) ? 3.5 : 2) * u}" stroke-linejoin="round"/>${show.labels ? text(cx, cy, `${s.label || name} · ${Math.ceil(dcArea(s.pts) * f.ft * f.ft - 0.05).toLocaleString('en-US')} sq ft`, 12) : ''}</g>`);
+    const [name, c0] = dcSet(s); const c = lift(c0); const n = s.pts.length; const cx = s.pts.reduce((v, p) => v + p[0], 0) / n; const cy = s.pts.reduce((v, p) => v + p[1], 0) / n;
+    o.push(`<g ${id(s, 'runs')}><path d="${line(s)}Z" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="${(has(s.id) ? 3.5 : 2) * u}" stroke-linejoin="round"/>${show.labels ? text(cx, cy, `${s.label || name} · ${Math.ceil(dcArea(s.pts) * f.ft * f.ft - 0.05).toLocaleString('en-US')} sq ft`, 12, c) : ''}</g>`);
   }
-  if (show.cover) o.push(`<clipPath id="dcclip"><rect width="${f.w}" height="${f.h}"/></clipPath><g clip-path="url(#dcclip)">`);
-  if (show.cover) for (const i of f.items) {
-    const K = dcKind(i.k); const cov = K.o.cov; if (!cov || i.hide) continue; const c = K.c;
-    o.push(`<path d="${cover(i, cov, 1)}" fill="${c}" fill-opacity="${has(i.id) ? 0.24 : 0.14}" stroke="${c}" stroke-opacity=".55" stroke-width="${1.2 * u}" pointer-events="none"/>`);
-    if (cov.t === 'wifi') o.push(`<path d="${cover(i, cov, 0.55)}" fill="${c}" fill-opacity=".16" pointer-events="none"/>`); // the stronger part
+  if (show.cover) {
+    o.push(`<clipPath id="dcclip"><rect width="${f.w}" height="${f.h}"/></clipPath><g clip-path="url(#dcclip)">`);
+    for (const i of items) {
+      const K = dcKind(i.k); const cov = K.o.cov; if (!cov || i.hide || nocov[K.g]) continue; const c = lift(K.c);
+      if (cov.t === 'wifi' && show.heat) { const stop = (at, col, op) => `<stop offset="${at}" stop-color="${col}" stop-opacity="${op}"/>`; o.push(`<radialGradient id="dch${i.id}" gradientUnits="userSpaceOnUse" cx="${i.x}" cy="${i.y}" r="${(i.r ?? cov.r) / f.ft}">${stop(0, '#22c55e', 0.6)}${stop(0.4, '#a3e635', 0.48)}${stop(0.68, '#facc15', 0.4)}${stop(0.88, '#f97316', 0.32)}${stop(1, '#ef4444', 0.2)}</radialGradient><path d="${cover(i, cov, 1)}" fill="url(#dch${i.id})" pointer-events="none"/>`); continue; }
+      o.push(`<path d="${cover(i, cov, 1)}" fill="${c}" fill-opacity="${has(i.id) ? 0.24 : 0.14}" stroke="${c}" stroke-opacity=".55" stroke-width="${1.2 * u}" pointer-events="none"/>`);
+      if (cov.t === 'wifi') o.push(`<path d="${cover(i, cov, 0.55)}" fill="${c}" fill-opacity=".16" pointer-events="none"/>`); // the stronger part
+    }
+    o.push('</g>');
   }
-  if (show.cover) o.push('</g>');
+  const tags = []; // names and lengths go over every line, so a bundle of cable doesn't cover them
   for (const s of f.shapes) {
-    if (s.t === 'area' || (s.t === 'wall' ? !show.walls : !show.runs)) continue;
-    const [name, c, dash] = dcSet(s); const w = (s.t === 'wall' ? 5 : 2.5) + (has(s.id) ? 2 : 0); const m = dcMid(s.pts);
-    o.push(`<g data-s="${s.id}"><path d="${line(s)}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${16 * u}" pointer-events="stroke"/><path d="${line(s)}" fill="none" stroke="${c}" stroke-width="${w * u}" stroke-linecap="${s.t === 'wall' ? 'square' : 'round'}" stroke-linejoin="round"${s.t === 'run' && dash ? ` stroke-dasharray="${8 * u} ${6 * u}"` : ''}/>${show.labels && (s.t === 'run' || has(s.id)) ? text(m[0], m[1] - 7 * u, `${s.label || name} · ${dcFt(dcLen(s.pts) * f.ft)}`, 11.5) : ''}</g>`);
+    if (dcClosed(s.t) || (s.t === 'wall' ? !show.walls : !show.runs)) continue; const run = s.t === 'run';
+    const [name, c0, dash] = dcSet(s); const c = lift(c0); const w = (run ? 2.5 : 5) + (has(s.id) ? 2 : 0); const m = dcMid(s.auto && dcLen(s.pts.slice(0, 2)) > 40 * u ? s.pts.slice(0, 2) : s.pts); const len = dcFt(dcLen(s.pts) * f.ft);
+    if (show.labels && (run || has(s.id))) tags.push(`<g ${id(s, run ? 'runs' : 'walls')}>${text(m[0], m[1] + (dark ? 4 : -7) * u, dark && run && !s.label && !has(s.id) ? len : `${s.label || name} · ${len}`, dark ? 10.5 : 11.5, c)}</g>`);
+    o.push(`<g ${id(s, run ? 'runs' : 'walls')}><path d="${line(s)}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${16 * u}" pointer-events="stroke"/>${dark && run ? `<path d="${line(s)}" fill="none" stroke="${c}" stroke-opacity=".2" stroke-width="${(w + 6) * u}" stroke-linecap="round" stroke-linejoin="round"/>` : ''}<path d="${line(s)}" fill="none" stroke="${c}" stroke-width="${w * u}" stroke-linecap="${run ? 'round' : 'square'}" stroke-linejoin="round"${run && dash ? ` stroke-dasharray="${8 * u} ${6 * u}"` : ''}/></g>`);
   }
-  for (const i of f.items) {
-    const K = dcKind(i.k); const c = K.c; const S = K.o.size; const on = has(i.id); const m = dcSize(); let half = 15 * u * m; let body;
+  o.push(...tags);
+  for (const i of items) {
+    const K = dcKind(i.k); const c = K.c; const S = K.o.size; const on = has(i.id); const m = dcSize(); let half = 15 * u * m; let body; const who = lock[K.g] ? 'pointer-events="none"' : `data-i="${i.id}"`; const ring = dark ? '#fff' : '#2563eb';
     if (K.o.free) { // a note: a small yellow card
       const lines = String(i.label || 'Note').split('\n'); const w = (Math.max(...lines.map((l) => l.length)) * 7 + 18) * u; const h = (lines.length * 16 + 10) * u;
-      o.push(`<g data-i="${i.id}" transform="translate(${i.x} ${i.y})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${5 * u}" fill="#fef9c3" stroke="${on ? '#2563eb' : '#ca8a04'}" stroke-width="${(on ? 2.5 : 1) * u}"/>${lines.map((l, n) => `<text x="0" y="${-h / 2 + (17 + n * 16) * u}" font-family="${DC_FONT}" font-size="${12.5 * u}" text-anchor="middle" fill="#422006">${esc(l)}</text>`).join('')}</g>`); continue;
+      o.push(`<g ${who} transform="translate(${i.x} ${i.y})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${5 * u}" fill="#fef9c3" stroke="${on ? '#2563eb' : '#ca8a04'}" stroke-width="${(on ? 2.5 : 1) * u}"/>${lines.map((l, n) => `<text x="0" y="${-h / 2 + (17 + n * 16) * u}" font-family="${DC_FONT}" font-size="${12.5 * u}" text-anchor="middle" fill="#422006">${esc(l)}</text>`).join('')}</g>`); continue;
     }
     if (S) { // drawn to scale
-      const w = (i.sw ?? S[0]) / f.ft; const h = (i.sh ?? S[1]) / f.ft; const ic = Math.max(11 * u, Math.min(w, h, 30 * u) * 0.8); half = Math.max(h / 2, ic * 0.72);
+      const w = (i.sw ?? S[0]) / f.ft; const h = (i.sh ?? S[1]) / f.ft; const ic = Math.max(11 * u, Math.min(w, h, 30 * u) * 0.8); half = Math.max(h / 2, ic * 0.72); const l = lift(c);
       const outline = K.o.round ? `<ellipse rx="${w / 2}" ry="${h / 2}"` : `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${Math.min(3 * u, w / 6, h / 6)}"`;
-      body = `${outline} transform="rotate(${i.a || 0})" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="${2 * u}"/><circle r="${ic * 0.72}" fill="#fff" stroke="${c}" stroke-width="${1.2 * u}"/><g transform="scale(${ic / 24}) translate(-12 -12)" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g>${on ? `<circle r="${Math.max(ic, Math.hypot(w, h) / 2) + 4 * u}" fill="none" stroke="#2563eb" stroke-width="${2 * u}" stroke-dasharray="${5 * u} ${4 * u}"/>` : ''}`;
+      body = `${outline} transform="rotate(${i.a || 0})" fill="${l}" fill-opacity=".3" stroke="${l}" stroke-width="${2 * u}"/><circle r="${ic * 0.72}" fill="${dark ? '#0b1114' : '#fff'}" stroke="${l}" stroke-width="${1.2 * u}"/><g transform="scale(${ic / 24}) translate(-12 -12)" fill="none" stroke="${l}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g>${on ? `<circle r="${Math.max(ic, Math.hypot(w, h) / 2) + 4 * u}" fill="none" stroke="${ring}" stroke-width="${2 * u}" stroke-dasharray="${5 * u} ${4 * u}"/>` : ''}`;
     } else {
-      const aim = show.cover && !i.hide && K.o.cov && (i.f ?? K.o.cov.f) < 360 ? `<path d="M${-6 * u} ${-13 * u}L0 ${-22 * u}L${6 * u} ${-13 * u}Z" transform="rotate(${i.a || 0})" fill="${c}"/>` : '';
-      body = `<g transform="scale(${m})">${aim}${on ? `<circle r="${19 * u}" fill="none" stroke="#2563eb" stroke-width="${2.5 * u}"/>` : ''}<circle r="${15 * u}" fill="${c}" stroke="#fff" stroke-width="${2 * u}"/><g transform="scale(${0.8 * u}) translate(-12 -12)" fill="none" stroke="${dcInk(c)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g></g>`;
+      const aim = show.cover && !i.hide && !nocov[K.g] && K.o.cov && (i.f ?? K.o.cov.f) < 360 ? `<path d="M${-6 * u} ${-13 * u}L0 ${-22 * u}L${6 * u} ${-13 * u}Z" transform="rotate(${i.a || 0})" fill="${lift(c)}"/>` : '';
+      body = `<g transform="scale(${m})">${aim}${on ? `<circle r="${19 * u}" fill="none" stroke="${ring}" stroke-width="${2.5 * u}"/>` : ''}${dark ? `<circle r="${18 * u}" fill="${lift(c)}" fill-opacity=".25"/>` : ''}<circle r="${15 * u}" fill="${c}" stroke="${dark ? lift(c) : '#fff'}" stroke-width="${(dark ? 1.2 : 2) * u}"/><g transform="scale(${0.8 * u}) translate(-12 -12)" fill="none" stroke="${dcInk(c)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g></g>`;
     }
-    o.push(`<g data-i="${i.id}" transform="translate(${i.x} ${i.y})">${body}${show.labels && i.label ? text(0, half + 14 * u, i.label, 11.5) : ''}</g>`);
+    o.push(`<g ${who} transform="translate(${i.x} ${i.y})">${body}${show.labels && i.label ? text(0, half + (dark ? 17 : 14) * u, i.label, dark ? 10.5 : 11.5, lift(c)) : ''}${show.labels && i.zone ? `<g transform="translate(${15 * u * m} ${-14 * u * m}) scale(${u})"><circle r="9" fill="#0b1114" stroke="${dcLift(c)}" stroke-width="1.5"/><text y="3.6" font-family="${DC_FONT}" font-size="${i.zone > 99 ? 8 : 10}" font-weight="700" text-anchor="middle" fill="#fff">${i.zone}</text></g>` : ''}</g>`);
   }
   return o.join('');
 }
 // the blank grid: a light line every foot, a darker one every 5
-const dcGrid = (f, id) => { const p = 1 / f.ft; return `<defs><pattern id="${id}" width="${p * 5}" height="${p * 5}" patternUnits="userSpaceOnUse"><path d="${[1, 2, 3, 4].map((n) => `M${p * n} 0V${p * 5}M0 ${p * n}H${p * 5}`).join('')}" stroke="#e2e8f0" stroke-width="${p / 24}" fill="none"/><path d="M0 0V${p * 5}M0 0H${p * 5}" stroke="#cbd5e1" stroke-width="${p / 9}" fill="none"/></pattern></defs><rect width="${f.w}" height="${f.h}" fill="#fff"/><rect width="${f.w}" height="${f.h}" fill="url(#${id})"/>`; };
+const dcGrid = (f, id, dark) => { const p = 1 / f.ft; return `<defs><pattern id="${id}" width="${p * 5}" height="${p * 5}" patternUnits="userSpaceOnUse"><path d="${[1, 2, 3, 4].map((n) => `M${p * n} 0V${p * 5}M0 ${p * n}H${p * 5}`).join('')}" stroke="${dark ? '#152025' : '#e2e8f0'}" stroke-width="${p / 24}" fill="none"/><path d="M0 0V${p * 5}M0 0H${p * 5}" stroke="${dark ? '#223036' : '#cbd5e1'}" stroke-width="${p / 9}" fill="none"/></pattern></defs><rect width="${f.w}" height="${f.h}" fill="${dark ? '#101a1e' : '#fff'}"/><rect width="${f.w}" height="${f.h}" fill="url(#${id})"/>`; };
+// the dark canvas shows a paper plan as light lines on dark, like a blueprint. Aerial photos stay as they are
+async function dcNight(src) {
+  const i = await dcImg(src); const [c, x] = dcCanvas(i.naturalWidth, i.naturalHeight); x.drawImage(i, 0, 0); const wash = (how, col) => { x.globalCompositeOperation = how; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); };
+  wash('difference', '#fff'); wash('multiply', '#a5d3e2'); wash('lighten', '#101a1e');
+  const b = await new Promise((ok) => { c.toBlob(ok, 'image/jpeg', 0.88); }); return b ? URL.createObjectURL(b) : src;
+}
 
 // comments on the plan: numbered pins, the same numbers as in the list beside it. The ones that are done show only while they're open
 const dcPin = (c, u, t, on, id = '') => `<g ${id ? `data-c="${id}"` : 'pointer-events="none"'} transform="translate(${c.x} ${c.y}) scale(${u})" style="cursor:pointer"><path d="M0 0C-4 -9 -14 -13 -14 -24a14 14 0 1 1 28 0C14 -13 4 -9 0 0Z" fill="${on ? '#2563eb' : '#0f172a'}" stroke="#fff" stroke-width="2"/><text y="-19.5" text-anchor="middle" font-family="${DC_FONT}" font-size="13" font-weight="700" fill="#fff">${t}</text></g>`;
@@ -170,27 +203,41 @@ PAGES['/design-center/edit'] = {
   },
 };
 
+const dcPref = (k, or) => { try { return localStorage.getItem(k) ?? or; } catch (e) { return or; } }; const dcPut = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
+// what cable each kind of equipment usually takes, for one that's connected to a rack, switch or panel (DC_HEADS)
+const DC_HEADS = ['rack', 'switch', 'router', 'nvr', 'panel', 'controller', 'alarmpanel']; const DC_ALARM = ['contact', 'motion', 'glassbreak', 'keypad', 'siren'];
+const DC_WIRE = { ...Object.fromEntries(['ap', 'apout', 'router', 'switch', 'nvr', 'jack', 'computer', 'pos', 'dome', 'bullet', 'ptz', 'doorbell', 'reader', 'tv', 'projector'].map((k) => [k, 'cat6'])), ...Object.fromEntries(['glassbreak', 'motion', 'contact', 'keypad', 'siren', 'ceilspk', 'wallspk', 'volume', 'tstat', 'irrvalve'].map((k) => [k, 'lowv'])), ...Object.fromEntries(['outlet', 'lswitch', 'light', 'fan', 'ev', 'smoke', 'condenser', 'airhandler', 'minisplit', 'heater', 'pump'].map((k) => [k, 'power'])) };
 function dcOpen(main, d) {
   DE = window.DesignEquipment.apply(d.settings); const first = (t) => { const k = DE.DEFAULTS[t]; const L = dcOn(t); return DE.OFF[t][k] && L.length ? L[0][0] : k; };
-  const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: first('wall'), run: first('run'), area: first('area') }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: dcShown(), grp: 'all', q: '', dirty: false, cm: false, open: '', reply: '', text: '' };
+  const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: first('wall'), run: first('run'), area: first('area'), room: 'room' }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: dcShown(), q: '', view: 'plan', by: 'room', hid: {}, lock: {}, nocov: {}, heat: false, shut: new Set(), open1: new Set(), night: new Map(), dark: dcPref('dcDark', '1') === '1', legend: dcPref('dcLegend', '1') === '1', op: Number(dcPref('dcOp', '')) || 0, dirty: false, cm: false, open: '', reply: '', text: '' };
   const usable = (t) => !dcTypes(t) || dcOn(t).length > 0; // every kind of wall, run or area turned off: no such tool
   const ib = (k, ic, l, cls = '') => `<button type="button" class="dc-ib ${cls}" data-dc="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 18)}</button>`;
+  const VIEWS = [['plan', DC_IC.map, 'Floor plan'], ['price', DC_IC.price, 'Equipment and pricing'], ['cable', DC_IC.run, 'Cable schedule'], ['rack', DC_IC.rack, 'Rack layout'], ['alarm', DC_IC.alarm, 'Alarm zones']];
   main.innerHTML = `<div class="dc" id="dc"><header class="dc-top"><a class="dc-back" ${d.free ? 'href="/tools/design-center" title="About this tool" aria-label="About this tool"' : 'href="/design-center" data-link title="All designs" aria-label="All designs"'}>${svgIcon(ICONS.back, 20)}</a>
-<input class="dc-name" maxlength="100" aria-label="Design name" value="${esc(d.name)}"><button type="button" class="dc-client" data-dc="details"></button><span class="dc-st" role="status"></span>
-<span class="dc-sp"></span>${ib('undo', DC_IC.undo, 'Undo')}${ib('redo', DC_IC.redo, 'Redo')}
-<details class="menu dc-show"><summary class="dc-ib" title="Show and hide" aria-label="Show and hide">${svgIcon(DC_IC.eye, 18)}</summary><div class="menu-list">${[['cover', 'Coverage and direction'], ['walls', 'Walls'], ['runs', 'Runs and areas'], ['labels', 'Labels']].map(([k, l]) => `<label><input type="checkbox" data-show="${k}" ${E.show[k] ? 'checked' : ''}>${l}</label>`).join('')}</div></details>
-${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}
+<input class="dc-name" maxlength="100" aria-label="Design name" value="${esc(d.name)}"><span class="dc-st" role="status"></span>
+<span class="dc-sp"></span>
 ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" title="Comments" aria-label="Comments" hidden></button><button type="button" class="btn alt dc-sh" data-dc="share">${svgIcon(DC_IC.share, 16)}Share</button>`}
-<details class="menu dc-exp"><summary class="btn alt">Export</summary><div class="menu-list"><button type="button" class="mi" data-dc="png">Download picture</button><button type="button" class="mi" data-dc="print">Print or save as PDF</button></div></details>
-<button type="button" class="btn ${d.free ? 'alt ' : ''}dc-lb" data-dc="list" aria-label="Equipment list">${svgIcon(DC_IC.list, 17)}<span>Equipment list</span></button>${d.free ? '<button type="button" class="btn dc-up" data-dc="quote">Make it a quote</button><a class="dc-login" href="/sign-in?next=%2Fdesign-center">Log in</a>' : ''}</header>
-<div class="dc-mid"><aside class="dc-pal" aria-label="Equipment"><div class="dc-ph"><input type="search" placeholder="Search equipment" aria-label="Search equipment">${ib('pal', DC_IC.x, 'Close equipment', 'dc-pc')}</div><select aria-label="Type of equipment"><option value="all">All equipment</option>${Object.entries(DE.GROUPS).filter(([k, g]) => !g[2] && (k !== 'price' || d.catalog.length)).map(([k, [n]]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select><div class="dc-pl"></div>${dcCanSet() ? '<a class="dc-ps" href="/settings/design-center" data-link>Choose what shows here</a>' : ''}</aside>
+<details class="menu dc-exp"><summary class="btn alt">Export</summary><div class="menu-list"><button type="button" class="mi" data-dc="png">Download picture</button><button type="button" class="mi" data-dc="print">Print or save as PDF</button><button type="button" class="mi" data-dc="csv">Cable schedule (CSV)</button></div></details>
+<button type="button" class="btn alt dc-lb" data-dc="list" aria-label="Equipment list">${svgIcon(DC_IC.list, 17)}<span>Equipment list</span></button>${d.free ? '<button type="button" class="btn dc-up" data-dc="quote">Make it a quote</button><a class="dc-login" href="/sign-in?next=%2Fdesign-center">Log in</a>' : d.canQuote ? '<button type="button" class="btn dc-mq" data-dc="quote">Create quote</button>' : ''}</header>
+<div class="dc-mid"><aside class="dc-pal" aria-label="Project and equipment"><div class="dc-hd"><h2>Design Center</h2><span class="dc-vn"></span>${ib('pal', DC_IC.x, 'Close', 'dc-pc')}</div>
+<div class="dc-vt" role="group" aria-label="View">${VIEWS.map(([k, ic, l]) => `<button type="button" data-view="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 18)}</button>`).join('')}</div>
+<div class="dc-pl"><div class="dc-pj"></div><div class="dc-tree"></div><div class="dc-ah"><h3>Add equipment</h3></div><div class="dc-ph"><input type="search" placeholder="Search equipment" aria-label="Search equipment"></div><div class="dc-eq"></div>${dcCanSet() ? '<a class="dc-ps" href="/settings/design-center" data-link>Choose what shows here</a>' : ''}</div></aside>
+<div class="dc-col"><div class="dc-bar"><span class="dc-g">${ib('undo', DC_IC.undo, 'Undo')}${ib('redo', DC_IC.redo, 'Redo')}</span><span class="dc-g dc-zg">${ib('fit', DC_IC.fit, 'Fit the plan (0)')}${ib('out', DC_IC.minus, 'Zoom out (−)')}<button type="button" class="dc-zp" data-dc="fit" title="Fit the plan"></button>${ib('in', DC_IC.plus, 'Zoom in (+)')}</span>
+<div class="dc-tb dc-g" role="toolbar" aria-label="Tools"><button type="button" class="dc-add" data-dc="pal">${svgIcon(DC_IC.plus, 18)}<span>Add</span></button>${[['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['room', 'Room', 'R'], ['run', 'Cable', 'C'], ['area', 'Area', 'A'], ['measure', 'Measure', 'M'], ['scale', 'Scale', 'S']].filter(([k]) => usable(k)).map(([k, l, s]) => `<button type="button" data-tool="${k}" title="${l} (${s})">${svgIcon(DC_IC[k], 18)}<span>${l}</span></button>`).join('')}</div>
+<span class="dc-sp"></span><span class="dc-g dc-rg"><details class="menu dc-show"><summary class="dc-ib" title="Show and hide" aria-label="Show and hide">${svgIcon(DC_IC.eye, 18)}</summary><div class="menu-list">${[['cover', 'Coverage and direction'], ['walls', 'Walls'], ['rooms', 'Rooms'], ['runs', 'Cable and areas'], ['labels', 'Labels']].map(([k, l]) => `<label><input type="checkbox" data-show="${k}" ${E.show[k] ? 'checked' : ''}>${l}</label>`).join('')}</div></details>
+<button type="button" class="dc-ib dc-pr" data-dc="print" title="Print or save as PDF" aria-label="Print or save as PDF">${svgIcon(DC_IC.print, 18)}</button>
+<details class="menu dc-show dc-gear"><summary class="dc-ib" title="Canvas settings" aria-label="Canvas settings">${svgIcon(DC_IC.gear, 18)}</summary><div class="menu-list"><label><input type="checkbox" data-pref="dark" ${E.dark ? 'checked' : ''}>Dark workspace</label><label><input type="checkbox" data-pref="legend" ${E.legend ? 'checked' : ''}>Legend</label><button type="button" class="mi" data-dc="keys">Keyboard shortcuts</button>${dcCanSet() ? '<a class="mi" href="/settings/design-center" data-link>Design Center settings</a>' : ''}</div></details>
+${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
 <div class="dc-cv"><svg class="dc-svg" tabindex="0" role="application" aria-label="Plan"><g class="vp"><g class="bg"></g><g class="wd"></g><g class="ov"></g></g></svg>
-<nav class="dc-fl" aria-label="Plans"></nav><div class="dc-tip" role="status" hidden></div>
-<div class="dc-tb" role="toolbar" aria-label="Tools"><button type="button" class="dc-add" data-dc="pal">${svgIcon(DC_IC.plus, 18)}<span>Add</span></button>${[['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['run', 'Run', 'C'], ['area', 'Area', 'A'], ['measure', 'Measure', 'M'], ['scale', 'Scale', 'S']].filter(([k]) => usable(k)).map(([k, l, s]) => `<button type="button" data-tool="${k}" title="${l} (${s})">${svgIcon(DC_IC[k], 18)}<span>${l}</span></button>`).join('')}</div>
+<nav class="dc-fl" aria-label="Plans"></nav><div class="dc-tip" role="status" hidden></div><div class="dc-lg"><div class="dc-lgb" hidden></div><button type="button" class="dc-kb" data-dc="keys">${svgIcon(DC_IC.keys, 15)}Shortcuts</button></div>
 <div class="dc-zm">${[['in', DC_IC.plus, 'Zoom in'], ['out', DC_IC.minus, 'Zoom out'], ['fit', DC_IC.fit, 'Fit the plan']].map(([k, ic, l]) => `<button type="button" data-dc="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 17)}</button>`).join('')}</div>
-<div class="dc-start" hidden></div></div><aside class="dc-in" aria-label="Details" hidden></aside></div></div>`;
+<div class="dc-vw" hidden></div><div class="dc-start" hidden></div></div>
+<footer class="dc-bot"><span class="dc-si"></span><span class="dc-sp"></span><label class="dc-op">Plan opacity<input type="range" min="10" max="100" step="5" aria-label="Plan opacity"><b></b></label><button type="button" class="dc-sc" data-tool="scale" title="Click to set the scale"></button></footer></div>
+<aside class="dc-in" aria-label="Details" hidden></aside></div></div>`;
   const root = $('#dc', main); const svg = $('.dc-svg', root); const vp = $('.vp', svg); const bg = $('.bg', svg); const wd = $('.wd', svg); const ov = $('.ov', svg);
-  const side = $('.dc-in', root); const tip = $('.dc-tip', root); const stEl = $('.dc-st', root); const pal = $('.dc-pl', root);
+  const side = $('.dc-in', root); const tip = $('.dc-tip', root); const stEl = $('.dc-st', root); const pal = $('.dc-eq', root); const tree = $('.dc-tree', root); const vw = $('.dc-vw', root);
+  if (!d.free && innerWidth > 900 && dcPref('dcFull', '1') === '1') document.body.classList.add('dc-full'); // the workspace takes the whole window until it's turned off
+  const theme = () => document.body.classList.toggle('dc-dk', E.dark); theme(); const see = () => ({ ...E.show, hid: E.hid, nocov: E.nocov, heat: E.heat });
   const F = () => d.floors[E.fi]; const item = (id) => F() && F().items.find((i) => i.id === id); const shape = (id) => F() && F().shapes.find((s) => s.id === id);
   const live = () => dcE === E && root.isConnected; const coarse = matchMedia('(pointer:coarse)').matches; const isFull = () => document.body.classList.contains('dc-full');
 
@@ -230,7 +277,7 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     }
   }
   const warn = (e) => { if (E.dirty && !stopped) { flush(); e.preventDefault(); e.returnValue = ''; } }; addEventListener('beforeunload', warn);
-  E.leave = async () => { if (dcE === E) dcE = null; gone.disconnect(); ro.disconnect(); removeEventListener('beforeunload', warn); removeEventListener('resize', fitBox); document.removeEventListener('keydown', keys); document.body.classList.remove('dc-full'); await flush(); };
+  E.leave = async () => { if (dcE === E) dcE = null; gone.disconnect(); ro.disconnect(); removeEventListener('beforeunload', warn); removeEventListener('resize', fitBox); document.removeEventListener('keydown', keys); document.body.classList.remove('dc-full', 'dc-dk'); for (const v of E.night.values()) if (/^blob:/.test(v)) URL.revokeObjectURL(v); E.night.clear(); await flush(); };
   const gone = new MutationObserver(() => { if (!root.isConnected) E.leave(); }); gone.observe(main, { childList: true }); // went to another page
 
   /* undo: a copy of the plan before each change */
@@ -245,7 +292,30 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     if (i !== E.fi) { E.fi = i; floors(); fit(); }
     to.push([F().id, snap()]); Object.assign(F(), JSON.parse(x[1])); lastKey = ''; E.pts = []; E.sel = new Set([...E.sel].filter((id) => item(id) || shape(id))); showTip(); changed(true);
   };
-  const changed = (panel) => { touch(); paint(); if (panel) panelDraw(); else if (E.list && !E.sel.size) panelDraw(); };
+  const changed = (panel) => { tie(); touch(); paint(); if (panel || (E.list && !E.sel.size)) panelDraw(); else { treeDraw(); viewDraw(); } };
+  /* a cable between two pieces of equipment follows them. auto: across, then along the rack's own line, so the cables into one rack run together */
+  const elbow = (a, b) => (Math.abs(a.x - b.x) < 1 || Math.abs(a.y - b.y) < 1 ? [[a.x, a.y], [b.x, b.y]] : [[a.x, a.y], [b.x, a.y], [b.x, b.y]]);
+  function tie() {
+    const f = F(); if (!f) return; const P = new Map(f.items.map((i) => [i.id, i]));
+    f.shapes = f.shapes.filter((s) => {
+      if (s.t !== 'run' || (!s.from && !s.to)) return true; const a = P.get(s.from); const b = P.get(s.to);
+      if (s.auto) { if (!a || !b) return false; s.pts = elbow(a, b); return true; }
+      if (a) s.pts[0] = [a.x, a.y]; else delete s.from; if (b) s.pts[s.pts.length - 1] = [b.x, b.y]; else delete s.to; return true;
+    }); ports(f);
+  }
+  // every network cable into a rack keeps its own port number, so labels made from the list stay right when others come and go
+  function ports(f) {
+    for (const r of f.items) if (r.k === 'rack') {
+      if (r.rack) r.rack.units = r.rack.units.filter((x) => !x.it || f.items.some((i) => i.id === x.it)); const L = into(f, r); const used = new Set(); for (const s of L) { if (used.has(s.port)) delete s.port; if (s.port) used.add(s.port); }
+      let n = 1; for (const s of L) if (!s.port) { while (used.has(n)) n++; s.port = n; used.add(n); }
+    }
+    for (const s of f.shapes) if (s.port && (s.k !== 'cat6' || !f.items.some((i) => i.k === 'rack' && (i.id === s.to || i.id === s.from)))) delete s.port;
+  }
+  const into = (f, r) => f.shapes.filter((s) => s.t === 'run' && s.k === 'cat6' && (s.to === r.id || s.from === r.id));
+  const wireOf = (id) => F().shapes.find((s) => s.t === 'run' && s.from === id && s.to);
+  const wireKind = (k) => { const w = DC_WIRE[k] || E.sub.run; return DE.OFF.run[w] ? E.sub.run : w; };
+  function wire(i, to, k) { const was = wireOf(i.id); if (was) F().shapes.splice(F().shapes.indexOf(was), 1); const b = to && item(to); if (b) F().shapes.push({ id: dcId(), t: 'run', k: k || (was && was.k) || wireKind(i.k), pts: elbow(i, b), from: i.id, to, auto: true }); }
+  const loose = (head) => (usable('run') ? F().items.filter((i) => i.id !== head.id && !DC_HEADS.includes(i.k) && (DC_ALARM.includes(i.k) ? head.k === 'alarmpanel' || !F().items.some((x) => x.k === 'alarmpanel') : head.k !== 'alarmpanel') && ['cat6', 'lowv'].includes(DC_WIRE[i.k]) && !F().shapes.some((s) => s.t === 'run' && (s.from === i.id || s.to === i.id))) : []); // what a head end can still pick up
 
   /* drawing */
   let raf = 0; let bgKey = '';
@@ -253,10 +323,14 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
   function draw() {
     const f = F(); $$('[data-tool]', root).forEach((b) => { b.classList.toggle('on', !!f && b.dataset.tool === E.tool); b.disabled = !f; });
     $('[data-dc=undo]', root).disabled = !E.undo.length; $('[data-dc=redo]', root).disabled = !E.redo.length; svg.dataset.tool = E.tool;
-    if (!f) { bg.innerHTML = ''; wd.innerHTML = ''; ov.innerHTML = ''; bgKey = ''; return; }
+    $$('[data-view]', root).forEach((b) => { const on = b.dataset.view === E.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('.dc-vn', root).textContent = VIEWS.find((v) => v[0] === E.view)[2]; $('.dc-lg', root).hidden = !f; if (!f) { $('.dc-si', root).textContent = d.name; $('.dc-sc', root).innerHTML = ''; $('.dc-op', root).hidden = true; $('.dc-zp', root).textContent = '–'; bg.innerHTML = ''; wd.innerHTML = ''; ov.innerHTML = ''; bgKey = ''; return; }
     vp.setAttribute('transform', `translate(${E.tx} ${E.ty}) scale(${E.z})`); const u = 1 / E.z;
-    const k = [f.id, f.bg, f.w, f.h, f.bg ? '' : f.ft].join('|'); if (k !== bgKey) { bgKey = k; bg.innerHTML = f.bg ? `<rect width="${f.w}" height="${f.h}" fill="#fff"/><image href="${esc(f.bg)}" width="${f.w}" height="${f.h}" preserveAspectRatio="none"/>` : dcGrid(f, 'dcgrid'); }
-    wd.innerHTML = dcMarkup(f, u, E.show, E.cache, E.sel); ov.innerHTML = overlay(f, u) + dcPins(d.comments, f.id, u, E.open);
+    let src = f.bg; if (E.dark && f.bg && f.src !== 'aerial') { src = E.night.get(f.bg) || ''; if (!E.night.has(f.bg)) { E.night.set(f.bg, ''); dcNight(f.bg).catch(() => f.bg).then((v) => { if (!live()) { if (v !== f.bg) URL.revokeObjectURL(v); return; } E.night.set(f.bg, v); paint(); }); } }
+    const op = E.op || (E.dark ? 0.7 : 1);
+    const k = [f.id, src, f.w, f.h, f.bg ? '' : f.ft, E.dark, op].join('|'); if (k !== bgKey) { bgKey = k; bg.innerHTML = f.bg ? `<rect width="${f.w}" height="${f.h}" fill="${E.dark ? '#101a1e' : '#fff'}"/><image opacity="${op}" href="${esc(src)}" width="${f.w}" height="${f.h}" preserveAspectRatio="none"/>` : dcGrid(f, 'dcgrid', E.dark); $('.dc-op', root).hidden = !f.bg; $('.dc-op input', root).value = op * 100; $('.dc-op b', root).textContent = `${Math.round(op * 100)}%`; }
+    const pc = `${Math.round(E.z * 100)}%`; $('.dc-zp', root).textContent = pc; $('.dc-si', root).textContent = [d.name, f.name, `${dcFt(f.w * f.ft)} × ${dcFt(f.h * f.ft)}`, pc].join('  ·  '); const ft = [1000, 500, 200, 100, 50, 20, 10, 5, 2, 1].find((n) => (n / f.ft) * E.z <= 110) || 1;
+    $('.dc-sc', root).innerHTML = f.scaled ? `<i style="width:${Math.min(160, (ft / f.ft) * E.z)}px"></i>${ft} ft` : 'Set the scale';
+    wd.innerHTML = dcMarkup(f, u, { ...see(), dark: E.dark, lock: E.lock }, E.cache, E.sel); ov.innerHTML = overlay(f, u) + dcPins(d.comments, f.id, u, E.open);
   }
   const dot = (p, u, extra = '', r = 5) => `<circle cx="${p[0]}" cy="${p[1]}" r="${r * u}" fill="#fff" stroke="#2563eb" stroke-width="${2 * u}" ${extra}/>`;
   const tag = (x, y, t, u) => `<g transform="translate(${x} ${y}) scale(${u})" pointer-events="none"><rect x="${-t.length * 3.8 - 8}" y="-12" width="${t.length * 7.6 + 16}" height="24" rx="6" fill="#0f172a"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">${esc(t)}</text></g>`;
@@ -270,22 +344,22 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     if (E.box) { const [a, b] = E.box; o.push(`<rect x="${Math.min(a[0], b[0])}" y="${Math.min(a[1], b[1])}" width="${Math.abs(a[0] - b[0])}" height="${Math.abs(a[1] - b[1])}" fill="#2563eb" fill-opacity=".1" stroke="#2563eb" stroke-width="${u}"/>`); }
     if (E.tool === 'place' && E.cur && !coarse) o.push(`<g transform="translate(${E.cur[0]} ${E.cur[1]}) scale(${u * dcSize()})" opacity=".75" pointer-events="none"><circle r="15" fill="${dcColor(E.kind)}" stroke="#fff" stroke-width="2"/><g transform="scale(.8) translate(-12 -12)" fill="none" stroke="${dcInk(dcColor(E.kind))}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${dcKind(E.kind).ic}</g></g>`);
     if (E.pts.length) {
-      const two = E.tool === 'measure' || E.tool === 'scale'; const c = two ? '#db2777' : dcSet({ t: E.tool, k: E.sub[E.tool] })[1]; const pts = E.cur && !(two && E.pts.length > 1) ? [...E.pts, E.cur] : E.pts;
-      o.push(`<path d="M${pts.map((p) => p.join(' ')).join('L')}${E.tool === 'area' && pts.length > 2 ? 'Z' : ''}" fill="${E.tool === 'area' ? c : 'none'}" fill-opacity=".15" stroke="${c}" stroke-width="${3 * u}" stroke-linejoin="round" pointer-events="none"/>${E.pts.map((p) => dot(p, u, 'pointer-events="none"')).join('')}`);
+      const two = E.tool === 'measure' || E.tool === 'scale'; const c0 = two ? '#db2777' : dcSet({ t: E.tool, k: E.sub[E.tool] })[1]; const c = E.dark ? dcLift(c0) : c0; const pts = E.cur && !(two && E.pts.length > 1) ? [...E.pts, E.cur] : E.pts;
+      o.push(`<path d="M${pts.map((p) => p.join(' ')).join('L')}${dcClosed(E.tool) && pts.length > 2 ? 'Z' : ''}" fill="${dcClosed(E.tool) ? c : 'none'}" fill-opacity=".15" stroke="${c}" stroke-width="${3 * u}" stroke-linejoin="round" pointer-events="none"/>${E.pts.map((p) => dot(p, u, 'pointer-events="none"')).join('')}`);
       if (pts.length > 1 && E.tool !== 'scale') { const [a, b] = pts.slice(-2); const l = dcLen([a, b]) * f.ft; if (l > 0) o.push(tag((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 20 * u, `${f.scaled ? '' : 'about '}${dcFt(l)}`, u)); }
     }
     return o.join('');
   }
-  function fit() { const f = F(); const r = svg.getBoundingClientRect(); if (!f || !r.width) return; const p = r.width < 600 ? 14 : 44; E.z = Math.min((r.width - 2 * p) / f.w, (r.height - 2 * p - 70) / f.h); E.tx = (r.width - f.w * E.z) / 2; E.ty = (r.height - 40 - f.h * E.z) / 2; E.fitted = [E.z, E.tx, E.ty]; paint(); }
+  function fit() { const f = F(); const r = svg.getBoundingClientRect(); if (!f || !r.width) return; const p = r.width < 600 ? 14 : 44; const low = getComputedStyle($('.dc-tb', root)).position === 'absolute' ? 70 : 0; E.z = Math.min((r.width - 2 * p) / f.w, (r.height - 2 * p - low) / f.h); E.tx = (r.width - f.w * E.z) / 2; E.ty = (r.height - low / 2 - f.h * E.z) / 2; E.fitted = [E.z, E.tx, E.ty]; paint(); }
   const zoom = (k, cx, cy) => { const r = svg.getBoundingClientRect(); cx ??= r.width / 2; cy ??= r.height / 2; const z = Math.min(12, Math.max(0.03, E.z * k)); E.tx = cx - (cx - E.tx) * (z / E.z); E.ty = cy - (cy - E.ty) * (z / E.z); E.z = z; paint(); };
   const at = (e) => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left - E.tx) / E.z, (e.clientY - r.top - E.ty) / E.z]; };
   const r1 = (p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
 
   /* tools */
-  const DRAWS = ['wall', 'run', 'area'];
-  const TIPS = { place: () => `Click the plan to place: ${dcKind(E.kind).name}`, wall: () => 'Click along the wall, double-click to finish', run: () => 'Click along the route, double-click to finish', area: () => 'Click around the area, double-click to finish', measure: () => 'Click two points to measure', scale: () => 'Click both ends of something you know the length of, like a wall or a doorway' };
+  const DRAWS = ['wall', 'run', 'area', 'room'];
+  const TIPS = { place: () => `Click the plan to place: ${dcKind(E.kind).name}`, wall: () => 'Click along the wall, double-click to finish', run: () => 'Click along the route, double-click to finish', room: () => 'Drag a box around the room, or click each corner and double-click to finish', area: () => 'Click around the area, double-click to finish', measure: () => 'Click two points to measure', scale: () => 'Click both ends of something you know the length of, like a wall or a doorway' };
   function setTool(t, kind = '') {
-    if (!F()) return; if (E.pts.length > 1 && DRAWS.includes(E.tool)) finish();
+    if (!F()) return; if (E.view !== 'plan') setView('plan'); if (E.pts.length > 1 && DRAWS.includes(E.tool)) finish();
     Object.assign(E, { tool: t, kind, pts: [], cur: null, guide: null }); if (t !== 'select' && E.sel.size) { E.sel = new Set(); panelDraw(); }
     showTip(); palDraw(); paint();
   }
@@ -293,17 +367,20 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     const f = F(); const t = TIPS[E.tool]; tip.hidden = !f || (!t && f.scaled); tip.classList.toggle('warn', !t); if (tip.hidden) return;
     if (!t) { tip.innerHTML = '<span><strong>Set the scale</strong> so coverage and lengths are right.</span><button type="button" class="btn sm" data-tool="scale">Set scale</button>'; return; }
     let s = t(); if (coarse) s = s.replace('double-click to finish', 'then tap Done').replace(/\bClick\b/g, 'Tap'); const T = dcTypes(E.tool);
-    tip.innerHTML = `${T ? `<select aria-label="Type">${dcOn(E.tool).map(([k, v]) => `<option value="${k}" ${E.sub[E.tool] === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select>` : ''}<span>${esc(s)}</span><button type="button" class="btn alt sm" data-dc="done">Done</button>`;
+    tip.innerHTML = `${T && E.tool !== 'room' ? `<select aria-label="Type">${dcOn(E.tool).map(([k, v]) => `<option value="${k}" ${E.sub[E.tool] === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select>` : ''}<span>${esc(s)}</span><button type="button" class="btn alt sm" data-dc="done">Done</button>`;
   }
   tip.addEventListener('change', (e) => { if (e.target.matches('select')) { E.sub[E.tool] = e.target.value; paint(); } });
   function finish() {
-    const t = E.tool; const pts = E.pts.map(r1); E.pts = []; if (pts.length < (t === 'area' ? 3 : 2)) return paint();
-    mark(); F().shapes.push({ id: dcId(), t, k: E.sub[t], pts }); changed(true);
+    const t = E.tool; const pts = E.pts.map(r1); E.pts = []; if (pts.length < (dcClosed(t) ? 3 : 2)) return paint();
+    mark(); const s = { id: dcId(), t, k: E.sub[t], pts }; F().shapes.push(s);
+    if (t === 'run') { const end = (p) => (F().items.find((i) => Math.hypot(i.x - p[0], i.y - p[1]) < 0.5) || {}).id; const a = end(pts[0]); const b = end(pts[pts.length - 1]); if (a) s.from = a; if (b && b !== a) s.to = b; } // drawn from one piece of equipment to another: it follows them
+    if (t === 'room') { let n = 1; while (F().shapes.some((x) => x.t === 'room' && x.label === `Room ${n}`)) n++; s.label = `Room ${n}`; setTool('select'); E.sel = new Set([s.id]); } // straight to its name
+    changed(true); if (t === 'room') { const b = $('[data-p=label]', side); if (b) { b.focus(); b.select(); } }
   }
   function snapPt(p, e) { // onto a nearby corner or end, or straight across, down or at 45° from the last point
     let bd = 11 / E.z; let best = null; const last = E.pts[E.pts.length - 1]; const tryPt = (q) => { const g = dcLen([p, q]); if (g < bd) { bd = g; best = q; } };
     for (const s of F().shapes) s.pts.forEach(tryPt); E.pts.slice(0, -1).forEach(tryPt); if (E.tool === 'run') for (const i of F().items) tryPt([i.x, i.y]);
-    if (best) return [...best]; if (!last || (E.tool !== 'wall' && E.tool !== 'area' && !e.shiftKey)) return p;
+    if (best) return [...best]; if (!last || (!['wall', 'area', 'room'].includes(E.tool) && !e.shiftKey)) return p;
     const dx = p[0] - last[0]; const dy = p[1] - last[1]; const a = Math.atan2(dy, dx); const sn = Math.round(a / (Math.PI / 4)) * (Math.PI / 4); const len = Math.hypot(dx, dy);
     return e.shiftKey || Math.abs(a - sn) < 0.07 ? [last[0] + Math.cos(sn) * len, last[1] + Math.sin(sn) * len] : p;
   }
@@ -312,11 +389,12 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     for (const f of d.floors) for (const i of f.items) { const l = i.label || ''; if (l.startsWith(base + ' ') && /^\d+$/.test(l.slice(base.length + 1))) n = Math.max(n, +l.slice(base.length + 1)); }
     return `${base} ${n + 1}`;
   }
+  const nextZone = () => { const used = new Set(d.floors.flatMap((f) => f.items.map((i) => i.zone))); let n = 1; while (used.has(n)) n++; return n; };
   function place(k, p, pick) {
     if (p[0] < 0 || p[1] < 0 || p[0] > F().w || p[1] > F().h) return toast('Place it on the plan itself', true);
     mark(); const [x, y] = r1(p); const i = { id: dcId(), k, x, y, a: 0, label: autoLabel(k), ...dcKind(k).d }; const o = dcKind(k).o; const free = o.free; // d: the sizes and range chosen in settings
     if (o.cov && (i.f ?? o.cov.f) < 360) i.a = (Math.round((Math.atan2(F().h / 2 - y, F().w / 2 - x) * 180 / Math.PI + 90) / 5) * 5 + 360) % 360; // cameras start out facing the middle of the plan
-    F().items.push(i);
+    if (DE.SENSORS[k] && k !== 'smoke') i.zone = nextZone(); F().items.push(i);
     if (free || pick) { if (E.tool !== 'select') setTool('select'); E.sel = new Set([i.id]); }
     changed(true); reveal(); if (free) { const t = $('textarea', side); if (t) { t.focus(); t.select(); } }
   }
@@ -325,7 +403,7 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     if (E.tool === 'measure') { if (E.pts.length > 1) E.pts = []; E.pts.push(q); return paint(); }
     if (E.tool === 'scale') { if (E.pts.length > 1) return; E.pts.push(q); paint(); if (E.pts.length === 2) askScale(); return; }
     const last = E.pts[E.pts.length - 1]; if (last && dcLen([last, q]) < 4 / E.z) return finish(); // the second click of a double-click
-    if (E.tool === 'area' && E.pts.length > 2 && dcLen([E.pts[0], q]) < 11 / E.z) return finish();
+    if (dcClosed(E.tool) && E.pts.length > 2 && dcLen([E.pts[0], q]) < 11 / E.z) return finish();
     E.pts.push(q); paint();
   }
   function askScale() {
@@ -347,6 +425,7 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     if (ptr.size === 2) { if (g && g.undo) step(E.undo, []); g = { m: 'pinch', ...pair() }; E.box = null; return; }
     if (ptr.size > 2) return; const base = { sx: e.clientX, sy: e.clientY, p, tx: E.tx, ty: E.ty, moved: false };
     const pin = E.tool === 'select' && !e.button && e.target.closest('[data-c]'); if (pin) { g = null; return DO.comments(null, pin.dataset.c); }
+    if (E.tool === 'room' && !E.pts.length && !e.button && !E.space) { g = { ...base, m: 'rect', p: snapPt(p, e) }; return; }
     if (E.tool !== 'select' || e.button === 1 || E.space) { g = { ...base, m: 'pan', tap: e.button === 0 && !E.space && E.tool !== 'select' }; return; }
     const h = e.target.closest('[data-rot],[data-v]'); const hit = e.target.closest('[data-i],[data-s]');
     if (h) { const id = [...E.sel][0]; g = h.dataset.rot ? { ...base, m: 'rot', i: item(id) } : { ...base, m: 'vert', s: shape(id), n: +h.dataset.v }; return; }
@@ -356,6 +435,9 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     if (!E.sel.has(id)) { E.sel = new Set([id]); panelDraw(); paint(); }
     g = { ...base, m: 'move', main: item(id), from: [...E.sel].map((x) => { const i = item(x); if (i) return { i, x: i.x, y: i.y }; const s = shape(x); return { s, pts: s.pts.map((q) => [...q]) }; }) };
   });
+  // what can be picked: not hidden, not locked
+  const layerOf = (s) => ({ wall: 'walls', room: 'rooms' }[s.t] || 'runs');
+  const reach = () => [...F().items.filter((i) => { const k = dcKind(i.k).g; return !E.hid[k] && !E.lock[k]; }), ...F().shapes.filter((s) => E.show[layerOf(s)] && !E.lock[layerOf(s)])];
   function moveSel(dx, dy, free) { // lines up with other equipment as it goes (hold Alt to turn that off)
     let ax = dx; let ay = dy; E.guide = null;
     if (g.main && !free) {
@@ -363,7 +445,8 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
       for (const o of F().items) { if (E.sel.has(o.id)) continue; const vx = o.x - (m.x + dx); const vy = o.y - (m.y + dy); if (Math.abs(vx) < bx) { bx = Math.abs(vx); ax = dx + vx; gd[0] = ['x', o.x]; } if (Math.abs(vy) < by) { by = Math.abs(vy); ay = dy + vy; gd[1] = ['y', o.y]; } }
       E.guide = gd.filter(Boolean);
     }
-    for (const o of g.from) { if (o.i) [o.i.x, o.i.y] = r1([o.x + ax, o.y + ay]); else o.s.pts = o.pts.map((q) => r1([q[0] + ax, q[1] + ay])); }
+    for (const o of g.from) { if (o.i) [o.i.x, o.i.y] = r1([o.x + ax, o.y + ay]); else { if (o.s.auto && !E.sel.has(o.s.from) && !E.sel.has(o.s.to)) delete o.s.auto; o.s.pts = o.pts.map((q) => r1([q[0] + ax, q[1] + ay])); } }
+    tie();
   }
   svg.addEventListener('pointermove', (e) => {
     if (!F()) return; if (ptr.has(e.pointerId)) ptr.set(e.pointerId, e); const p = at(e);
@@ -373,15 +456,16 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     if (g.m === 'pan') { E.tx = g.tx + e.clientX - g.sx; E.ty = g.ty + e.clientY - g.sy; }
     else if (g.m === 'move') moveSel(p[0] - g.p[0], p[1] - g.p[1], e.altKey);
     else if (g.m === 'rot') { const st = e.shiftKey ? 45 : 5; const a = Math.round((Math.atan2(p[1] - g.i.y, p[0] - g.i.x) * 180 / Math.PI + 90) / st) * st; g.i.a = ((a % 360) + 360) % 360; }
-    else if (g.m === 'vert') { let q = p; let bd = 10 / E.z; for (const s of F().shapes) if (s !== g.s) for (const v of s.pts) { const l = dcLen([v, p]); if (l < bd) { bd = l; q = v; } } g.s.pts[g.n] = r1(q); }
-    else if (g.m === 'box') E.box = [g.p, p];
+    else if (g.m === 'vert') { let q = p; let bd = 10 / E.z; delete g.s.auto; if (!g.n) delete g.s.from; else if (g.n === g.s.pts.length - 1) delete g.s.to; for (const s of F().shapes) if (s !== g.s) for (const v of s.pts) { const l = dcLen([v, p]); if (l < bd) { bd = l; q = v; } } g.s.pts[g.n] = r1(q); }
+    else if (g.m === 'box') E.box = [g.p, p]; else if (g.m === 'rect') E.box = [g.p, snapPt(p, e)];
     paint();
   });
   const up = (e) => {
     if (!ptr.delete(e.pointerId)) return; const was = g; if (was && was.m === 'pinch') { if (!ptr.size) g = null; return; }
     g = null; if (was && was.m === 'move' && !was.moved) reveal(); E.guide = null; const box = E.box; E.box = null; if (!was || !F()) return; if (was.undo) return changed(true); if (e.type === 'pointercancel') return paint();
     if (was.m === 'pan' && !was.moved) { if (was.tap) return click(was.p, e); if (was.clear && E.sel.size) { E.sel = new Set(); panelDraw(); } }
-    if (box) { const [a, b] = box; const inn = (x, y) => x >= Math.min(a[0], b[0]) && x <= Math.max(a[0], b[0]) && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1]); for (const i of F().items) if (inn(i.x, i.y)) E.sel.add(i.id); for (const s of F().shapes) if (s.pts.every((q) => inn(q[0], q[1]))) E.sel.add(s.id); panelDraw(); }
+    if (was.m === 'rect') { if (!was.moved) return click(was.p, e); const [a, b] = box || []; if (a && Math.min(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) * E.z > 8) { E.pts = [a, [b[0], a[1]], b, [a[0], b[1]]]; finish(); } return paint(); }
+    if (box) { const [a, b] = box; const inn = (x, y) => x >= Math.min(a[0], b[0]) && x <= Math.max(a[0], b[0]) && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1]); for (const x of reach()) if (x.pts ? x.pts.every((q) => inn(q[0], q[1])) : inn(x.x, x.y)) E.sel.add(x.id); panelDraw(); }
     paint();
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
@@ -389,23 +473,26 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
 
   /* keyboard */
   function back() { // Escape: one step out at a time
-    if (E.pts.length) { E.pts = []; paint(); } else if (E.tool !== 'select') setTool('select'); else if (E.sel.size) { E.sel = new Set(); panelDraw(); paint(); } else if (isFull()) full();
+    if (E.pts.length) { E.pts = []; paint(); } else if (E.tool !== 'select') setTool('select'); else if (E.sel.size) { E.sel = new Set(); panelDraw(); paint(); }
   }
   const del = () => { if (!E.sel.size) return; mark(); F().items = F().items.filter((i) => !E.sel.has(i.id)); F().shapes = F().shapes.filter((s) => !E.sel.has(s.id)); E.sel = new Set(); changed(true); };
   const dup = () => {
     if (!E.sel.size) return; mark(); const o = 26 / E.z; const ids = [];
-    for (const id of E.sel) { const i = item(id); const n = { ...(i || shape(id)), id: dcId() }; if (i) { n.x += o; n.y += o; if (!dcKind(i.k).o.free) n.label = autoLabel(i.k); F().items.push(n); } else { n.pts = n.pts.map((q) => [q[0] + o, q[1] + o]); F().shapes.push(n); } ids.push(n.id); }
+    for (const id of E.sel) { const i = item(id); const n = { ...(i || shape(id)), id: dcId() }; if (i) { n.x += o; n.y += o; if (!dcKind(i.k).o.free) n.label = autoLabel(i.k); if (n.zone) n.zone = nextZone(); if (n.rack) n.rack = { ...n.rack, units: n.rack.units.filter((x) => !x.it).map((x) => ({ ...x, id: dcId() })) }; F().items.push(n); } else { for (const k of ['from', 'to', 'auto']) delete n[k]; n.pts = n.pts.map((q) => [q[0] + o, q[1] + o]); F().shapes.push(n); } ids.push(n.id); }
     E.sel = new Set(ids); changed(true);
   };
   function nudge(k, big) {
     mark('nudge'); const n = (big ? 10 : 1) / E.z; const dx = { arrowleft: -n, arrowright: n }[k] || 0; const dy = { arrowup: -n, arrowdown: n }[k] || 0;
     for (const id of E.sel) { const i = item(id); if (i) { i.x += dx; i.y += dy; } else for (const q of shape(id).pts) { q[0] += dx; q[1] += dy; } } changed();
   }
-  const HOT = { v: 'select', w: 'wall', c: 'run', a: 'area', m: 'measure', s: 'scale' };
+  const HOT = { v: 'select', w: 'wall', r: 'room', c: 'run', a: 'area', m: 'measure', s: 'scale' };
   function keys(e) {
     if (!live() || !F() || $('#overlay') || e.target.closest('input,textarea,select,[contenteditable]')) return; const k = e.key.toLowerCase(); const onBtn = !!e.target.closest('button,summary,a');
+    if (E.view !== 'plan') { 
+      if (e.metaKey || e.ctrlKey) { if (k === 'z' || k === 'y') { e.preventDefault(); if (k === 'y' || e.shiftKey) step(E.redo, E.undo); else step(E.undo, E.redo); } return; }
+      if (E.view === 'rack' && E.ru && rackKey(k)) return e.preventDefault(); if (k === 'escape') { if (E.view === 'rack' && E.ru) { E.ru = ''; viewDraw(); } else setView('plan'); } return; }
     if (e.metaKey || e.ctrlKey) {
-      const f = { z: () => (e.shiftKey ? step(E.redo, E.undo) : step(E.undo, E.redo)), y: () => step(E.redo, E.undo), d: dup, a: () => { E.sel = new Set([...F().items, ...F().shapes].map((x) => x.id)); panelDraw(); paint(); } }[k];
+      const f = { z: () => (e.shiftKey ? step(E.redo, E.undo) : step(E.undo, E.redo)), y: () => step(E.redo, E.undo), d: dup, a: () => { E.sel = new Set(reach().map((x) => x.id)); panelDraw(); paint(); } }[k];
       if (f) { e.preventDefault(); f(); } return;
     }
     if (e.altKey) return;
@@ -419,15 +506,197 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
   document.addEventListener('keydown', keys); const unspace = () => { E.space = false; svg.classList.remove('pan'); }; svg.addEventListener('blur', unspace); root.addEventListener('keyup', (e) => { if (e.key === ' ') unspace(); });
 
   /* equipment: drag it onto the plan, or click it and then click the plan as many times as needed */
+  const COVN = { net: 'Heat map', sec: 'Camera view', av: 'Sound', elec: 'Light', yard: 'Spray' }; // what a category's coverage is called
+  const tog = (k, v, on, ic, l) => `<button type="button" class="dc-tg ${on ? '' : 'no'}" data-t="${k}" data-v="${esc(v)}" aria-pressed="${!!on}" aria-label="${esc(l)}" title="${esc(l)}">${svgIcon(ic, 15)}</button>`;
   function palDraw() {
     const q = E.q.trim().toLowerCase(); const G = { price: d.catalog.map((s) => ['svc:' + s.id, s.name]) }; for (const [k, v] of Object.entries(DE.KINDS)) if (!v[6]) (G[v[0]] = G[v[0]] || []).push([k, v[1]]);
-    const top = pal.scrollTop; pal.innerHTML = Object.entries(DE.GROUPS).filter(([k, g]) => !g[2] && (E.grp === 'all' || E.grp === k)).map(([gk, [n]]) => {
-      const hit = (G[gk] || []).filter(([, l]) => !q || `${l} ${n}`.toLowerCase().includes(q)); if (!hit.length) return '';
-      return `<h4>${esc(n)}</h4><div class="dc-pg">${hit.slice(0, 60).map(([k, name]) => `<button type="button" data-k="${esc(k)}" class="${E.tool === 'place' && E.kind === k ? 'on' : ''}" title="${esc(name)}"><i style="background:${dcColor(k)};color:${dcInk(dcColor(k))}">${svgIcon(dcKind(k).ic, 18)}</i><span>${esc(name)}</span></button>`).join('')}</div>${hit.length > 60 ? `<p class="muted">Search to see the other ${hit.length - 60}.</p>` : ''}`;
-    }).join('') || `<p class="muted">${!q ? 'No equipment is turned on.' : `Nothing matches.${DE.KINDS.pin[6] ? '' : ` Use “${esc(DE.KINDS.pin[1])}” under ${esc(DE.GROUPS.other[0])} and type its name.`}`}</p>`; pal.scrollTop = top;
+    pal.innerHTML = Object.entries(DE.GROUPS).filter(([, g]) => !g[2]).map(([gk, [n, c, , gi]]) => {
+      const hit = (G[gk] || []).filter(([, l]) => !q || `${l} ${n}`.toLowerCase().includes(q)); if (!hit.length) return ''; const open = !!q || E.open1.has(gk); const cov = COVN[gk] && hit.some(([k]) => dcKind(k).o.cov); const on = E.show.cover && !E.nocov[gk] && (gk !== 'net' || E.heat); const ic = gi || (DE.KINDS[hit[0][0]] || [])[3] || DC_IC.tag;
+      return `<div class="dc-cat ${open ? 'open' : ''}"><div class="dc-ch"><button type="button" class="dc-cn" data-t="cat" data-v="${gk}" aria-expanded="${open}">${svgIcon(DC_IC.down, 14)}<i style="background:${c};color:${dcInk(c)}">${svgIcon(ic, 14)}</i><span>${esc(n)}</span></button>${cov ? `<button type="button" class="dc-pill ${on ? 'on' : ''}" data-t="cov" data-v="${gk}" aria-pressed="${on}">${COVN[gk]}</button>` : ''}${tog('hid', gk, !E.hid[gk], E.hid[gk] ? DC_IC.off : DC_IC.eye, `${E.hid[gk] ? 'Show' : 'Hide'} ${n}`)}${tog('lock', gk, !!E.lock[gk], E.lock[gk] ? DC_IC.lock : DC_IC.unlock, `${E.lock[gk] ? 'Unlock' : 'Lock'} ${n}`)}</div>
+${open ? `<div class="dc-pg">${hit.slice(0, 60).map(([k, name]) => `<button type="button" data-k="${esc(k)}" class="${E.tool === 'place' && E.kind === k ? 'on' : ''}" title="${esc(name)}"><i style="background:${dcColor(k)};color:${dcInk(dcColor(k))}">${svgIcon(dcKind(k).ic, 17)}</i><span>${esc(name)}</span></button>`).join('')}</div>${hit.length > 60 ? `<p class="muted">Search to see the other ${hit.length - 60}.</p>` : ''}` : ''}</div>`;
+    }).join('') || `<p class="muted">${!q ? 'No equipment is turned on.' : `Nothing matches.${DE.KINDS.pin[6] ? '' : ` Use “${esc(DE.KINDS.pin[1])}” under ${esc(DE.GROUPS.other[0])} and type its name.`}`}</p>`;
   }
   $('.dc-ph input', root).addEventListener('input', (e) => { E.q = e.target.value; palDraw(); });
-  $('.dc-pal>select', root).addEventListener('change', (e) => { E.grp = e.target.value; pal.scrollTop = 0; palDraw(); });
+
+  /* the project on the left: its plans, their layers, and what's in each room */
+  const roomOf = (f, i) => DE.inRoom(f.shapes, i.x, i.y);
+  const gear = (f) => f.items.filter((i) => i.k !== 'note');
+  function treeDraw() {
+    const cl = d.clientId && byId(D.clients, d.clientId); const V = d.prices ? worth() : null; const row = (deep, cls, html) => `<div class="dc-tr ${cls}" style="--d:${deep}">${html}</div>`;
+    const fold = (key, html) => `<button type="button" class="dc-tn" data-t="fold" data-v="${esc(key)}" aria-expanded="${!E.shut.has(key)}">${svgIcon(DC_IC.down, 14)}${html}</button>`;
+    $('.dc-pj', root).innerHTML = `${d.free ? '' : `<button type="button" class="dc-client" data-dc="details">${esc(cl ? cl.name : 'Add client')}</button>`}${V ? `<button type="button" class="dc-val" data-view="price"><span>Design value</span><strong>${money(V.total)}</strong>${V.open ? `<em>${V.open} without a price</em>` : ''}</button>` : ''}`;
+    if (!d.floors.length) { tree.innerHTML = ''; legendDraw(); return; }
+    tree.innerHTML = d.floors.map((f, n) => {
+      const now = n === E.fi; const o = [row(0, `dc-pf ${now ? 'on' : ''}`, `<button type="button" class="dc-tn" data-f="${n}">${svgIcon(DC_IC.map, 16)}<span>${esc(f.name)}</span></button>${now ? `<button type="button" class="dc-tg" data-dc="floor" title="Rename or delete this plan" aria-label="Rename or delete this plan">${svgIcon(DC_IC.more, 16)}</button>` : `<em>${gear(f).length}</em>`}`)]; if (!now) return o[0];
+      o.push(row(1, '', fold('layers', `${svgIcon(DC_IC.layers, 15)}<span>Design layers</span>`)));
+      if (!E.shut.has('layers')) for (const [k, l, c, can] of [['walls', 'Walls', DE.WALLS[E.sub.wall][1], 1], ['rooms', 'Rooms', DE.ROOMS.room[1], 1], ['runs', 'Cable and areas', DE.RUNS[E.sub.run][1], 1], ['cover', 'Coverage', '#e8a33d'], ['labels', 'Labels', '#94a3b8']]) o.push(row(2, 'dc-ly', `${tog('show', k, E.show[k], E.show[k] ? DC_IC.eye : DC_IC.off, `${E.show[k] ? 'Hide' : 'Show'} ${l.toLowerCase()}`)}${can ? tog('lock', k, !!E.lock[k], E.lock[k] ? DC_IC.lock : DC_IC.unlock, `${E.lock[k] ? 'Unlock' : 'Lock'} ${l.toLowerCase()}`) : '<span class="dc-tg"></span>'}<i style="background:${E.dark ? dcLift(c) : c}"></i><span>${l}</span>`));
+      const L = gear(f); o.push(row(1, '', fold('gear', `${svgIcon(DC_IC.list, 15)}<span>Equipment</span>`) + `<em>${L.length}</em>`));
+      if (!E.shut.has('gear')) {
+        const R = new Map(f.shapes.filter((s) => s.t === 'room').map((s) => [s.label || 'Room', []]).sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true }))); const named = R.size > 0; for (const i of L) { const r = roomOf(f, i); if (!R.has(r)) R.set(r, []); R.get(r).push(i); }
+        for (const [r, its] of R) {
+          const key = 'r:' + f.id + r; const open = named ? E.open1.has(key) : true; // rooms start closed
+          if (named) o.push(row(2, 'dc-rm', `<button type="button" class="dc-tn" data-t="room" data-v="${esc(key)}" aria-expanded="${open}">${svgIcon(DC_IC.down, 14)}<i style="background:${r ? (E.dark ? dcLift(DE.ROOMS.room[1]) : DE.ROOMS.room[1]) : 'transparent'}"></i><span>${esc(r || 'No room')}</span></button><em>${its.length || ''}</em>`));
+          if (open) for (const i of its.slice(0, 200)) o.push(row(named ? 3 : 2, `dc-it ${E.sel.has(i.id) ? 'on' : ''}`, `<button type="button" class="dc-tn" data-t="item" data-v="${i.id}"><i style="background:${dcColor(i.k)};color:${dcInk(dcColor(i.k))}">${svgIcon(dcKind(i.k).ic, 11)}</i><span>${esc(i.label || dcKind(i.k).name)}</span></button>`));
+        }
+      }
+      return o.join('');
+    }).join('') + `<button type="button" class="dc-new" data-dc="addfloor">${svgIcon(DC_IC.plus, 14)}Add plan</button>`; legendDraw();
+  }
+  function legendDraw() {
+    const b = $('.dc-lgb', root); const f = F(); if (!f || !E.legend) { b.hidden = true; return; } const G = new Set(f.items.map((i) => dcKind(i.k).g).filter((k) => k !== 'other' && !E.hid[k])); const R = E.show.runs ? [...new Set(f.shapes.filter((s) => s.t === 'run').map((s) => s.k))] : []; const lift = (c) => (E.dark ? dcLift(c) : c);
+    b.hidden = !G.size && !R.length; b.innerHTML = `<strong>Legend</strong>${[...G].map((k) => `<span><i style="background:${DE.GROUPS[k][1]}"></i>${esc(DE.GROUPS[k][0])}</span>`).join('')}${R.map((k) => `<span><u style="border-color:${lift(DE.RUNS[k][1])};${DE.RUNS[k][2] ? 'border-top-style:dashed' : ''}"></u>${esc(DE.RUNS[k][0])}</span>`).join('')}`;
+  }
+  const keepShow = () => { dcPut('dcShow', JSON.stringify({ ...E.show, base: JSON.stringify(DE.DEFAULTS.show) })); $$('[data-show]', root).forEach((x) => { x.checked = !!E.show[x.dataset.show]; }); };
+  const TOG = {
+    fold: (v) => { if (!E.shut.delete(v)) E.shut.add(v); }, room: (v) => { if (!E.open1.delete(v)) E.open1.add(v); }, cat: (v) => { if (E.q) return; if (!E.open1.delete(v)) E.open1.add(v); },
+    show: (v) => { E.show[v] = !E.show[v]; keepShow(); }, hid: (v) => { E.hid[v] = !E.hid[v]; }, lock: (v) => { E.lock[v] = !E.lock[v]; },
+    cov: (v) => { const on = E.show.cover && !E.nocov[v] && (v !== 'net' || E.heat); if (v === 'net') { E.heat = !on; if (!on) E.nocov.net = false; } else E.nocov[v] = on; if (!on && !E.show.cover) { E.show.cover = true; keepShow(); } },
+    item: (v) => { if (E.view !== 'plan') setView('plan'); if (E.tool !== 'select') setTool('select'); E.sel = new Set([v]); root.classList.remove('pal-open'); panelDraw(); reveal(); },
+  };
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-t]'); if (!b) return; const { t, v } = b.dataset; TOG[t](v);
+    if (['show', 'hid', 'lock'].includes(t) && E.sel.size) { const ok = new Set(reach().map((x) => x.id)); const left = [...E.sel].filter((x) => ok.has(x)); if (left.length < E.sel.size) { E.sel = new Set(left); panelDraw(); } } // hidden or locked: let go of it
+    palDraw(); treeDraw(); paint(); const again = [...$$('[data-t]', root)].find((x) => x.dataset.t === t && x.dataset.v === v); if (again && t !== 'item') again.focus({ preventScroll: true });
+  });
+
+  /* the other two views: everything with its price, by room or by system; and every cable with both its ends */
+  const unit = (key) => { const id = key.startsWith('svc:') ? key.slice(4) : d.links[key]; return d.prices && id && d.prices[id] !== undefined ? d.prices[id] : null; }; // null: no price list item yet
+  function worth() { let total = 0; let open = 0; for (const x of tally()) { const p = unit(x.key); const q = x.u ? Math.max(1, Math.ceil(x.q - 0.05)) : x.q; if (p === null) open++; else total += p * q; } return { total, open }; }
+  function priceView() {
+    const G = new Map(); const add = (g, key, name, label, q, u, c) => { if (!G.has(g)) G.set(g, new Map()); const T = G.get(g); const x = T.get(key) || { key, name, l: [], q: 0, u, c }; x.q += q; if (label) x.l.push(label); T.set(key, x); }; const many = d.floors.length > 1; const last = 'Cable and areas';
+    for (const f of d.floors) for (const i of gear(f)) { const K = dcKind(i.k); const pin = i.k === 'pin'; const g = E.by === 'sys' ? DE.GROUPS[K.g][0] : [many && f.name, roomOf(f, i) || 'No room'].filter(Boolean).join(' · '); add(g, pin ? 'pin:' + (i.label || '').toLowerCase() : i.k, pin ? i.label || 'Other equipment' : K.name, pin ? '' : i.label, 1, '', K.c); }
+    for (const f of d.floors) for (const i of f.items) for (const x of rackOwn(i)) add(E.by === 'sys' ? 'Rack equipment' : [many && f.name, roomOf(f, i) || 'No room'].filter(Boolean).join(' · '), x.key, x.name, '', 1, '', x.c);
+    for (const x of tally()) if (x.u) add(last, x.key, x.name, '', Math.max(1, Math.ceil(x.q - 0.05)), x.u, x.c);
+    const cols = d.prices ? 5 : 3; const V = d.prices && worth(); const cl = d.clientId && byId(D.clients, d.clientId); const link = d.catalog.length > 0;
+    const body = [...G].sort((a, b) => (a[0] === last) - (b[0] === last) || a[0].localeCompare(b[0], 'en', { numeric: true })).map(([g, T]) => {
+      const sum = d.prices ? [...T.values()].reduce((n, x) => n + (unit(x.key) || 0) * x.q, 0) : 0;
+      return `<tbody><tr class="dc-gr"><th colspan="${cols - (d.prices ? 1 : 0)}" scope="rowgroup">${esc(g)}</th>${d.prices ? `<td class="num">${money(sum)}</td>` : ''}</tr>${[...T.values()].map((x) => { const p = unit(x.key); return `<tr><td><i style="background:${x.c}"></i><div><strong>${esc(x.name)}</strong>${x.l.length ? `<small>${esc(x.l.join(', '))}</small>` : ''}</div></td><td>${link && !/^(svc|pin):/.test(x.key) ? priceSel(x.key) : x.key.startsWith('svc:') ? 'From your price list' : '–'}</td><td class="num">${x.q.toLocaleString('en-US')}${x.u ? ` ${x.u}` : ''}</td>${d.prices ? `<td class="num">${p === null ? '<span class="dc-np">No price</span>' : money(p)}</td><td class="num">${p === null ? '–' : money(p * x.q)}</td>` : ''}</tr>`; }).join('')}</tbody>`;
+    }).join('');
+    return `<div class="dc-vh"><div><h2>Equipment and pricing</h2><p class="muted">${esc([d.name, cl && cl.name].filter(Boolean).join(' · '))}</p></div><div class="dc-seg" role="group" aria-label="Group by">${[['room', 'By room'], ['sys', 'By system']].map(([k, l]) => `<button type="button" data-by="${k}" class="${E.by === k ? 'on' : ''}" aria-pressed="${E.by === k}">${l}</button>`).join('')}</div></div>
+${body ? `<div class="dc-tw"><table><thead><tr><th>Item</th><th>Price list item</th><th class="num">Quantity</th>${d.prices ? '<th class="num">Price</th><th class="num">Total</th>' : ''}</tr></thead>${body}</table></div>${V ? `<div class="dc-tt"><p class="muted">${V.open ? `${V.open} kind${V.open === 1 ? '' : 's'} of equipment ${V.open === 1 ? 'has' : 'have'} no price yet. Choose a price list item, or set the price on the quote.` : 'Before tax and discounts.'}</p><div><span>Design value</span><strong>${money(V.total)}</strong></div></div>` : ''}${d.free || d.canQuote ? `<p class="dc-vq">${d.quote ? `Quoted: <a href="/quotes/view?id=${d.quote.id}" data-link>${esc(d.quote.number)}</a>` : ''}<button type="button" class="btn" data-dc="quote">${d.free ? 'Make it a quote' : d.quote ? 'Create another quote' : 'Create quote'}</button></p>` : ''}` : '<p class="dc-no">Nothing placed yet. Put equipment on the floor plan and it shows up here.</p>'}`;
+  }
+  const cables = () => { let n = 0; return d.floors.flatMap((f) => { const P = new Map(f.items.map((i) => [i.id, i.label || dcKind(i.k).name])); return f.shapes.filter((s) => s.t === 'run').map((s) => ({ n: ++n, id: s.id, name: dcSet(s)[0], c: dcSet(s)[1], label: s.label || '', from: P.get(s.from) || '', to: P.get(s.to) || '', ft: Math.ceil(dcLen(s.pts) * f.ft - 0.05), floor: f.name, ok: f.scaled })); }); };
+  function cableView() {
+    const L = cables(); const T = new Map(); for (const x of L) T.set(x.name, (T.get(x.name) || 0) + x.ft); const many = d.floors.length > 1;
+    return `<div class="dc-vh"><div><h2>Cable schedule</h2><p class="muted">Every run on the plan, measured along its route. Add slack for drops and terminations.</p></div>${L.length ? '<button type="button" class="btn alt" data-dc="csv">Download CSV</button>' : ''}</div>
+${L.some((x) => !x.ok) ? '<p class="dc-wn">Set the scale on each plan so these lengths are right.</p>' : ''}${L.length ? `<div class="dc-tot">${[...T].map(([k, v]) => `<div><span>${esc(k)}</span><strong>${v.toLocaleString('en-US')} ft</strong></div>`).join('')}</div><div class="dc-tw"><table><thead><tr><th>#</th><th>Type</th><th>From</th><th>To</th>${many ? '<th>Plan</th>' : ''}<th class="num">Length</th></tr></thead><tbody>${L.map((x) => `<tr><td>${x.n}</td><td><i style="background:${x.c}"></i><div><strong>${esc(x.name)}</strong>${x.label ? `<small>${esc(x.label)}</small>` : ''}</div></td><td>${esc(x.from || '–')}</td><td>${esc(x.to || '–')}</td>${many ? `<td>${esc(x.floor)}</td>` : ''}<td class="num">${x.ft.toLocaleString('en-US')} ft</td></tr>`).join('')}</tbody></table></div>` : '<p class="dc-no">No cable yet. Click a camera, access point or other equipment on the plan and choose what it connects to, or draw a route with the Cable tool.</p>'}`;
+  }
+  function saveCsv(what, rows) {
+    const cell = (v) => { const t = String(v); return `"${(/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; }; // a label can't become a spreadsheet formula
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((x) => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+    a.download = `${d.name.replace(/[^\w -]+/g, '').trim() || 'design'} ${what}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+  }
+  function csv() { const L = cables(); if (!L.length) return toast('There’s no cable on this design yet', true); saveCsv('cable schedule', [['Number', 'Type', 'Label', 'From', 'To', 'Plan', 'Length (ft)'], ...L.map((x) => [x.n, x.name, x.label, x.from, x.to, x.floor, x.ft])]); }
+
+  /* rack layouts: one for each rack on the plan. r.rack: { size, units: [{ id, k, u, at, n, p, it }] }, see lib/design-center.js */
+  const racks = () => d.floors.flatMap((f, n) => f.items.filter((i) => i.k === 'rack').map((r) => ({ f, n, r })));
+  const rackNow = () => { const L = racks(); return L.find((x) => x.r.id === E.rk) || L.find((x) => x.n === E.fi) || L[0]; };
+  const boxOf = (r) => r.rack || { size: 12, units: [] };
+  const unitOf = (f, x) => { const i = x.it && f.items.find((y) => y.id === x.it); const s = x.k.startsWith('svc:') && d.catalog.find((y) => y.id === x.k.slice(4)); const K = DE.RACK[x.k]; const kind = K ? K[0] : s ? s.name : 'Price list item'; return { ...x, kind, name: i ? i.label || kind : x.n || kind, c: K ? K[2] : '#334155', ports: x.p || (K ? K[3] : 0) }; };
+  const rackKind = (k) => (DE.IN_RACK[k] ? k : 'rack/' + k); // a switch in the rack and one on the plan are the same thing on the quote
+  const rackOwn = (r) => (r.rack ? r.rack.units : []).filter((x) => !x.it).map((x) => { const y = unitOf({ items: [] }, x); return { key: x.k === 'other' ? 'pin:' + (x.n || 'Other equipment').toLowerCase() : x.k.startsWith('svc:') ? x.k : rackKind(x.k), name: x.k === 'other' ? y.name : DE.IN_RACK[x.k] ? DE.KINDS[x.k][1] : y.kind, c: y.c }; }); // what's only in the rack, so it's still to be counted
+  const fits = (R, u, at, but) => at >= 1 && at + u - 1 <= R.size && !R.units.some((x) => x.id !== but && at < x.at + x.u && x.at < at + u);
+  const here = (n) => { if (n !== E.fi) { E.fi = n; E.pts = []; E.refit = true; floors(); } }; // changes and undo belong to one plan: the one this is on
+  function rackPut(r, k, o = {}, low) { // in the highest free space, or the lowest
+    const K = DE.RACK[k]; const u = o.u || (K ? K[1] : 1); const R = (r.rack = r.rack || { size: 12, units: [] }); let at = 0; for (let a = low ? 1 : R.size - u + 1; low ? a <= R.size - u + 1 : a >= 1; a += low ? 1 : -1) if (fits(R, u, a)) { at = a; break; }
+    if (!at) return null; const x = { id: dcId(), k, u, at, ...(K && K[3] ? { p: K[3] } : {}), ...o }; R.units.push(x); return x;
+  }
+  // on the plan and not in a rack yet: switches, gateways and recorders
+  const outside = (f) => { const inn = new Set(f.items.flatMap((i) => (i.rack ? i.rack.units.map((x) => x.it) : []))); return f.items.filter((i) => DE.IN_RACK[i.k] && !inn.has(i.id)); };
+  function rackFill() { // what the plan says this rack needs, on top of what's in it
+    const { f, n, r } = rackNow(); here(n); const L = into(f, r); const room = roomOf(f, r); const linked = (i) => f.shapes.some((s) => (s.from === i.id && s.to === r.id) || (s.from === r.id && s.to === i.id));
+    const has = (k) => boxOf(r).units.filter((x) => x.k === k); const sum = (k) => has(k).reduce((t, x) => t + (x.p || DE.RACK[k][3]), 0); const todo = [];
+    const near = outside(f).filter((i) => linked(i) || (room ? roomOf(f, i) === room : Math.hypot(i.x - r.x, i.y - r.y) * f.ft < 10)); let sw = sum('switch') + near.filter((i) => i.k === 'switch').length * 24;
+    const top = Math.max(L.length, ...L.map((s) => s.port || 0)); for (let p = sum('patch'); p < top; p += 24) todo.push(['patch']); for (const i of near) todo.push([DE.IN_RACK[i.k], { it: i.id }]); for (; sw < L.length; sw += 24) todo.push(['switch']);
+    const cams = L.filter((s) => { const i = f.items.find((y) => y.id === (s.to === r.id ? s.from : s.to)); return i && ['dome', 'bullet', 'ptz', 'doorbell'].includes(i.k); }).length; if (cams && !has('nvr').length && !d.floors.some((x) => x.items.some((i) => i.k === 'nvr'))) todo.push(['nvr']);
+    if ((todo.length || boxOf(r).units.length) && !has('ups').length) todo.push(['ups', {}, true]);
+    if (!todo.length) return toast(L.length ? 'This rack already has what the plan calls for' : 'Connect equipment to this rack on the floor plan first', !L.length);
+    mark(); let left = 0; for (const [k, o, low] of todo) if (!rackPut(r, k, o, low)) left++; changed(true); toast(left ? `No room for ${left} more. Choose a taller rack.` : `${todo.length} added from the plan`, !!left);
+  }
+  // ports, panel by panel from the top: [{ panel, no, port }]
+  const patchPorts = (f, r) => { let n = 0; return boxOf(r).units.filter((x) => x.k === 'patch').sort((a, b) => b.at - a.at).flatMap((x, i) => Array.from({ length: x.p || 24 }, (_, j) => ({ unit: x.id, panel: x.n || `Patch panel ${i + 1}`, no: j + 1, port: ++n }))); };
+  const RW = 430; const RH = 30;
+  function rackSvg(f, r) {
+    const R = boxOf(r); const H = R.size * RH + 28; const live1 = new Map(into(f, r).map((s) => [s.port, s])); const P = patchPorts(f, r); const o = [];
+    for (let n = R.size; n >= 1; n--) { const y = 14 + (R.size - n) * RH; o.push(`<rect x="46" y="${y}" width="${RW - 60}" height="${RH}" fill="${n % 2 ? '#12191c' : '#161e22'}"/><text x="26" y="${y + 19}" text-anchor="end" font-size="11" fill="#8a969c">${n}</text>`); for (const x of [38, RW - 6]) o.push(`<circle cx="${x}" cy="${y + 8}" r="2" fill="#8a969c"/><circle cx="${x}" cy="${y + 22}" r="2" fill="#8a969c"/>`); }
+    for (const x0 of R.units) {
+      const x = unitOf(f, x0); const y = 14 + (R.size - x.at - x.u + 1) * RH; const h = x.u * RH; const on = E.ru === x.id; const g = []; const X = RW - 24;
+      if (x.ports) { const rows = x.ports > 24 ? 2 : 1; const per = Math.ceil(x.ports / rows); const w = Math.min(9, 212 / per); const mine = x.k === 'patch' ? P.filter((p) => p.unit === x.id) : []; for (let i = 0; i < x.ports; i++) { const s = mine[i] && live1.get(mine[i].port); g.push(`<rect x="${X - (per - (i % per)) * w}" y="${h / 2 + (rows === 2 ? (i < per ? -10 : 2) : -4)}" width="${w - 2}" height="8" rx="1" fill="${s ? '#60a5fa' : '#0b1114'}" stroke="#7b878d" stroke-width=".6"/>`); } }
+      else if (x.k === 'nvr' || x.k === 'server') for (let i = 0; i < 4; i++) g.push(`<rect x="${X - 180 + i * 46}" y="6" width="42" height="${h - 12}" rx="2" fill="#1b2326" stroke="#66737a"/><circle cx="${X - 144 + i * 46}" cy="${h - 12}" r="1.8" fill="#4ade80"/>`);
+      else if (x.k === 'ups') g.push(`<rect x="${X - 74}" y="${h / 2 - 11}" width="50" height="22" rx="2" fill="#0b2a33" stroke="#66737a"/><circle cx="${X - 9}" cy="${h / 2}" r="6" fill="none" stroke="#9aa6ab" stroke-width="1.500"/>`);
+      else if (x.k === 'pdu') for (let i = 0; i < 8; i++) g.push(`<rect x="${X - 176 + i * 22}" y="8" width="15" height="14" rx="3" fill="#0b1114" stroke="#7b878d" stroke-width=".7"/>`);
+      else if (x.k === 'amp') for (let i = 0; i < 4; i++) g.push(`<circle cx="${X - 110 + i * 34}" cy="${h / 2}" r="9" fill="#1b2326" stroke="#9aa6ab"/>`);
+      else if (x.k === 'cable') for (let i = 0; i < 5; i++) g.push(`<rect x="${X - 190 + i * 40}" y="6" width="24" height="18" rx="5" fill="none" stroke="#7b878d" stroke-width="1.500"/>`);
+      const max = x.k === 'blank' || x.k === 'shelf' || x.k === 'other' || x.k === 'router' || x.k.startsWith('svc:') ? 46 : x.k === 'ups' ? 32 : 19; const nm = x.k === 'patch' ? (P.find((p) => p.unit === x.id) || x).panel || x.name : x.name; const t = nm.length > max ? nm.slice(0, max - 1) + '…' : nm;
+      o.push(`<g data-ru="${x.id}" transform="translate(32 ${y})"><rect x="0" y="1" width="${RW - 32}" height="${h - 2}" rx="3" fill="#39444a" stroke="${on ? '#fff' : '#59666c'}" stroke-width="${on ? 2 : 1}"/><rect x="0" y="1" width="5" height="${h - 2}" rx="2" fill="${x.c}"/><g transform="translate(-24 0)">${g.join('')}</g><text x="16" y="${h / 2 + 4.500}" font-size="12.500" font-weight="600" fill="#f4f7f8">${esc(t)}</text></g>`);
+    }
+    return `<svg class="dc-rk" viewBox="0 0 ${RW + 4} ${H}" width="${RW + 4}" height="${H}" font-family="${DC_FONT}" role="img" aria-label="${esc(r.label || 'Rack')}, ${R.size} rack units"><rect x="31" y="2" width="${RW - 30}" height="${H - 4}" rx="5" fill="#242d31" stroke="#59666c" stroke-width="1.500"/>${o.join('')}</svg>`;
+  }
+  function rackView() {
+    const now = rackNow(); if (!now) return `<div class="dc-vh"><div><h2>Rack layout</h2></div></div><p class="dc-no">There’s no rack on this design yet. Put one on the floor plan and connect your equipment to it.<br><br><button type="button" class="btn" data-rk="new">Place a rack</button></p>`;
+    const { f, r } = now; const R = boxOf(r); const all = racks(); const L = into(f, r); const P = patchPorts(f, r); const free = R.size - R.units.reduce((n, x) => n + x.u, 0); const x0 = R.units.find((x) => x.id === E.ru); const x = x0 && unitOf(f, x0); const far = (s) => f.items.find((i) => i.id === (s.to === r.id ? s.from : s.to)); const out = outside(f); const by = new Map(P.map((p) => [p.port, p])); const none = L.filter((s) => !by.has(s.port)).length;
+    const num = (k, l, v, lo, hi) => `<label>${l}<input type="number" data-rf="${k}" data-fk="${k}" min="${lo}" max="${hi}" value="${v}"></label>`;
+    return `<div class="dc-vh"><div><h2>Rack layout</h2><p class="muted">${esc([r.label || 'Rack', roomOf(f, r), d.floors.length > 1 && f.name].filter(Boolean).join(' · '))} · ${free} of ${R.size} units free</p></div><div class="dc-va"><button type="button" class="btn alt" data-rk="fill">Fill from the plan</button><button type="button" class="btn alt" data-dc="print">Print</button></div></div>
+${all.length > 1 ? `<div class="dc-seg dc-rs" role="group" aria-label="Rack">${all.map((y) => `<button type="button" data-rack="${y.r.id}" class="${y.r.id === r.id ? 'on' : ''}" aria-pressed="${y.r.id === r.id}">${esc(y.r.label || 'Rack')}</button>`).join('')}</div>` : ''}
+<div class="dc-r2"><div class="dc-rw">${rackSvg(f, r)}</div><div class="dc-rp">
+<section class="no-print"><label>Rack height<select data-rf="size" data-fk="size">${[...new Set([4, 6, 9, 12, 15, 18, 22, 24, 27, 36, 42, 45, 48, R.size])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === R.size ? 'selected' : ''}>${n} units</option>`).join('')}</select></label></section>
+${x ? `<section class="no-print"><h4>${esc(x.kind)}</h4>${x.it ? `<p class="muted">${esc(x.name)} is on the floor plan, so it’s counted once.</p>` : `<label>Name<input data-rf="n" data-fk="n" maxlength="60" value="${esc(x.n || '')}" placeholder="${esc(x.kind)}"></label>`}<div class="row">${num('at', 'Lowest unit', x.at, 1, R.size)}${num('u', 'Height', x.u, 1, 20)}${['patch', 'switch'].includes(x.k) ? num('p', 'Ports', x.ports, 1, 96) : ''}</div>${!x.it && DE.RACK[x.k] && x.k !== 'other' && d.catalog.length ? `<label>On quotes, use this price list item${priceSel(rackKind(x.k))}</label>` : ''}<div class="dc-ia"><button type="button" class="btn alt sm" data-rk="up">Move up</button><button type="button" class="btn alt sm" data-rk="down">Move down</button><button type="button" class="btn alt sm dc-del" data-rk="del">Remove</button></div></section>` : ''}
+<section class="no-print"><h4>Add to this rack</h4>${out.length ? `<p class="muted">On the plan, not in a rack</p><div class="dc-rc">${out.map((i) => `<button type="button" data-rit="${i.id}"><i style="background:${dcColor(i.k)}"></i>${esc(i.label || dcKind(i.k).name)}</button>`).join('')}</div>` : ''}<div class="dc-rc">${Object.entries(DE.RACK).map(([k, v]) => `<button type="button" data-radd="${k}"><i style="background:${v[2]}"></i>${v[0]}</button>`).join('')}</div>${d.catalog.length ? `<label>From your price list<select data-rf="svc"><option value="">Choose an item</option>${d.catalog.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></label>` : ''}</section></div></div>
+<h3 class="dc-r3">Ports</h3>${none ? `<p class="dc-wn">${none} cable${none === 1 ? ' has' : 's have'} no port. Add a patch panel, or use Fill from the plan.</p>` : ''}${L.length ? `<div class="dc-tw"><table><thead><tr><th>Patch panel</th><th>Port</th><th>Goes to</th><th>Room</th><th class="num">Cable</th></tr></thead><tbody>${[...L].sort((a, b) => a.port - b.port).map((s) => { const p = by.get(s.port); const i = far(s); return `<tr><td>${p ? esc(p.panel) : '–'}</td><td>${p ? p.no : '–'}</td><td>${i ? esc(i.label || dcKind(i.k).name) : esc(s.label || 'End of the cable')}</td><td>${esc((i && roomOf(f, i)) || '–')}</td><td class="num">${Math.ceil(dcLen(s.pts) * f.ft - 0.05)} ft</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Network cables that run to this rack are listed here with their port. Connect equipment to it on the floor plan.</p>'}`;
+  }
+  function rackMove(dir) { const { n, r } = rackNow(); const R = boxOf(r); const x = R.units.find((y) => y.id === E.ru); if (!x) return; for (let a = x.at + dir; a >= 1 && a + x.u - 1 <= R.size; a += dir) if (fits(R, x.u, a, x.id)) { here(n); mark('rk' + x.id); x.at = a; return changed(true); } toast(`There’s no free space ${dir > 0 ? 'above' : 'below'} it`, true); }
+  function rackDel() { const { n, r } = rackNow(); if (!boxOf(r).units.some((x) => x.id === E.ru)) return; here(n); mark(); r.rack.units = r.rack.units.filter((x) => x.id !== E.ru); E.ru = ''; changed(true); }
+  const rackKey = (k) => { if (k === 'arrowup') rackMove(1); else if (k === 'arrowdown') rackMove(-1); else if (k === 'delete' || k === 'backspace') rackDel(); else return false; return true; };
+  vw.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rk],[data-rack],[data-radd],[data-rit]'); if (!b) return; const { rk, rack, radd, rit } = b.dataset;
+    if (rk === 'new') { if (!F()) return setView('plan'); return setTool('place', 'rack'); } if (rack) { E.rk = rack; E.ru = ''; return viewDraw(); } if (rk === 'fill') return rackFill(); if (rk === 'del') return rackDel(); if (rk) return rackMove(rk === 'up' ? 1 : -1);
+    rackAdd(radd || DE.IN_RACK[rackNow().f.items.find((i) => i.id === rit).k], rit ? { it: rit } : {});
+  });
+  function rackAdd(k, o) { const { n, r } = rackNow(); here(n); mark(); const x = rackPut(r, k, o, k === 'ups'); if (!x) { E.undo.pop(); return toast('There’s no room for that. Choose a taller rack or remove something.', true); } E.ru = x.id; changed(true); }
+  vw.addEventListener('pointerdown', (e) => { // drag up and down; it goes wherever there's room
+    const g = e.target.closest('.dc-rk [data-ru]'); if (!g) { if (e.target.closest('.dc-rk') && E.ru) { E.ru = ''; viewDraw(); } return; } if (e.button) return; const { n, r } = rackNow(); const x = r.rack.units.find((y) => y.id === g.dataset.ru); const y0 = e.clientY; const from = x.at; const px = $('.dc-rk', vw).getBoundingClientRect().height / (boxOf(r).size * RH + 28) * RH; let moved = false; if (document.activeElement) document.activeElement.blur(); E.ru = x.id; viewDraw(); if (e.pointerType === 'touch') return; // fingers scroll the page: Move up and Move down do it there
+    e.preventDefault(); const mv = (m) => { const a = from + Math.round((y0 - m.clientY) / px); if (a === x.at || !fits(r.rack, x.u, a, x.id)) return; if (!moved) { here(n); mark(); moved = true; } x.at = a; viewDraw(); };
+    const end = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); if (moved) changed(true); }; addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  });
+  function rackSet(k, v) {
+    if (k === 'svc') { if (v) rackAdd('svc:' + v, {}); return; } const { n, r } = rackNow(); const R = boxOf(r); const x = R.units.find((y) => y.id === E.ru); const num = Math.round(Number(v));
+    if (k === 'size') { const need = Math.max(0, ...R.units.map((y) => y.at + y.u - 1)); if (num < need) { toast('Move or remove what’s at the top first', true); return viewDraw(); } here(n); mark(); r.rack = { ...R, size: num }; return changed(true); }
+    if (!x) return; if (k !== 'n') { if (!(num >= 1) || (k === 'p' ? num > 96 : !fits(R, k === 'u' ? num : x.u, k === 'at' ? num : x.at, x.id))) { toast(k === 'p' ? 'Enter 1 to 96 ports' : 'Something else is there, or it’s outside the rack', true); return viewDraw(); } }
+    here(n); mark(); if (k === 'n') { if (v.trim()) x.n = v.trim(); else delete x.n; } else x[k] = num; changed(true);
+  }
+
+  /* alarm zones: every sensor with its zone, partition and type */
+  const sensors = () => d.floors.flatMap((f, n) => f.items.filter((i) => DE.SENSORS[i.k]).map((i) => ({ f, n, i }))).sort((a, b) => (a.i.zone || 1e4) - (b.i.zone || 1e4));
+  const opts = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join(''); const PARTS = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + 1, `Partition ${i + 1}`])); const WL = { 0: 'Wired', 1: 'Wireless' };
+  const wired = (f, i) => f.shapes.find((s) => s.t === 'run' && (s.from === i.id || s.to === i.id));
+  function alarmView() {
+    const L = sensors(); const many = d.floors.length > 1; const count = new Map(); for (const { i } of L) if (i.zone) count.set(i.zone, (count.get(i.zone) || 0) + 1); const todo = L.filter(({ i }) => !i.zone && i.k !== 'smoke').length; const other = d.floors.flatMap((f, n) => f.items.filter((i) => ['alarmpanel', 'keypad', 'siren'].includes(i.k)).map((i) => ({ f, n, i })));
+    const sel = (i, n, k, o, v, l) => `<select data-z="${k}" data-id="${i.id}" data-n="${n}" data-fk="${k}${i.id}" aria-label="${l} of ${esc(i.label)}">${opts(o, v)}</select>`; const place = (f, i) => esc([many && f.name, roomOf(f, i)].filter(Boolean).join(' · ') || '–');
+    return `<div class="dc-vh"><div><h2>Alarm zones</h2><p class="muted">Every sensor on the plan. Sensors with the same zone number share that zone.</p></div>${L.length ? `<div class="dc-va">${todo ? `<button type="button" class="btn" data-za="fill">Number ${todo} sensor${todo === 1 ? '' : 's'}</button>` : ''}<button type="button" class="btn alt" data-za="csv">Download CSV</button><button type="button" class="btn alt" data-dc="print">Print</button></div>` : ''}</div>
+${L.length ? `<div class="dc-tot"><div><span>Zones</span><strong>${count.size}</strong></div><div><span>Sensors</span><strong>${L.length}</strong></div><div><span>Wireless</span><strong>${L.filter(({ i }) => i.wl).length}</strong></div></div><div class="dc-tw"><table class="dc-zt"><thead><tr><th>Zone</th><th>Sensor</th><th>Where</th><th>Zone type</th><th>Partition</th><th>Connection</th></tr></thead><tbody>${L.map(({ f, n, i }) => { const w = !i.wl && wired(f, i); return `<tr><td><input type="number" min="1" max="999" data-z="zone" data-id="${i.id}" data-n="${n}" data-fk="zone${i.id}" value="${i.zone || ''}" placeholder="–" aria-label="Zone of ${esc(i.label)}"></td><td><i style="background:${dcColor(i.k)}"></i><div><strong>${esc(i.label || dcKind(i.k).name)}</strong><small>${esc(dcKind(i.k).name)}${count.get(i.zone) > 1 ? ' · shares its zone' : ''}</small></div></td><td>${place(f, i)}</td><td>${sel(i, n, 'zt', DE.ZONES, i.zt || DE.SENSORS[i.k], 'Zone type')}</td><td>${sel(i, n, 'part', PARTS, i.part || 1, 'Partition')}</td><td>${sel(i, n, 'wl', WL, i.wl ? 1 : 0, 'Connection')}${w ? `<small>${Math.ceil(dcLen(w.pts) * f.ft - 0.05)} ft of cable</small>` : ''}</td></tr>`; }).join('')}</tbody></table></div>${L.some(({ i }) => i.k === 'smoke' && !i.zone) ? '<p class="muted">Smoke alarms aren’t numbered for you, because many work on their own. Type a zone for the ones on the alarm system.</p>' : ''}` : '<p class="dc-no">No sensors yet. Place door and window sensors, motion sensors or glass break sensors from Security, and each one gets the next zone number.</p>'}
+${other.length ? `<h3 class="dc-r3">Panels, keypads and sirens</h3><div class="dc-tw"><table><thead><tr><th>Device</th><th>Where</th><th>Partition</th></tr></thead><tbody>${other.map(({ f, n, i }) => `<tr><td><i style="background:${dcColor(i.k)}"></i><div><strong>${esc(i.label || dcKind(i.k).name)}</strong><small>${esc(dcKind(i.k).name)}</small></div></td><td>${place(f, i)}</td><td>${i.k === 'keypad' ? sel(i, n, 'part', PARTS, i.part || 1, 'Partition') : 'All'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  }
+  function zoneSet(i, k, v) { // false: not a zone number
+    if (k === 'zone') { const n = Math.round(Number(v)); if (v !== '' && !(n >= 1 && n <= 999)) return false; mark(); if (v === '') delete i.zone; else i.zone = n; } else { mark(); if (k === 'wl') { if (v === '1') i.wl = true; else delete i.wl; } else if (k === 'part') { if (v === '1') delete i.part; else i.part = +v; } else i.zt = v; } return true;
+  }
+  vw.addEventListener('change', (e) => { const t = e.target; const { z, id, n, rf } = t.dataset; const v = t.value; if (rf) return setTimeout(() => rackSet(rf, v)); if (!z) return; setTimeout(() => { here(+n); const i = item(id); if (!i) return; if (!zoneSet(i, z, v)) { toast('Zones go from 1 to 999', true); return viewDraw(); } changed(true); }); }); // a moment later, so Tab has reached the next box and keeps it
+  vw.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-za]'); if (!b) return; const L = sensors();
+    if (b.dataset.za === 'csv') return saveCsv('alarm zones', [['Zone', 'Sensor', 'Kind', 'Plan', 'Room', 'Zone type', 'Partition', 'Connection'], ...L.map(({ f, i }) => [i.zone || '', i.label, dcKind(i.k).name, f.name, roomOf(f, i), DE.ZONES[i.zt || DE.SENSORS[i.k]], i.part || 1, i.wl ? 'Wireless' : 'Wired'])]);
+    d.floors.forEach((f, n) => { const T = f.items.filter((i) => DE.SENSORS[i.k] && i.k !== 'smoke' && !i.zone).sort((a, c) => roomOf(f, a).localeCompare(roomOf(f, c), 'en', { numeric: true })); if (!T.length) return; here(n); mark(); for (const i of T) i.zone = nextZone(); }); changed(true); // room by room
+  });
+  // the page on screen, on paper: what's in the boxes as plain text, without the buttons
+  function printView() {
+    if (d.free) return window.dcFree.up('print'); const w = window.open('', '_blank'); if (!w) return toast('Your browser blocked the print window. Allow pop-ups for this site and try again.', true); const c = $('.dc-vi', vw).cloneNode(true); const was = $$('select,input', vw); $$('select,input', c).forEach((x, i) => { const s = document.createElement('span'); s.textContent = was[i].tagName === 'SELECT' ? was[i].selectedOptions[0].textContent : was[i].value; x.replaceWith(s); }); $$('button,.no-print,.dc-vq', c).forEach((x) => x.remove());
+    w.document.write(`<!doctype html><title>${esc(d.name)}</title><style>@page{margin:12mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:13px system-ui,sans-serif;color:#0f172a;margin:0}h1{font-size:15px;margin:0 0 14px}h2{font-size:22px;margin:0 0 4px}h3{font-size:16px;margin:22px 0 8px}p{margin:0 0 12px;color:#475569}table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1px solid #cbd5e1;text-align:left;vertical-align:top}tr{break-inside:avoid}.num{text-align:right}td>i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}td>div{display:inline-block;vertical-align:top}small{display:block;color:#475569}.dc-tot{display:flex;gap:28px;margin-bottom:14px}.dc-tot span,.dc-tt span{display:block;color:#475569}.dc-tt{margin-top:14px;font-size:16px}svg{max-width:100%;max-height:235mm;height:auto}</style><h1>${esc([company.name, d.name].filter(Boolean).join(' · '))}</h1>${c.innerHTML}`); w.document.close(); w.focus(); w.print();
+  }
+  function viewDraw() { vw.hidden = E.view === 'plan'; if (vw.hidden) { vw.innerHTML = ''; return; } const top = vw.scrollTop; const at = vw.contains(document.activeElement) ? document.activeElement.dataset.fk : ''; vw.innerHTML = `<div class="dc-vi">${{ price: priceView, cable: cableView, rack: rackView, alarm: alarmView }[E.view]()}</div>`; vw.scrollTop = top; if (at) { const b = [...$$('[data-fk]', vw)].find((x) => x.dataset.fk === at); if (b) { b.focus({ preventScroll: true }); if (b.type === 'number') b.select(); } } }
+  function setView(v) { E.view = v; if (v !== 'plan') { E.sel = new Set(); E.list = false; E.cm = false; if (E.tool !== 'select') { E.pts = []; E.tool = 'select'; showTip(); palDraw(); } panelDraw(); } else { viewDraw(); if (E.refit) { E.refit = false; fit(); } } E.ru = ''; root.classList.toggle('dc-doc', v !== 'plan'); root.classList.remove('pal-open'); paint(); }
+  vw.addEventListener('click', (e) => { const b = e.target.closest('[data-by]'); if (b) { E.by = b.dataset.by; viewDraw(); } });
+  function shortcuts() {
+    const K = [['V', 'Select'], ['W', 'Draw a wall'], ['R', 'Draw a room'], ['C', 'Draw a cable'], ['A', 'Draw an area'], ['M', 'Measure'], ['S', 'Set the scale'], ['0', 'Fit the plan'], ['+  −', 'Zoom'], ['Space + drag', 'Move around'], ['Shift + click', 'Select several'], ['Shift + drag', 'Select with a box'], ['Arrows', 'Nudge what’s selected'], ['Ctrl or ⌘ D', 'Duplicate'], ['Ctrl or ⌘ Z', 'Undo'], ['Delete', 'Remove what’s selected'], ['Esc', 'Step back']];
+    modal('Keyboard shortcuts', `<dl class="dc-ks">${K.map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>`);
+  }
   let dragged = false;
   pal.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-k]'); if (!b || e.pointerType !== 'mouse' || e.button || !F()) return; const k = b.dataset.k; let ghost = null; dragged = false;
@@ -435,7 +704,7 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     const end = (m) => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); if (!ghost) return; ghost.remove(); dragged = true; setTimeout(() => { dragged = false; }); const t = document.elementFromPoint(m.clientX, m.clientY); if (m.type === 'pointerup' && live() && t && t.closest('.dc-svg')) place(k, at(m), true); };
     addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   });
-  pal.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b || dragged) return; if (!F()) return toast('Choose what you’re drawing on first', true); root.classList.remove('pal-open'); if (E.tool === 'place' && E.kind === b.dataset.k) setTool('select'); else setTool('place', b.dataset.k); });
+  pal.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b || dragged) return; if (!F()) return toast('Choose what you’re drawing on first', true); root.classList.remove('pal-open'); if (E.view !== 'plan') setView('plan'); if (E.tool === 'place' && E.kind === b.dataset.k) setTool('select'); else setTool('place', b.dataset.k); });
 
   /* right side: what's selected, or the equipment list */
   const priceSel = (key) => `<select data-price="${key}" aria-label="Price list item"><option value="">Not linked to your price list</option>${d.catalog.map((s) => `<option value="${esc(s.id)}" ${d.links[key] === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
@@ -447,6 +716,14 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
   function itemPanel(i) {
     const K = dcKind(i.k); const c = K.o.cov; const S = K.o.size; const o = [head(K.name)];
     o.push(K.o.free ? `<label>Text<textarea data-p="label" rows="3" maxlength="80">${esc(i.label)}</textarea></label>` : `<label>${i.k === 'pin' ? 'What is it?' : 'Label'}<input data-p="label" maxlength="80" value="${esc(i.label)}"></label>`);
+    if (!K.o.free) o.push(`<dl class="dc-ft"><div><dt>System</dt><dd>${esc(DE.GROUPS[K.g][0])}</dd></div><div><dt>Room</dt><dd>${esc(roomOf(F(), i) || 'None')}</dd></div></dl>`);
+    if (!K.o.free && usable('run')) { // what it's wired to
+      const heads = F().items.filter((x) => x.id !== i.id && DC_HEADS.includes(x.k)); const w = wireOf(i.id); const L = DC_HEADS.includes(i.k) ? loose(i) : []; if (w && !heads.some((x) => x.id === w.to)) heads.push(item(w.to)); const into = F().shapes.filter((s) => s.t === 'run' && s.to === i.id);
+      if (heads.length || into.length || L.length) o.push(`<section><h4>Cabling</h4>${heads.length ? `<label>Connects to<select data-wire="to"><option value="">Nothing</option>${heads.filter(Boolean).map((x) => `<option value="${x.id}" ${w && w.to === x.id ? 'selected' : ''}>${esc(x.label || dcKind(x.k).name)}</option>`).join('')}</select></label>` : ''}${w ? `<label>Cable<select data-wire="k">${dcOn('run', w.k).map(([k, v]) => `<option value="${k}" ${w.k === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select></label><p class="muted">${dcFt(dcLen(w.pts) * F().ft)} along the plan</p>` : ''}${into.length ? `<p class="muted">${into.length} cable${into.length === 1 ? '' : 's'} run here, ${dcFt(into.reduce((n, s) => n + dcLen(s.pts), 0) * F().ft)} in all</p>` : ''}${L.length ? `<button type="button" class="btn alt sm" data-dc="wireall">Connect ${L.length} device${L.length === 1 ? '' : 's'} here</button>` : ''}</section>`);
+      else if (DC_WIRE[i.k] === 'cat6') o.push('<p class="muted">Place a rack, switch or router and you can connect this to it.</p>');
+    }
+    if (i.k === 'rack') o.push(`<section><h4>Rack layout</h4><p class="muted">${i.rack && i.rack.units.length ? `${i.rack.units.length} in ${i.rack.size} units` : 'Nothing in it yet'}</p><button type="button" class="btn alt sm" data-dc="openrack">Open the layout</button></section>`);
+    if (DE.SENSORS[i.k]) o.push(`<section><h4>Alarm</h4><div class="row"><label>Zone<input type="number" min="1" max="999" data-zi="zone" value="${i.zone || ''}" placeholder="None"></label><label>Partition<select data-zi="part">${opts(PARTS, i.part || 1)}</select></label></div><label>Zone type<select data-zi="zt">${opts(DE.ZONES, i.zt || DE.SENSORS[i.k])}</select></label><label>Connection<select data-zi="wl">${opts(WL, i.wl ? 1 : 0)}</select></label></section>`);
     if (c) o.push(hider([i]));
     if (c) o.push(slider('r', { wifi: 'Range with no walls', view: 'Sees up to', arc: 'Reach' }[c.t], i.r ?? c.r, 1, Math.max(150, i.r || 0), 'ft'));
     if (c && c.t !== 'wifi') o.push(slider('f', c.t === 'view' ? 'Field of view' : 'Spread', i.f ?? c.f, 10, 360, '°'));
@@ -459,12 +736,14 @@ ${d.free ? '' : `<button type="button" class="dc-ib dc-cm" data-dc="comments" ti
     return o.join('') + acts;
   }
   function shapePanel(s) {
-    const T = dcTypes(s.t); const f = F(); const o = [head({ wall: 'Wall', run: 'Run', area: 'Area' }[s.t])];
+    const T = dcTypes(s.t); const f = F(); const o = [head({ wall: 'Wall', run: 'Cable or run', area: 'Area', room: 'Room' }[s.t])];
+    if (s.t === 'room') { const n = gear(f).filter((i) => roomOf(f, i) === s.label).length; return o.join('') + `<label>Name<input data-p="label" maxlength="80" value="${esc(s.label || '')}"></label><dl class="dc-ft"><div><dt>Size</dt><dd>${Math.round(dcArea(s.pts) * f.ft * f.ft).toLocaleString('en-US')} sq ft</dd></div><div><dt>Equipment</dt><dd>${n}</dd></div></dl><p class="muted">Equipment inside this outline is listed under it, here and on the quote.</p>${acts}`; }
     o.push(`<p class="dc-big">${s.t === 'area' ? `${Math.ceil(dcArea(s.pts) * f.ft * f.ft - 0.05).toLocaleString('en-US')} sq ft` : dcFt(dcLen(s.pts) * f.ft)}</p><label>Type<select data-sk="1">${dcOn(s.t, s.k).map(([k, v]) => `<option value="${k}" ${k === s.k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select></label>`);
     if (s.t !== 'wall') { o.push(`<label>Label<input data-p="label" maxlength="80" value="${esc(s.label || '')}" placeholder="${esc(T[s.k][0])}"></label>`); if (d.catalog.length) o.push(`<label>On quotes, use this price list item (priced per ${s.t === 'run' ? 'foot' : 'square foot'})${priceSel(`${s.t}/${s.k}`)}</label>`); }
     return o.join('') + acts;
   }
   function panelDraw() {
+    treeDraw(); viewDraw();
     const ids = [...E.sel]; const top = side.scrollTop; if (!ids.length && E.cm) { side.hidden = false; side.innerHTML = commentsPanel(); side.scrollTop = top; return; } if (!F() || (!ids.length && !E.list)) { side.hidden = true; side.innerHTML = ''; return reveal(); }
     side.hidden = false; const i = item(ids[0]); side.innerHTML = !ids.length ? listPanel() : ids.length > 1 ? head(`${ids.length} selected`) + '<p class="muted">Drag any of them to move them together.</p>' + hider(ids.map(item)) + acts : i ? itemPanel(i) : shapePanel(shape(ids[0])); side.scrollTop = top;
   }
@@ -488,7 +767,8 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
     const T = new Map(); const add = (key, k, name, q, u, c) => { const x = T.get(key) || { key, k, name, q: 0, u, c }; x.q += q; T.set(key, x); };
     for (const f of d.floors) {
       for (const i of f.items) if (i.k === 'pin') add('pin:' + (i.label || '').toLowerCase(), 'pin', i.label || 'Other equipment', 1, '', dcColor('pin')); else if (i.k !== 'note') add(i.k, i.k, dcKind(i.k).name, 1, '', dcColor(i.k));
-      for (const s of f.shapes) if (s.t !== 'wall') add(`${s.t}/${s.k}`, '', dcSet(s)[0], s.t === 'run' ? dcLen(s.pts) * f.ft : dcArea(s.pts) * f.ft * f.ft, s.t === 'run' ? 'ft' : 'sq ft', dcSet(s)[1]);
+      for (const i of f.items) for (const x of rackOwn(i)) add(x.key, '', x.name, 1, '', x.c);
+      for (const s of f.shapes) if (dcSold(s)) add(`${s.t}/${s.k}`, '', dcSet(s)[0], s.t === 'run' ? dcLen(s.pts) * f.ft : dcArea(s.pts) * f.ft * f.ft, s.t === 'run' ? 'ft' : 'sq ft', dcSet(s)[1]);
     }
     return [...T.values()];
   };
@@ -508,8 +788,11 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
   side.addEventListener('change', async (e) => {
     const t = e.target; if (t.dataset.hide) { mark(); for (const id of E.sel) { const i = item(id); if (i && dcKind(i.k).o.cov) { if (t.checked) delete i.hide; else i.hide = true; } } return changed(true); }
     if (t.dataset.sk) { mark(); shape([...E.sel][0]).k = t.value; return changed(true); }
-    if (!t.dataset.price) return;
-    try { d.links = await api('PUT', '/api/designs/links', { kind: t.dataset.price, serviceId: t.value }); toast(t.value ? 'Saved. New quotes will use it' : 'Unlinked'); } catch (x) { toast(x.message, true); panelDraw(); }
+    if (t.dataset.zi) { const i = item([...E.sel][0]); if (!i) return; if (!zoneSet(i, t.dataset.zi, t.value)) toast('Zones go from 1 to 999', true); return changed(true); }
+    if (t.dataset.wire) { const i = item([...E.sel][0]); if (!i) return; mark(); if (t.dataset.wire === 'to') wire(i, t.value); else wireOf(i.id).k = t.value; return changed(true); }
+  });
+  root.addEventListener('change', async (e) => { // in the panel and on the pricing page
+    const t = e.target; if (!t.dataset.price) return; try { d.links = await api('PUT', '/api/designs/links', { kind: t.dataset.price, serviceId: t.value }); toast(t.value ? 'Saved. New quotes will use it' : 'Unlinked'); } catch (x) { toast(x.message, true); } panelDraw();
   });
 
   /* plans */
@@ -518,7 +801,7 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
     const n = $('.dc-fl', root); n.hidden = !d.floors.length; n.innerHTML = d.floors.map((f, i) => `<button type="button" class="${i === E.fi ? 'on' : ''}" data-f="${i}">${esc(f.name)}</button>`).join('') + '<button type="button" data-dc="floor" aria-label="Rename or delete this plan" title="Rename or delete this plan">⋯</button><button type="button" data-dc="addfloor">+ Add plan</button>';
     const st = $('.dc-start', root); st.hidden = !!d.floors.length; if (!st.hidden && !st.innerHTML) st.innerHTML = `<h2>What are you drawing on?</h2>${pick3}${d.free ? '<button type="button" class="link-btn" data-start="example">Or look around an example</button>' : ''}`; showTip();
   }
-  const goFloor = (i) => { Object.assign(E, { fi: i, sel: new Set(), pts: [], tool: 'select', cur: null }); floors(); fit(); palDraw(); panelDraw(); };
+  const goFloor = (i) => { if (E.view !== 'plan') setView('plan'); Object.assign(E, { fi: i, sel: new Set(), pts: [], tool: 'select', cur: null }); floors(); fit(); palDraw(); panelDraw(); };
   function addFloor(f) { if (d.floors.length >= 20) return toast('Up to 20 plans in a design', true); const base = f.name; for (let n = 2; d.floors.some((x) => x.name === f.name); n++) f.name = `${base} ${n}`; d.floors.push({ id: dcId(), items: [], shapes: [], bg: '', credit: '', ...f }); goFloor(d.floors.length - 1); touch(); }
   const nextName = (n) => (d.floors.length && n === 'Plan 1' ? `Plan ${d.floors.length + 1}` : n);
   const upload = (file) => dcUpload(file, addFloor).catch((x) => { closeModal(); toast(x.message || 'That file couldn’t be opened', true); });
@@ -540,15 +823,15 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
   }
 
   /* the rest of the top bar */
-  const clientDraw = () => { const c = d.clientId && byId(D.clients, d.clientId); $('.dc-client', root).textContent = c ? c.name : 'Add client'; };
+  const clientDraw = () => { treeDraw(); };
   function details() {
     const b = modal('Design details', `<form><label>Client<select name="clientId">${clientOptions(d.clientId)}</select></label><label>Address<input name="address" maxlength="300" autocomplete="off" value="${esc(d.address)}"></label><div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Save</button></div></form>`); const f = $('form', b).elements;
     f.clientId.addEventListener('change', () => { const c = byId(D.clients, f.clientId.value); if (c && c.address) f.address.value = c.address; });
     $('form', b).addEventListener('submit', (e) => { e.preventDefault(); d.clientId = f.clientId.value; d.address = f.address.value.trim(); closeModal(); clientDraw(); touch(); panelDraw(); });
   }
-  const full = () => { document.body.classList.toggle('dc-full'); fitBox(); setTimeout(fit, 30); };
+  const full = () => { dcPut('dcFull', document.body.classList.toggle('dc-full') ? '1' : '0'); fitBox(); setTimeout(fit, 30); };
   async function quote(btn) {
-    if (d.free) return window.dcFree.up('quote'); if (d.quote && !confirm(`This design already has quote ${d.quote.number}. Create another one?`)) return; btn.disabled = true;
+    if (d.free) return window.dcFree.up('quote'); if (!tally().length) return toast('Place some equipment first', true); if (!d.clientId || !byId(D.clients, d.clientId)) { toast('Choose the client for this design first'); return details(); } if (d.quote && !confirm(`This design already has quote ${d.quote.number}. Create another one?`)) return; btn.disabled = true;
     try {
       await flush(); if (E.dirty) throw new Error('This design hasn’t saved yet. Check your connection and try again.');
       const q = await api('POST', `/api/designs/${d.id}/quote`, {}); toast(q.unpriced ? `Quote ${q.number} created. ${q.unpriced} item${q.unpriced === 1 ? ' needs' : 's need'} a price` : `Quote ${q.number} created`); navigate('/quotes/edit?id=' + q.id);
@@ -589,7 +872,7 @@ ${s ? `<input class="dc-url" readonly aria-label="Link" value="${esc(s.url)}"><p
       } catch (x) { b.disabled = false; toast(x.message, true); }
     };
   }
-  const exp = (print) => dcExport(E, print).catch((x) => toast(x.message, true));
+  const exp = (print) => dcExport({ d, fi: E.fi, show: see() }, print).catch((x) => toast(x.message, true));
   const DO = {
     share, comments: (b, id, stay) => { // from the button (open or close), a pin, or the comment itself: goes to its spot
       if (!id && E.cm && !side.hidden && !E.sel.size) return DO.close(); E.cm = true; E.list = false; E.sel = new Set(); E.open = id && !(stay && E.open === id) ? id : ''; const c = E.open && d.comments.find((x) => x.id === id);
@@ -597,16 +880,18 @@ ${s ? `<input class="dc-url" readonly aria-label="Link" value="${esc(s.url)}"><p
       const all = E.fitted && E.fitted[0] === E.z && E.fitted[1] === E.tx && E.fitted[2] === E.ty; panelDraw(); if (c && c.floor && c.floor === (F() || {}).id && !(all && getComputedStyle(side).position !== 'absolute')) { const w = svg.clientWidth; const h = svg.clientHeight - (getComputedStyle(side).position === 'absolute' ? side.offsetHeight - 60 : 0); const x = c.x * E.z + E.tx; const y = c.y * E.z + E.ty; if (x < 40 || y < 60 || x > w - 40 || y > h - 100) { E.tx += w / 2 - x; E.ty += h / 2 - y; } }
       const li = E.open && $('.dcc .on', side); if (li && !stay) li.scrollIntoView({ block: 'nearest' }); paint(); if (d.comments.some((x) => !x.team)) cmPost({ read: true });
     },
-    undo: () => step(E.undo, E.redo), redo: () => step(E.redo, E.undo), in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, full, del, dup, details, quote, floor: floorMenu, png: () => exp(false), print: () => (d.free ? window.dcFree.up('print') : exp(true)),
+    openrack: () => { E.rk = [...E.sel][0]; setView('rack'); }, keys: shortcuts, csv, wireall: () => { const h = item([...E.sel][0]); if (!h) return; mark(); const L = loose(h); for (const i of L) wire(i, h.id); if (!E.show.runs) { E.show.runs = true; keepShow(); } changed(true); toast(`${L.length} device${L.length === 1 ? '' : 's'} connected`); },
+    undo: () => step(E.undo, E.redo), redo: () => step(E.redo, E.undo), in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, full, del, dup, details, quote, floor: floorMenu, png: () => exp(false), print: () => (E.view !== 'plan' ? printView() : d.free ? window.dcFree.up('print') : exp(true)),
     done: () => { if (E.pts.length > 1 && DRAWS.includes(E.tool)) finish(); else setTool('select'); }, close: () => { E.list = false; E.cm = false; E.open = ''; E.sel = new Set(); panelDraw(); paint(); }, pal: () => root.classList.toggle('pal-open'),
     list: () => { E.list = side.hidden || E.sel.size > 0 || E.cm; E.cm = false; E.open = ''; E.sel = new Set(); panelDraw(); paint(); }, addfloor: () => { if (d.free) return window.dcFree.up('floors'); const m = modal('Add a plan', `<p class="muted" style="margin-top:0">Another floor, a different building, or the yard.</p>${pick3}`, true); m.addEventListener('click', (x) => { const y = x.target.closest('[data-start]'); if (y) start(y.dataset.start); }); },
   };
   root.addEventListener('click', (e) => {
-    const s = e.target.closest('[data-start]'); if (s) return start(s.dataset.start); const f = e.target.closest('[data-f]'); if (f) return goFloor(+f.dataset.f);
+    const s = e.target.closest('[data-start]'); if (s) return start(s.dataset.start); const v = e.target.closest('[data-view]'); if (v) return setView(v.dataset.view); const f = e.target.closest('[data-f]'); if (f) return goFloor(+f.dataset.f);
     const t = e.target.closest('[data-tool]'); if (t && t !== svg) return setTool(t.dataset.tool); const b = e.target.closest('[data-dc]'); if (!b) return;
     const mn = b.closest('details.menu'); if (mn) mn.open = false; DO[b.dataset.dc](b);
   });
-  root.addEventListener('change', (e) => { if (e.target.dataset.show) { E.show[e.target.dataset.show] = e.target.checked; try { localStorage.setItem('dcShow', JSON.stringify({ ...E.show, base: JSON.stringify(DE.DEFAULTS.show) })); } catch (x) { /* private window */ } paint(); panelDraw(); } if (e.target.matches('.dc-name')) { d.name = e.target.value.trim() || d.name; e.target.value = d.name; touch(); } });
+  root.addEventListener('change', (e) => { if (e.target.dataset.show) { E.show[e.target.dataset.show] = e.target.checked; keepShow(); palDraw(); paint(); panelDraw(); } const pf = e.target.dataset.pref; if (pf) { E[pf] = e.target.checked; dcPut(pf === 'dark' ? 'dcDark' : 'dcLegend', E[pf] ? '1' : '0'); theme(); treeDraw(); paint(); } if (e.target.matches('.dc-name')) { d.name = e.target.value.trim() || d.name; e.target.value = d.name; touch(); } });
+  $('.dc-op input', root).addEventListener('input', (e) => { E.op = e.target.value / 100; dcPut('dcOp', E.op); paint(); });
   $('.dc-name', root).addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   d.comments = d.comments || []; cmBtn(); clientDraw(); palDraw(); floors(); status(d.floors.length ? 'Saved' : ''); setTimeout(() => { if (live()) { fitBox(); fit(); paint(); if (!d.free && qp('comments')) DO.comments(); } }, 30); // after the Beta bar goes in above
 }
@@ -688,15 +973,15 @@ async function dcMap(d, add) {
 }
 
 /* ----- a picture of the plan with a title and its equipment underneath: downloaded, or every plan printed ----- */
-function dcSheetRows(f) {
+function dcSheetRows(f, hid = {}) {
   const T = new Map(); const row = (key, n, c, u) => { if (!T.has(key)) T.set(key, { n, c, u, q: 0, l: [] }); return T.get(key); };
-  for (const i of f.items) { if (i.k === 'note') continue; const pin = i.k === 'pin'; const r = row(pin ? 'pin:' + i.label : i.k, pin ? i.label || 'Other equipment' : dcKind(i.k).name, dcColor(i.k), ''); r.q++; if (!pin && i.label) r.l.push(i.label); }
-  for (const s of f.shapes) if (s.t !== 'wall') row(s.t + s.k, dcSet(s)[0], dcSet(s)[1], s.t === 'run' ? 'ft' : 'sq ft').q += s.t === 'run' ? dcLen(s.pts) * f.ft : dcArea(s.pts) * f.ft * f.ft;
+  for (const i of f.items) { if (i.k === 'note' || hid[dcKind(i.k).g]) continue; const pin = i.k === 'pin'; const r = row(pin ? 'pin:' + i.label : i.k, pin ? i.label || 'Other equipment' : dcKind(i.k).name, dcColor(i.k), ''); r.q++; if (!pin && i.label) r.l.push(i.label); }
+  for (const s of f.shapes) if (dcSold(s)) row(s.t + s.k, dcSet(s)[0], dcSet(s)[1], s.t === 'run' ? 'ft' : 'sq ft').q += s.t === 'run' ? dcLen(s.pts) * f.ft : dcArea(s.pts) * f.ft * f.ft;
   return [...T.values()];
 }
 const dcSay = (E, k) => (E.d.words && E.d.words[k]) || k; // in the client's language on a shared design
 async function dcSheet(E, f) {
-  const k = Math.min(2, 2400 / Math.max(f.w, f.h)); const W = Math.round(f.w * k); const H = Math.round(f.h * k); const u = Math.max(W, H) / 1300; const free = E.d.free; const rows = free ? [] : dcSheetRows(f);
+  const k = Math.min(2, 2400 / Math.max(f.w, f.h)); const W = Math.round(f.w * k); const H = Math.round(f.h * k); const u = Math.max(W, H) / 1300; const free = E.d.free; const rows = free ? [] : dcSheetRows(f, E.show.hid);
   const cols = W > 1000 * u ? 2 : 1; const cw = W / cols; const rh = 26 * u; const top = 74 * u; const foot = rows.length ? Math.ceil(rows.length / cols) * rh + 34 * u : (free ? 40 : 20) * u; const [c, x] = dcCanvas(W, top + H + foot);
   const font = (s, b) => { x.font = `${b ? 700 : 400} ${s * u}px ${DC_FONT}`; }; const clip = (t, w) => { if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
   const cl = E.d.clientId && byId(D.clients, E.d.clientId); x.fillStyle = '#0f172a'; font(24, 1); x.fillText(clip(E.d.name + (E.d.floors.length > 1 ? ` · ${f.name}` : ''), W * 0.62), 20 * u, 34 * u);

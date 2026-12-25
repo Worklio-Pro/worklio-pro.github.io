@@ -24,6 +24,8 @@
     motion: ['sec', 'Motion sensor', 'MO', '<path d="M12 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6.5 13a8 8 0 0 1 11 0M3.5 9a12.5 12.5 0 0 1 17 0"/>', { cov: { t: 'view', r: 35, f: 90 } }],
     contact: ['sec', 'Door / window sensor', 'DS', '<rect x="4" y="5" width="7" height="14" rx="1.5"/><rect x="14.5" y="7" width="4.5" height="10" rx="1.5"/>'],
     keypad: ['sec', 'Alarm keypad', 'KP', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 13h.01M12 13h.01M15 13h.01M9 17h.01M12 17h.01M15 17h.01"/>'],
+    glassbreak: ['sec', 'Glass break sensor', 'GB', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m13 4-3 6 4 3-3 7M10 10 4 12M14 13l6-2"/>', { cov: { t: 'arc', r: 20, f: 360 } }],
+    alarmpanel: ['sec', 'Alarm panel', 'ALM', '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 7l4 1.500v3c0 2.500-1.700 4.400-4 5.500-2.300-1.100-4-3-4-5.500v-3z"/>'],
     reader: ['sec', 'Card reader', 'CR', '<rect x="4" y="4" width="8" height="16" rx="2"/><path d="M8 16h.01M15 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'],
     siren: ['sec', 'Siren', 'SR', '<path d="M7 17v-5a5 5 0 0 1 10 0v5M5 20h14M12 3v1M4.5 6l.8.8M19.5 6l-.8.8"/>'],
     tv: ['av', 'TV / display', 'TV', '<rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M8 20h8"/>', { size: [4.8, 0.4] }],
@@ -65,6 +67,15 @@
   const RUNS = { cat6: ['Network cable', '#2563eb'], coax: ['Coax', '#0f172a'], lowv: ['Speaker / low-voltage wire', '#7c3aed'], power: ['Electrical wire', '#d97706'], conduit: ['Conduit', '#64748b', 1],
     pipe: ['Pipe', '#0f766e'], irrig: ['Irrigation line', '#16a34a', 1], duct: ['Duct', '#0891b2'], fence: ['Fence', '#92400e', 1], line: ['Other line', '#db2777'] };
   const AREAS = { zone: ['Zone', '#2563eb'], lawn: ['Lawn / sod', '#16a34a'], bed: ['Planting bed', '#92400e'], paving: ['Paving / concrete', '#64748b'], floor: ['Flooring', '#d97706'], roof: ['Roof', '#334155'] };
+  // what goes in a rack (the Rack layout view): [name, height in rack units, color, ports]. Equipment that's also on the plan (IN_RACK) isn't counted twice
+  const RACK = { patch: ['Patch panel', 1, '#2563eb', 24], switch: ['Network switch', 1, '#2563eb', 24], router: ['Router / gateway', 1, '#2563eb', 0], nvr: ['Recorder (NVR)', 2, '#dc2626', 0], server: ['Server', 2, '#475569', 0], amp: ['Amplifier', 2, '#7c3aed', 0],
+    ups: ['Battery backup (UPS)', 2, '#d97706', 0], pdu: ['Power strip (PDU)', 1, '#d97706', 0], shelf: ['Shelf', 1, '#64748b', 0], cable: ['Cable manager', 1, '#64748b', 0], blank: ['Blank panel', 1, '#64748b', 0], other: ['Other equipment', 1, '#475569', 0] };
+  const IN_RACK = { switch: 'switch', router: 'router', nvr: 'nvr' };
+  // alarm zones: the types to choose from, and what each kind of sensor starts as
+  const ZONES = { entry: 'Entry / exit', perim: 'Perimeter', inter: 'Interior', fire: 'Fire, 24 hour', co: 'Carbon monoxide, 24 hour', panic: 'Panic, 24 hour', water: 'Water or temperature' };
+  const SENSORS = { contact: 'perim', motion: 'inter', glassbreak: 'perim', smoke: 'fire' };
+  // rooms: named outlines. Equipment inside one is listed under it, in the project tree, on the pricing page and on the quote
+  const ROOMS = { room: ['Room', '#0891b2'] };
   // walls: [name, color, how much of a Wi-Fi signal's remaining reach gets through, cameras see through it]
   const WALLS = { drywall: ['Drywall', '#475569', 0.75], glass: ['Glass / window', '#38bdf8', 0.85, 1], brick: ['Brick', '#b45309', 0.5], concrete: ['Concrete', '#1e293b', 0.3], metal: ['Metal', '#6b21a8', 0.12] };
   // more icons to choose from on Settings → Design Center, next to every icon above. key: [name, icon]
@@ -86,19 +97,29 @@
     star: ['Star', '<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/>'], circle: ['Circle', '<circle cx="12" cy="12" r="7.500"/>'], square: ['Square', '<rect x="5" y="5" width="14" height="14" rx="1.500"/>'], triangle: ['Triangle', '<path d="M12 4.500 20.500 19h-17z"/>'], cross: ['Cross', '<path d="M12 5v14M5 12h14"/>'], check: ['Check mark', '<path d="m5 12.500 5 5L19.500 7"/>'],
   };
   // Settings → Design Center. Saved per business as { groups, kinds, runs, areas, walls, defaults }, with only what they changed (lib/design-center.js checks it)
-  const DEFAULTS = { show: { cover: true, walls: true, runs: true, labels: true }, gridW: 60, gridH: 40, map: 'aerial', size: 'm', number: true, wall: 'drywall', run: 'cat6', area: 'zone' };
+  const DEFAULTS = { show: { cover: true, walls: true, rooms: true, runs: true, labels: true }, gridW: 60, gridH: 40, map: 'aerial', size: 'm', number: true, wall: 'drywall', run: 'cat6', area: 'zone' };
   const iconOf = (k) => (KINDS[k] || [])[3] || (ICONS[k] || [])[1] || '';
   // the lists above with a business's settings in them. GROUPS: [name, color, off, icon for price list items]. KINDS: [group, name, short label, icon, options, color, off,
   // what newly placed ones start with]. That last part is copied onto each one as it's placed, so changing a default never changes a finished drawing.
   // OFF: runs, areas and walls that are turned off. Anything off is only left out of the choices: what's already on a plan still shows
   function apply(s) {
-    s = s || {}; const at = (p, k) => (s[p] || {})[k] || {}; const map = (o, f) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, f(k, x)])); const OFF = { run: {}, area: {}, wall: {} };
+    s = s || {}; const at = (p, k) => (s[p] || {})[k] || {}; const map = (o, f) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, f(k, x)])); const OFF = { run: {}, area: {}, wall: {}, room: {} };
     const G = map(GROUPS, (k, x) => { const v = at('groups', k); return [v.name || x[0], v.color || x[1], !!v.off, iconOf(v.icon)]; });
     const K = map(KINDS, (k, x) => { const v = at('kinds', k); const d = {}; for (const p of ['r', 'f', 'sw', 'sh', 'hide']) if (v[p] !== undefined) d[p] = v[p]; return [x[0], v.name || x[1], v.short || x[2], iconOf(v.icon) || x[3], x[4] || {}, v.color || G[x[0]][1], !!v.off || G[x[0]][2], d]; });
     const lines = (part, t, o) => map(o, (k, x) => { const v = at(part, k); if (v.off) OFF[t][k] = true; return [v.name || x[0], v.color || x[1], ...x.slice(2)]; });
     const D = s.defaults || {};
-    return { GROUPS: G, KINDS: K, RUNS: lines('runs', 'run', RUNS), AREAS: lines('areas', 'area', AREAS), WALLS: lines('walls', 'wall', WALLS), OFF, DEFAULTS: { ...DEFAULTS, ...D, show: { ...DEFAULTS.show, ...D.show } } };
+    return { GROUPS: G, KINDS: K, RUNS: lines('runs', 'run', RUNS), AREAS: lines('areas', 'area', AREAS), WALLS: lines('walls', 'wall', WALLS), ROOMS, RACK, IN_RACK, ZONES, SENSORS, inRoom, OFF, DEFAULTS: { ...DEFAULTS, ...D, show: { ...DEFAULTS.show, ...D.show } } };
   }
-  const out = { GROUPS, KINDS, RUNS, AREAS, WALLS, ICONS, DEFAULTS, apply };
+  // the name of the room a spot is in: the smallest one, when a room is drawn inside another. '' outside every room
+  function inRoom(shapes, x, y) {
+    let best = ''; let size = Infinity;
+    for (const s of shapes) {
+      if (s.t !== 'room') continue; let inside = false; let a = 0;
+      for (let i = 0, j = s.pts.length - 1; i < s.pts.length; j = i++) { const [xi, yi] = s.pts[i]; const [xj, yj] = s.pts[j]; a += xj * yi - xi * yj; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; }
+      if (inside && Math.abs(a) < size) { size = Math.abs(a); best = s.label || 'Room'; }
+    }
+    return best;
+  }
+  const out = { GROUPS, KINDS, RUNS, AREAS, WALLS, ROOMS, RACK, IN_RACK, ZONES, SENSORS, inRoom, ICONS, DEFAULTS, apply };
   if (typeof module !== 'undefined' && module.exports) module.exports = out; else root.DesignEquipment = out;
 })(typeof window === 'undefined' ? globalThis : window);
