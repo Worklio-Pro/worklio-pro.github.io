@@ -4,7 +4,7 @@
    one entry at a time (PUT /api/designs/settings { part, key, value }). What the settings do: apply() in design-equipment.js ===== */
 const DS_IC = { chev: '<path d="m9 6 6 6-6 6"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>' };
 const DS_LINES = [['runs', 'RUNS', 'run', 'Cable and pipe runs'], ['areas', 'AREAS', 'area', 'Areas'], ['walls', 'WALLS', 'wall', 'Walls']];
-const DS_SHOW = [['cover', 'Coverage and direction'], ['walls', 'Walls'], ['runs', 'Runs and areas'], ['labels', 'Labels']];
+const DS_SHOW = [['cover', 'Coverage and direction'], ['walls', 'Walls'], ['rooms', 'Rooms'], ['runs', 'Runs and areas'], ['labels', 'Labels']];
 
 PAGES['/settings/design-center'] = {
   title: 'Design Center Settings',
