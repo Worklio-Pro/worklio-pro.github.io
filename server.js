@@ -7554,6 +7554,7 @@ forum.init({
 });
 forum.seedRoadmap(); // once: the team's roadmap posts (lib/forum.js)
 forum.roadmapShipped(); // once each: features shipped in Beta (Nov 6, and checklists & forms on Nov 8) move to Beta on the Roadmap (lib/forum.js)
+forum.syncBeta(); // features marked Beta in Alpha are in Beta on the Roadmap
 // the Board's posts are on ideas.<domain> now: old /forum links (and emails) go to its Feedback page
 app.get('/forum', (req, res) => res.redirect(301, tenancy.ideasUrl() + '/feedback'));
 // ---------- Support Access (lib/support.js): any login can grant the platform's support team access for four weeks ----------

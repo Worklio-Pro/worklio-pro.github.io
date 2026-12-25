@@ -616,7 +616,7 @@ const betaLead = (f) => esc((D.features.find((x) => x.key === f.betaWith) || {})
 const betaTag = (f) => `<span class="beta-tag" data-beta-tag="${f.key}" ${draftBeta.includes(betaKey(f)) ? '' : 'hidden'}>Beta</span>`;
 const betaBox = (f) => (f.betaWith
   ? `<input type="checkbox" data-beta-of="${f.betaWith}" ${draftBeta.includes(f.betaWith) ? 'checked' : ''} disabled title="In Beta whenever ${betaLead(f)} is" aria-label="${esc(f.label)} is in beta with ${betaLead(f)}">`
-  : `<input type="checkbox" data-beta="${f.key}" ${draftBeta.includes(f.key) ? 'checked' : ''} title="Show a Beta tag on this feature to businesses" aria-label="${esc(f.label)} is in beta">`);
+  : `<input type="checkbox" data-beta="${f.key}" ${draftBeta.includes(f.key) ? 'checked' : ''} title="Show a Beta tag on this feature to businesses, and put it in Beta on the Roadmap" aria-label="${esc(f.label)} is in beta">`);
 // a feature that needs another one (Google reviews and Social posts need Account connections) is hidden from a plan without it
 const offered = (p, f) => !f.needs || p.features.includes(f.needs);
 const tickedCount = (p) => D.features.filter((f) => offered(p, f) && p.features.includes(f.key)).length;
