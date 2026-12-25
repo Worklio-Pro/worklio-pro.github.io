@@ -12,6 +12,7 @@ const DC_IC = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
   room: '<path d="M4 4h16v16h-7M4 4v16h4"/><path d="M8 20a5 5 0 0 1 5-5v5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100"/>', print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.600-1.700"/>', off: '<path d="M3 3l18 18M10.600 5.100A10 10 0 0 1 12 5c6.500 0 10 7 10 7a17 17 0 0 1-3 3.800M6.300 6.300A17 17 0 0 0 2 12s3.500 7 10 7a10 10 0 0 0 5-1.400"/>',
+  rack: '<rect x="4" y="3" width="16" height="18" rx="1.500"/><path d="M4 9h16M4 15h16M7.500 6h.01M7.500 12h.01M7.500 18h.01"/>', alarm: '<path d="M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6zM12 8v4M12 15.500h.01"/>',
   down: '<path d="m6 9 6 6 6-6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', price: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>', keys: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', full: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>', upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>', grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -174,7 +175,7 @@ function dcMarkup(f, u, show, cache, sel) {
       const aim = show.cover && !i.hide && !nocov[K.g] && K.o.cov && (i.f ?? K.o.cov.f) < 360 ? `<path d="M${-6 * u} ${-13 * u}L0 ${-22 * u}L${6 * u} ${-13 * u}Z" transform="rotate(${i.a || 0})" fill="${lift(c)}"/>` : '';
       body = `<g transform="scale(${m})">${aim}${on ? `<circle r="${19 * u}" fill="none" stroke="${ring}" stroke-width="${2.5 * u}"/>` : ''}${dark ? `<circle r="${18 * u}" fill="${lift(c)}" fill-opacity=".25"/>` : ''}<circle r="${15 * u}" fill="${c}" stroke="${dark ? lift(c) : '#fff'}" stroke-width="${(dark ? 1.2 : 2) * u}"/><g transform="scale(${0.8 * u}) translate(-12 -12)" fill="none" stroke="${dcInk(c)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${K.ic}</g></g>`;
     }
-    o.push(`<g ${who} transform="translate(${i.x} ${i.y})">${body}${show.labels && i.label ? text(0, half + (dark ? 17 : 14) * u, i.label, dark ? 10.5 : 11.5, lift(c)) : ''}</g>`);
+    o.push(`<g ${who} transform="translate(${i.x} ${i.y})">${body}${show.labels && i.label ? text(0, half + (dark ? 17 : 14) * u, i.label, dark ? 10.5 : 11.5, lift(c)) : ''}${show.labels && i.zone ? `<g transform="translate(${15 * u * m} ${-14 * u * m}) scale(${u})"><circle r="9" fill="#0b1114" stroke="${dcLift(c)}" stroke-width="1.5"/><text y="3.6" font-family="${DC_FONT}" font-size="${i.zone > 99 ? 8 : 10}" font-weight="700" text-anchor="middle" fill="#fff">${i.zone}</text></g>` : ''}</g>`);
   }
   return o.join('');
 }
@@ -204,14 +205,14 @@ PAGES['/design-center/edit'] = {
 
 const dcPref = (k, or) => { try { return localStorage.getItem(k) ?? or; } catch (e) { return or; } }; const dcPut = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
 // what cable each kind of equipment usually takes, for one that's connected to a rack, switch or panel (DC_HEADS)
-const DC_HEADS = ['rack', 'switch', 'router', 'nvr', 'panel', 'controller'];
-const DC_WIRE = { ...Object.fromEntries(['ap', 'apout', 'router', 'switch', 'nvr', 'jack', 'computer', 'pos', 'dome', 'bullet', 'ptz', 'doorbell', 'reader', 'tv', 'projector'].map((k) => [k, 'cat6'])), ...Object.fromEntries(['motion', 'contact', 'keypad', 'siren', 'ceilspk', 'wallspk', 'volume', 'tstat', 'irrvalve'].map((k) => [k, 'lowv'])), ...Object.fromEntries(['outlet', 'lswitch', 'light', 'fan', 'ev', 'smoke', 'condenser', 'airhandler', 'minisplit', 'heater', 'pump'].map((k) => [k, 'power'])) };
+const DC_HEADS = ['rack', 'switch', 'router', 'nvr', 'panel', 'controller', 'alarmpanel']; const DC_ALARM = ['contact', 'motion', 'glassbreak', 'keypad', 'siren'];
+const DC_WIRE = { ...Object.fromEntries(['ap', 'apout', 'router', 'switch', 'nvr', 'jack', 'computer', 'pos', 'dome', 'bullet', 'ptz', 'doorbell', 'reader', 'tv', 'projector'].map((k) => [k, 'cat6'])), ...Object.fromEntries(['glassbreak', 'motion', 'contact', 'keypad', 'siren', 'ceilspk', 'wallspk', 'volume', 'tstat', 'irrvalve'].map((k) => [k, 'lowv'])), ...Object.fromEntries(['outlet', 'lswitch', 'light', 'fan', 'ev', 'smoke', 'condenser', 'airhandler', 'minisplit', 'heater', 'pump'].map((k) => [k, 'power'])) };
 function dcOpen(main, d) {
   DE = window.DesignEquipment.apply(d.settings); const first = (t) => { const k = DE.DEFAULTS[t]; const L = dcOn(t); return DE.OFF[t][k] && L.length ? L[0][0] : k; };
   const E = dcE = { d, fi: 0, sel: new Set(), tool: 'select', kind: '', sub: { wall: first('wall'), run: first('run'), area: first('area'), room: 'room' }, pts: [], cur: null, z: 1, tx: 0, ty: 0, undo: [], redo: [], cache: { m: new Map() }, show: dcShown(), q: '', view: 'plan', by: 'room', hid: {}, lock: {}, nocov: {}, heat: false, shut: new Set(), open1: new Set(), night: new Map(), dark: dcPref('dcDark', '1') === '1', legend: dcPref('dcLegend', '1') === '1', op: Number(dcPref('dcOp', '')) || 0, dirty: false, cm: false, open: '', reply: '', text: '' };
   const usable = (t) => !dcTypes(t) || dcOn(t).length > 0; // every kind of wall, run or area turned off: no such tool
   const ib = (k, ic, l, cls = '') => `<button type="button" class="dc-ib ${cls}" data-dc="${k}" title="${l}" aria-label="${l}">${svgIcon(ic, 18)}</button>`;
-  const VIEWS = [['plan', DC_IC.map, 'Floor plan'], ['price', DC_IC.price, 'Equipment and pricing'], ['cable', DC_IC.run, 'Cable schedule']];
+  const VIEWS = [['plan', DC_IC.map, 'Floor plan'], ['price', DC_IC.price, 'Equipment and pricing'], ['cable', DC_IC.run, 'Cable schedule'], ['rack', DC_IC.rack, 'Rack layout'], ['alarm', DC_IC.alarm, 'Alarm zones']];
   main.innerHTML = `<div class="dc" id="dc"><header class="dc-top"><a class="dc-back" ${d.free ? 'href="/tools/design-center" title="About this tool" aria-label="About this tool"' : 'href="/design-center" data-link title="All designs" aria-label="All designs"'}>${svgIcon(ICONS.back, 20)}</a>
 <input class="dc-name" maxlength="100" aria-label="Design name" value="${esc(d.name)}"><span class="dc-st" role="status"></span>
 <span class="dc-sp"></span>
@@ -300,12 +301,21 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
       if (s.t !== 'run' || (!s.from && !s.to)) return true; const a = P.get(s.from); const b = P.get(s.to);
       if (s.auto) { if (!a || !b) return false; s.pts = elbow(a, b); return true; }
       if (a) s.pts[0] = [a.x, a.y]; else delete s.from; if (b) s.pts[s.pts.length - 1] = [b.x, b.y]; else delete s.to; return true;
-    });
+    }); ports(f);
   }
+  // every network cable into a rack keeps its own port number, so labels made from the list stay right when others come and go
+  function ports(f) {
+    for (const r of f.items) if (r.k === 'rack') {
+      if (r.rack) r.rack.units = r.rack.units.filter((x) => !x.it || f.items.some((i) => i.id === x.it)); const L = into(f, r); const used = new Set(); for (const s of L) { if (used.has(s.port)) delete s.port; if (s.port) used.add(s.port); }
+      let n = 1; for (const s of L) if (!s.port) { while (used.has(n)) n++; s.port = n; used.add(n); }
+    }
+    for (const s of f.shapes) if (s.port && (s.k !== 'cat6' || !f.items.some((i) => i.k === 'rack' && (i.id === s.to || i.id === s.from)))) delete s.port;
+  }
+  const into = (f, r) => f.shapes.filter((s) => s.t === 'run' && s.k === 'cat6' && (s.to === r.id || s.from === r.id));
   const wireOf = (id) => F().shapes.find((s) => s.t === 'run' && s.from === id && s.to);
   const wireKind = (k) => { const w = DC_WIRE[k] || E.sub.run; return DE.OFF.run[w] ? E.sub.run : w; };
   function wire(i, to, k) { const was = wireOf(i.id); if (was) F().shapes.splice(F().shapes.indexOf(was), 1); const b = to && item(to); if (b) F().shapes.push({ id: dcId(), t: 'run', k: k || (was && was.k) || wireKind(i.k), pts: elbow(i, b), from: i.id, to, auto: true }); }
-  const loose = (head) => (usable('run') ? F().items.filter((i) => i.id !== head.id && !DC_HEADS.includes(i.k) && ['cat6', 'lowv'].includes(DC_WIRE[i.k]) && !F().shapes.some((s) => s.t === 'run' && (s.from === i.id || s.to === i.id))) : []); // what a head end can still pick up
+  const loose = (head) => (usable('run') ? F().items.filter((i) => i.id !== head.id && !DC_HEADS.includes(i.k) && (DC_ALARM.includes(i.k) ? head.k === 'alarmpanel' || !F().items.some((x) => x.k === 'alarmpanel') : head.k !== 'alarmpanel') && ['cat6', 'lowv'].includes(DC_WIRE[i.k]) && !F().shapes.some((s) => s.t === 'run' && (s.from === i.id || s.to === i.id))) : []); // what a head end can still pick up
 
   /* drawing */
   let raf = 0; let bgKey = '';
@@ -379,11 +389,12 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
     for (const f of d.floors) for (const i of f.items) { const l = i.label || ''; if (l.startsWith(base + ' ') && /^\d+$/.test(l.slice(base.length + 1))) n = Math.max(n, +l.slice(base.length + 1)); }
     return `${base} ${n + 1}`;
   }
+  const nextZone = () => { const used = new Set(d.floors.flatMap((f) => f.items.map((i) => i.zone))); let n = 1; while (used.has(n)) n++; return n; };
   function place(k, p, pick) {
     if (p[0] < 0 || p[1] < 0 || p[0] > F().w || p[1] > F().h) return toast('Place it on the plan itself', true);
     mark(); const [x, y] = r1(p); const i = { id: dcId(), k, x, y, a: 0, label: autoLabel(k), ...dcKind(k).d }; const o = dcKind(k).o; const free = o.free; // d: the sizes and range chosen in settings
     if (o.cov && (i.f ?? o.cov.f) < 360) i.a = (Math.round((Math.atan2(F().h / 2 - y, F().w / 2 - x) * 180 / Math.PI + 90) / 5) * 5 + 360) % 360; // cameras start out facing the middle of the plan
-    F().items.push(i);
+    if (DE.SENSORS[k] && k !== 'smoke') i.zone = nextZone(); F().items.push(i);
     if (free || pick) { if (E.tool !== 'select') setTool('select'); E.sel = new Set([i.id]); }
     changed(true); reveal(); if (free) { const t = $('textarea', side); if (t) { t.focus(); t.select(); } }
   }
@@ -467,7 +478,7 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
   const del = () => { if (!E.sel.size) return; mark(); F().items = F().items.filter((i) => !E.sel.has(i.id)); F().shapes = F().shapes.filter((s) => !E.sel.has(s.id)); E.sel = new Set(); changed(true); };
   const dup = () => {
     if (!E.sel.size) return; mark(); const o = 26 / E.z; const ids = [];
-    for (const id of E.sel) { const i = item(id); const n = { ...(i || shape(id)), id: dcId() }; if (i) { n.x += o; n.y += o; if (!dcKind(i.k).o.free) n.label = autoLabel(i.k); F().items.push(n); } else { for (const k of ['from', 'to', 'auto']) delete n[k]; n.pts = n.pts.map((q) => [q[0] + o, q[1] + o]); F().shapes.push(n); } ids.push(n.id); }
+    for (const id of E.sel) { const i = item(id); const n = { ...(i || shape(id)), id: dcId() }; if (i) { n.x += o; n.y += o; if (!dcKind(i.k).o.free) n.label = autoLabel(i.k); if (n.zone) n.zone = nextZone(); if (n.rack) n.rack = { ...n.rack, units: n.rack.units.filter((x) => !x.it).map((x) => ({ ...x, id: dcId() })) }; F().items.push(n); } else { for (const k of ['from', 'to', 'auto']) delete n[k]; n.pts = n.pts.map((q) => [q[0] + o, q[1] + o]); F().shapes.push(n); } ids.push(n.id); }
     E.sel = new Set(ids); changed(true);
   };
   function nudge(k, big) {
@@ -477,7 +488,9 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
   const HOT = { v: 'select', w: 'wall', r: 'room', c: 'run', a: 'area', m: 'measure', s: 'scale' };
   function keys(e) {
     if (!live() || !F() || $('#overlay') || e.target.closest('input,textarea,select,[contenteditable]')) return; const k = e.key.toLowerCase(); const onBtn = !!e.target.closest('button,summary,a');
-    if (E.view !== 'plan') { if (k === 'escape') setView('plan'); return; }
+    if (E.view !== 'plan') { 
+      if (e.metaKey || e.ctrlKey) { if (k === 'z' || k === 'y') { e.preventDefault(); if (k === 'y' || e.shiftKey) step(E.redo, E.undo); else step(E.undo, E.redo); } return; }
+      if (E.view === 'rack' && E.ru && rackKey(k)) return e.preventDefault(); if (k === 'escape') { if (E.view === 'rack' && E.ru) { E.ru = ''; viewDraw(); } else setView('plan'); } return; }
     if (e.metaKey || e.ctrlKey) {
       const f = { z: () => (e.shiftKey ? step(E.redo, E.undo) : step(E.undo, E.redo)), y: () => step(E.redo, E.undo), d: dup, a: () => { E.sel = new Set(reach().map((x) => x.id)); panelDraw(); paint(); } }[k];
       if (f) { e.preventDefault(); f(); } return;
@@ -552,6 +565,7 @@ ${open ? `<div class="dc-pg">${hit.slice(0, 60).map(([k, name]) => `<button type
   function priceView() {
     const G = new Map(); const add = (g, key, name, label, q, u, c) => { if (!G.has(g)) G.set(g, new Map()); const T = G.get(g); const x = T.get(key) || { key, name, l: [], q: 0, u, c }; x.q += q; if (label) x.l.push(label); T.set(key, x); }; const many = d.floors.length > 1; const last = 'Cable and areas';
     for (const f of d.floors) for (const i of gear(f)) { const K = dcKind(i.k); const pin = i.k === 'pin'; const g = E.by === 'sys' ? DE.GROUPS[K.g][0] : [many && f.name, roomOf(f, i) || 'No room'].filter(Boolean).join(' · '); add(g, pin ? 'pin:' + (i.label || '').toLowerCase() : i.k, pin ? i.label || 'Other equipment' : K.name, pin ? '' : i.label, 1, '', K.c); }
+    for (const f of d.floors) for (const i of f.items) for (const x of rackOwn(i)) add(E.by === 'sys' ? 'Rack equipment' : [many && f.name, roomOf(f, i) || 'No room'].filter(Boolean).join(' · '), x.key, x.name, '', 1, '', x.c);
     for (const x of tally()) if (x.u) add(last, x.key, x.name, '', Math.max(1, Math.ceil(x.q - 0.05)), x.u, x.c);
     const cols = d.prices ? 5 : 3; const V = d.prices && worth(); const cl = d.clientId && byId(D.clients, d.clientId); const link = d.catalog.length > 0;
     const body = [...G].sort((a, b) => (a[0] === last) - (b[0] === last) || a[0].localeCompare(b[0], 'en', { numeric: true })).map(([g, T]) => {
@@ -567,13 +581,117 @@ ${body ? `<div class="dc-tw"><table><thead><tr><th>Item</th><th>Price list item<
     return `<div class="dc-vh"><div><h2>Cable schedule</h2><p class="muted">Every run on the plan, measured along its route. Add slack for drops and terminations.</p></div>${L.length ? '<button type="button" class="btn alt" data-dc="csv">Download CSV</button>' : ''}</div>
 ${L.some((x) => !x.ok) ? '<p class="dc-wn">Set the scale on each plan so these lengths are right.</p>' : ''}${L.length ? `<div class="dc-tot">${[...T].map(([k, v]) => `<div><span>${esc(k)}</span><strong>${v.toLocaleString('en-US')} ft</strong></div>`).join('')}</div><div class="dc-tw"><table><thead><tr><th>#</th><th>Type</th><th>From</th><th>To</th>${many ? '<th>Plan</th>' : ''}<th class="num">Length</th></tr></thead><tbody>${L.map((x) => `<tr><td>${x.n}</td><td><i style="background:${x.c}"></i><div><strong>${esc(x.name)}</strong>${x.label ? `<small>${esc(x.label)}</small>` : ''}</div></td><td>${esc(x.from || '–')}</td><td>${esc(x.to || '–')}</td>${many ? `<td>${esc(x.floor)}</td>` : ''}<td class="num">${x.ft.toLocaleString('en-US')} ft</td></tr>`).join('')}</tbody></table></div>` : '<p class="dc-no">No cable yet. Click a camera, access point or other equipment on the plan and choose what it connects to, or draw a route with the Cable tool.</p>'}`;
   }
-  function csv() {
-    const L = cables(); if (!L.length) return toast('There’s no cable on this design yet', true); const cell = (v) => { const t = String(v); return `"${(/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; }; // a label can't become a spreadsheet formula
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [['Number', 'Type', 'Label', 'From', 'To', 'Plan', 'Length (ft)'], ...L.map((x) => [x.n, x.name, x.label, x.from, x.to, x.floor, x.ft])].map((x) => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
-    a.download = `${d.name.replace(/[^\w -]+/g, '').trim() || 'design'} cable schedule.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+  function saveCsv(what, rows) {
+    const cell = (v) => { const t = String(v); return `"${(/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; }; // a label can't become a spreadsheet formula
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((x) => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+    a.download = `${d.name.replace(/[^\w -]+/g, '').trim() || 'design'} ${what}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
   }
-  function viewDraw() { vw.hidden = E.view === 'plan'; if (vw.hidden) { vw.innerHTML = ''; return; } const top = vw.scrollTop; vw.innerHTML = `<div class="dc-vi">${E.view === 'price' ? priceView() : cableView()}</div>`; vw.scrollTop = top; }
-  function setView(v) { E.view = v; if (v !== 'plan') { E.sel = new Set(); E.list = false; E.cm = false; if (E.tool !== 'select') { E.pts = []; E.tool = 'select'; showTip(); palDraw(); } panelDraw(); } else viewDraw(); root.classList.toggle('dc-doc', v !== 'plan'); root.classList.remove('pal-open'); paint(); }
+  function csv() { const L = cables(); if (!L.length) return toast('There’s no cable on this design yet', true); saveCsv('cable schedule', [['Number', 'Type', 'Label', 'From', 'To', 'Plan', 'Length (ft)'], ...L.map((x) => [x.n, x.name, x.label, x.from, x.to, x.floor, x.ft])]); }
+
+  /* rack layouts: one for each rack on the plan. r.rack: { size, units: [{ id, k, u, at, n, p, it }] }, see lib/design-center.js */
+  const racks = () => d.floors.flatMap((f, n) => f.items.filter((i) => i.k === 'rack').map((r) => ({ f, n, r })));
+  const rackNow = () => { const L = racks(); return L.find((x) => x.r.id === E.rk) || L.find((x) => x.n === E.fi) || L[0]; };
+  const boxOf = (r) => r.rack || { size: 12, units: [] };
+  const unitOf = (f, x) => { const i = x.it && f.items.find((y) => y.id === x.it); const s = x.k.startsWith('svc:') && d.catalog.find((y) => y.id === x.k.slice(4)); const K = DE.RACK[x.k]; const kind = K ? K[0] : s ? s.name : 'Price list item'; return { ...x, kind, name: i ? i.label || kind : x.n || kind, c: K ? K[2] : '#334155', ports: x.p || (K ? K[3] : 0) }; };
+  const rackKind = (k) => (DE.IN_RACK[k] ? k : 'rack/' + k); // a switch in the rack and one on the plan are the same thing on the quote
+  const rackOwn = (r) => (r.rack ? r.rack.units : []).filter((x) => !x.it).map((x) => { const y = unitOf({ items: [] }, x); return { key: x.k === 'other' ? 'pin:' + (x.n || 'Other equipment').toLowerCase() : x.k.startsWith('svc:') ? x.k : rackKind(x.k), name: x.k === 'other' ? y.name : DE.IN_RACK[x.k] ? DE.KINDS[x.k][1] : y.kind, c: y.c }; }); // what's only in the rack, so it's still to be counted
+  const fits = (R, u, at, but) => at >= 1 && at + u - 1 <= R.size && !R.units.some((x) => x.id !== but && at < x.at + x.u && x.at < at + u);
+  const here = (n) => { if (n !== E.fi) { E.fi = n; E.pts = []; E.refit = true; floors(); } }; // changes and undo belong to one plan: the one this is on
+  function rackPut(r, k, o = {}, low) { // in the highest free space, or the lowest
+    const K = DE.RACK[k]; const u = o.u || (K ? K[1] : 1); const R = (r.rack = r.rack || { size: 12, units: [] }); let at = 0; for (let a = low ? 1 : R.size - u + 1; low ? a <= R.size - u + 1 : a >= 1; a += low ? 1 : -1) if (fits(R, u, a)) { at = a; break; }
+    if (!at) return null; const x = { id: dcId(), k, u, at, ...(K && K[3] ? { p: K[3] } : {}), ...o }; R.units.push(x); return x;
+  }
+  // on the plan and not in a rack yet: switches, gateways and recorders
+  const outside = (f) => { const inn = new Set(f.items.flatMap((i) => (i.rack ? i.rack.units.map((x) => x.it) : []))); return f.items.filter((i) => DE.IN_RACK[i.k] && !inn.has(i.id)); };
+  function rackFill() { // what the plan says this rack needs, on top of what's in it
+    const { f, n, r } = rackNow(); here(n); const L = into(f, r); const room = roomOf(f, r); const linked = (i) => f.shapes.some((s) => (s.from === i.id && s.to === r.id) || (s.from === r.id && s.to === i.id));
+    const has = (k) => boxOf(r).units.filter((x) => x.k === k); const sum = (k) => has(k).reduce((t, x) => t + (x.p || DE.RACK[k][3]), 0); const todo = [];
+    const near = outside(f).filter((i) => linked(i) || (room ? roomOf(f, i) === room : Math.hypot(i.x - r.x, i.y - r.y) * f.ft < 10)); let sw = sum('switch') + near.filter((i) => i.k === 'switch').length * 24;
+    const top = Math.max(L.length, ...L.map((s) => s.port || 0)); for (let p = sum('patch'); p < top; p += 24) todo.push(['patch']); for (const i of near) todo.push([DE.IN_RACK[i.k], { it: i.id }]); for (; sw < L.length; sw += 24) todo.push(['switch']);
+    const cams = L.filter((s) => { const i = f.items.find((y) => y.id === (s.to === r.id ? s.from : s.to)); return i && ['dome', 'bullet', 'ptz', 'doorbell'].includes(i.k); }).length; if (cams && !has('nvr').length && !d.floors.some((x) => x.items.some((i) => i.k === 'nvr'))) todo.push(['nvr']);
+    if ((todo.length || boxOf(r).units.length) && !has('ups').length) todo.push(['ups', {}, true]);
+    if (!todo.length) return toast(L.length ? 'This rack already has what the plan calls for' : 'Connect equipment to this rack on the floor plan first', !L.length);
+    mark(); let left = 0; for (const [k, o, low] of todo) if (!rackPut(r, k, o, low)) left++; changed(true); toast(left ? `No room for ${left} more. Choose a taller rack.` : `${todo.length} added from the plan`, !!left);
+  }
+  // ports, panel by panel from the top: [{ panel, no, port }]
+  const patchPorts = (f, r) => { let n = 0; return boxOf(r).units.filter((x) => x.k === 'patch').sort((a, b) => b.at - a.at).flatMap((x, i) => Array.from({ length: x.p || 24 }, (_, j) => ({ unit: x.id, panel: x.n || `Patch panel ${i + 1}`, no: j + 1, port: ++n }))); };
+  const RW = 430; const RH = 30;
+  function rackSvg(f, r) {
+    const R = boxOf(r); const H = R.size * RH + 28; const live1 = new Map(into(f, r).map((s) => [s.port, s])); const P = patchPorts(f, r); const o = [];
+    for (let n = R.size; n >= 1; n--) { const y = 14 + (R.size - n) * RH; o.push(`<rect x="46" y="${y}" width="${RW - 60}" height="${RH}" fill="${n % 2 ? '#12191c' : '#161e22'}"/><text x="26" y="${y + 19}" text-anchor="end" font-size="11" fill="#8a969c">${n}</text>`); for (const x of [38, RW - 6]) o.push(`<circle cx="${x}" cy="${y + 8}" r="2" fill="#8a969c"/><circle cx="${x}" cy="${y + 22}" r="2" fill="#8a969c"/>`); }
+    for (const x0 of R.units) {
+      const x = unitOf(f, x0); const y = 14 + (R.size - x.at - x.u + 1) * RH; const h = x.u * RH; const on = E.ru === x.id; const g = []; const X = RW - 24;
+      if (x.ports) { const rows = x.ports > 24 ? 2 : 1; const per = Math.ceil(x.ports / rows); const w = Math.min(9, 212 / per); const mine = x.k === 'patch' ? P.filter((p) => p.unit === x.id) : []; for (let i = 0; i < x.ports; i++) { const s = mine[i] && live1.get(mine[i].port); g.push(`<rect x="${X - (per - (i % per)) * w}" y="${h / 2 + (rows === 2 ? (i < per ? -10 : 2) : -4)}" width="${w - 2}" height="8" rx="1" fill="${s ? '#60a5fa' : '#0b1114'}" stroke="#7b878d" stroke-width=".6"/>`); } }
+      else if (x.k === 'nvr' || x.k === 'server') for (let i = 0; i < 4; i++) g.push(`<rect x="${X - 180 + i * 46}" y="6" width="42" height="${h - 12}" rx="2" fill="#1b2326" stroke="#66737a"/><circle cx="${X - 144 + i * 46}" cy="${h - 12}" r="1.8" fill="#4ade80"/>`);
+      else if (x.k === 'ups') g.push(`<rect x="${X - 74}" y="${h / 2 - 11}" width="50" height="22" rx="2" fill="#0b2a33" stroke="#66737a"/><circle cx="${X - 9}" cy="${h / 2}" r="6" fill="none" stroke="#9aa6ab" stroke-width="1.500"/>`);
+      else if (x.k === 'pdu') for (let i = 0; i < 8; i++) g.push(`<rect x="${X - 176 + i * 22}" y="8" width="15" height="14" rx="3" fill="#0b1114" stroke="#7b878d" stroke-width=".7"/>`);
+      else if (x.k === 'amp') for (let i = 0; i < 4; i++) g.push(`<circle cx="${X - 110 + i * 34}" cy="${h / 2}" r="9" fill="#1b2326" stroke="#9aa6ab"/>`);
+      else if (x.k === 'cable') for (let i = 0; i < 5; i++) g.push(`<rect x="${X - 190 + i * 40}" y="6" width="24" height="18" rx="5" fill="none" stroke="#7b878d" stroke-width="1.500"/>`);
+      const max = x.k === 'blank' || x.k === 'shelf' || x.k === 'other' || x.k === 'router' || x.k.startsWith('svc:') ? 46 : x.k === 'ups' ? 32 : 19; const nm = x.k === 'patch' ? (P.find((p) => p.unit === x.id) || x).panel || x.name : x.name; const t = nm.length > max ? nm.slice(0, max - 1) + '…' : nm;
+      o.push(`<g data-ru="${x.id}" transform="translate(32 ${y})"><rect x="0" y="1" width="${RW - 32}" height="${h - 2}" rx="3" fill="#39444a" stroke="${on ? '#fff' : '#59666c'}" stroke-width="${on ? 2 : 1}"/><rect x="0" y="1" width="5" height="${h - 2}" rx="2" fill="${x.c}"/><g transform="translate(-24 0)">${g.join('')}</g><text x="16" y="${h / 2 + 4.500}" font-size="12.500" font-weight="600" fill="#f4f7f8">${esc(t)}</text></g>`);
+    }
+    return `<svg class="dc-rk" viewBox="0 0 ${RW + 4} ${H}" width="${RW + 4}" height="${H}" font-family="${DC_FONT}" role="img" aria-label="${esc(r.label || 'Rack')}, ${R.size} rack units"><rect x="31" y="2" width="${RW - 30}" height="${H - 4}" rx="5" fill="#242d31" stroke="#59666c" stroke-width="1.500"/>${o.join('')}</svg>`;
+  }
+  function rackView() {
+    const now = rackNow(); if (!now) return `<div class="dc-vh"><div><h2>Rack layout</h2></div></div><p class="dc-no">There’s no rack on this design yet. Put one on the floor plan and connect your equipment to it.<br><br><button type="button" class="btn" data-rk="new">Place a rack</button></p>`;
+    const { f, r } = now; const R = boxOf(r); const all = racks(); const L = into(f, r); const P = patchPorts(f, r); const free = R.size - R.units.reduce((n, x) => n + x.u, 0); const x0 = R.units.find((x) => x.id === E.ru); const x = x0 && unitOf(f, x0); const far = (s) => f.items.find((i) => i.id === (s.to === r.id ? s.from : s.to)); const out = outside(f); const by = new Map(P.map((p) => [p.port, p])); const none = L.filter((s) => !by.has(s.port)).length;
+    const num = (k, l, v, lo, hi) => `<label>${l}<input type="number" data-rf="${k}" data-fk="${k}" min="${lo}" max="${hi}" value="${v}"></label>`;
+    return `<div class="dc-vh"><div><h2>Rack layout</h2><p class="muted">${esc([r.label || 'Rack', roomOf(f, r), d.floors.length > 1 && f.name].filter(Boolean).join(' · '))} · ${free} of ${R.size} units free</p></div><div class="dc-va"><button type="button" class="btn alt" data-rk="fill">Fill from the plan</button><button type="button" class="btn alt" data-dc="print">Print</button></div></div>
+${all.length > 1 ? `<div class="dc-seg dc-rs" role="group" aria-label="Rack">${all.map((y) => `<button type="button" data-rack="${y.r.id}" class="${y.r.id === r.id ? 'on' : ''}" aria-pressed="${y.r.id === r.id}">${esc(y.r.label || 'Rack')}</button>`).join('')}</div>` : ''}
+<div class="dc-r2"><div class="dc-rw">${rackSvg(f, r)}</div><div class="dc-rp">
+<section class="no-print"><label>Rack height<select data-rf="size" data-fk="size">${[...new Set([4, 6, 9, 12, 15, 18, 22, 24, 27, 36, 42, 45, 48, R.size])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === R.size ? 'selected' : ''}>${n} units</option>`).join('')}</select></label></section>
+${x ? `<section class="no-print"><h4>${esc(x.kind)}</h4>${x.it ? `<p class="muted">${esc(x.name)} is on the floor plan, so it’s counted once.</p>` : `<label>Name<input data-rf="n" data-fk="n" maxlength="60" value="${esc(x.n || '')}" placeholder="${esc(x.kind)}"></label>`}<div class="row">${num('at', 'Lowest unit', x.at, 1, R.size)}${num('u', 'Height', x.u, 1, 20)}${['patch', 'switch'].includes(x.k) ? num('p', 'Ports', x.ports, 1, 96) : ''}</div>${!x.it && DE.RACK[x.k] && x.k !== 'other' && d.catalog.length ? `<label>On quotes, use this price list item${priceSel(rackKind(x.k))}</label>` : ''}<div class="dc-ia"><button type="button" class="btn alt sm" data-rk="up">Move up</button><button type="button" class="btn alt sm" data-rk="down">Move down</button><button type="button" class="btn alt sm dc-del" data-rk="del">Remove</button></div></section>` : ''}
+<section class="no-print"><h4>Add to this rack</h4>${out.length ? `<p class="muted">On the plan, not in a rack</p><div class="dc-rc">${out.map((i) => `<button type="button" data-rit="${i.id}"><i style="background:${dcColor(i.k)}"></i>${esc(i.label || dcKind(i.k).name)}</button>`).join('')}</div>` : ''}<div class="dc-rc">${Object.entries(DE.RACK).map(([k, v]) => `<button type="button" data-radd="${k}"><i style="background:${v[2]}"></i>${v[0]}</button>`).join('')}</div>${d.catalog.length ? `<label>From your price list<select data-rf="svc"><option value="">Choose an item</option>${d.catalog.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></label>` : ''}</section></div></div>
+<h3 class="dc-r3">Ports</h3>${none ? `<p class="dc-wn">${none} cable${none === 1 ? ' has' : 's have'} no port. Add a patch panel, or use Fill from the plan.</p>` : ''}${L.length ? `<div class="dc-tw"><table><thead><tr><th>Patch panel</th><th>Port</th><th>Goes to</th><th>Room</th><th class="num">Cable</th></tr></thead><tbody>${[...L].sort((a, b) => a.port - b.port).map((s) => { const p = by.get(s.port); const i = far(s); return `<tr><td>${p ? esc(p.panel) : '–'}</td><td>${p ? p.no : '–'}</td><td>${i ? esc(i.label || dcKind(i.k).name) : esc(s.label || 'End of the cable')}</td><td>${esc((i && roomOf(f, i)) || '–')}</td><td class="num">${Math.ceil(dcLen(s.pts) * f.ft - 0.05)} ft</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted">Network cables that run to this rack are listed here with their port. Connect equipment to it on the floor plan.</p>'}`;
+  }
+  function rackMove(dir) { const { n, r } = rackNow(); const R = boxOf(r); const x = R.units.find((y) => y.id === E.ru); if (!x) return; for (let a = x.at + dir; a >= 1 && a + x.u - 1 <= R.size; a += dir) if (fits(R, x.u, a, x.id)) { here(n); mark('rk' + x.id); x.at = a; return changed(true); } toast(`There’s no free space ${dir > 0 ? 'above' : 'below'} it`, true); }
+  function rackDel() { const { n, r } = rackNow(); if (!boxOf(r).units.some((x) => x.id === E.ru)) return; here(n); mark(); r.rack.units = r.rack.units.filter((x) => x.id !== E.ru); E.ru = ''; changed(true); }
+  const rackKey = (k) => { if (k === 'arrowup') rackMove(1); else if (k === 'arrowdown') rackMove(-1); else if (k === 'delete' || k === 'backspace') rackDel(); else return false; return true; };
+  vw.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rk],[data-rack],[data-radd],[data-rit]'); if (!b) return; const { rk, rack, radd, rit } = b.dataset;
+    if (rk === 'new') { if (!F()) return setView('plan'); return setTool('place', 'rack'); } if (rack) { E.rk = rack; E.ru = ''; return viewDraw(); } if (rk === 'fill') return rackFill(); if (rk === 'del') return rackDel(); if (rk) return rackMove(rk === 'up' ? 1 : -1);
+    rackAdd(radd || DE.IN_RACK[rackNow().f.items.find((i) => i.id === rit).k], rit ? { it: rit } : {});
+  });
+  function rackAdd(k, o) { const { n, r } = rackNow(); here(n); mark(); const x = rackPut(r, k, o, k === 'ups'); if (!x) { E.undo.pop(); return toast('There’s no room for that. Choose a taller rack or remove something.', true); } E.ru = x.id; changed(true); }
+  vw.addEventListener('pointerdown', (e) => { // drag up and down; it goes wherever there's room
+    const g = e.target.closest('.dc-rk [data-ru]'); if (!g) { if (e.target.closest('.dc-rk') && E.ru) { E.ru = ''; viewDraw(); } return; } if (e.button) return; const { n, r } = rackNow(); const x = r.rack.units.find((y) => y.id === g.dataset.ru); const y0 = e.clientY; const from = x.at; const px = $('.dc-rk', vw).getBoundingClientRect().height / (boxOf(r).size * RH + 28) * RH; let moved = false; if (document.activeElement) document.activeElement.blur(); E.ru = x.id; viewDraw(); if (e.pointerType === 'touch') return; // fingers scroll the page: Move up and Move down do it there
+    e.preventDefault(); const mv = (m) => { const a = from + Math.round((y0 - m.clientY) / px); if (a === x.at || !fits(r.rack, x.u, a, x.id)) return; if (!moved) { here(n); mark(); moved = true; } x.at = a; viewDraw(); };
+    const end = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); if (moved) changed(true); }; addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  });
+  function rackSet(k, v) {
+    if (k === 'svc') { if (v) rackAdd('svc:' + v, {}); return; } const { n, r } = rackNow(); const R = boxOf(r); const x = R.units.find((y) => y.id === E.ru); const num = Math.round(Number(v));
+    if (k === 'size') { const need = Math.max(0, ...R.units.map((y) => y.at + y.u - 1)); if (num < need) { toast('Move or remove what’s at the top first', true); return viewDraw(); } here(n); mark(); r.rack = { ...R, size: num }; return changed(true); }
+    if (!x) return; if (k !== 'n') { if (!(num >= 1) || (k === 'p' ? num > 96 : !fits(R, k === 'u' ? num : x.u, k === 'at' ? num : x.at, x.id))) { toast(k === 'p' ? 'Enter 1 to 96 ports' : 'Something else is there, or it’s outside the rack', true); return viewDraw(); } }
+    here(n); mark(); if (k === 'n') { if (v.trim()) x.n = v.trim(); else delete x.n; } else x[k] = num; changed(true);
+  }
+
+  /* alarm zones: every sensor with its zone, partition and type */
+  const sensors = () => d.floors.flatMap((f, n) => f.items.filter((i) => DE.SENSORS[i.k]).map((i) => ({ f, n, i }))).sort((a, b) => (a.i.zone || 1e4) - (b.i.zone || 1e4));
+  const opts = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join(''); const PARTS = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + 1, `Partition ${i + 1}`])); const WL = { 0: 'Wired', 1: 'Wireless' };
+  const wired = (f, i) => f.shapes.find((s) => s.t === 'run' && (s.from === i.id || s.to === i.id));
+  function alarmView() {
+    const L = sensors(); const many = d.floors.length > 1; const count = new Map(); for (const { i } of L) if (i.zone) count.set(i.zone, (count.get(i.zone) || 0) + 1); const todo = L.filter(({ i }) => !i.zone && i.k !== 'smoke').length; const other = d.floors.flatMap((f, n) => f.items.filter((i) => ['alarmpanel', 'keypad', 'siren'].includes(i.k)).map((i) => ({ f, n, i })));
+    const sel = (i, n, k, o, v, l) => `<select data-z="${k}" data-id="${i.id}" data-n="${n}" data-fk="${k}${i.id}" aria-label="${l} of ${esc(i.label)}">${opts(o, v)}</select>`; const place = (f, i) => esc([many && f.name, roomOf(f, i)].filter(Boolean).join(' · ') || '–');
+    return `<div class="dc-vh"><div><h2>Alarm zones</h2><p class="muted">Every sensor on the plan. Sensors with the same zone number share that zone.</p></div>${L.length ? `<div class="dc-va">${todo ? `<button type="button" class="btn" data-za="fill">Number ${todo} sensor${todo === 1 ? '' : 's'}</button>` : ''}<button type="button" class="btn alt" data-za="csv">Download CSV</button><button type="button" class="btn alt" data-dc="print">Print</button></div>` : ''}</div>
+${L.length ? `<div class="dc-tot"><div><span>Zones</span><strong>${count.size}</strong></div><div><span>Sensors</span><strong>${L.length}</strong></div><div><span>Wireless</span><strong>${L.filter(({ i }) => i.wl).length}</strong></div></div><div class="dc-tw"><table class="dc-zt"><thead><tr><th>Zone</th><th>Sensor</th><th>Where</th><th>Zone type</th><th>Partition</th><th>Connection</th></tr></thead><tbody>${L.map(({ f, n, i }) => { const w = !i.wl && wired(f, i); return `<tr><td><input type="number" min="1" max="999" data-z="zone" data-id="${i.id}" data-n="${n}" data-fk="zone${i.id}" value="${i.zone || ''}" placeholder="–" aria-label="Zone of ${esc(i.label)}"></td><td><i style="background:${dcColor(i.k)}"></i><div><strong>${esc(i.label || dcKind(i.k).name)}</strong><small>${esc(dcKind(i.k).name)}${count.get(i.zone) > 1 ? ' · shares its zone' : ''}</small></div></td><td>${place(f, i)}</td><td>${sel(i, n, 'zt', DE.ZONES, i.zt || DE.SENSORS[i.k], 'Zone type')}</td><td>${sel(i, n, 'part', PARTS, i.part || 1, 'Partition')}</td><td>${sel(i, n, 'wl', WL, i.wl ? 1 : 0, 'Connection')}${w ? `<small>${Math.ceil(dcLen(w.pts) * f.ft - 0.05)} ft of cable</small>` : ''}</td></tr>`; }).join('')}</tbody></table></div>${L.some(({ i }) => i.k === 'smoke' && !i.zone) ? '<p class="muted">Smoke alarms aren’t numbered for you, because many work on their own. Type a zone for the ones on the alarm system.</p>' : ''}` : '<p class="dc-no">No sensors yet. Place door and window sensors, motion sensors or glass break sensors from Security, and each one gets the next zone number.</p>'}
+${other.length ? `<h3 class="dc-r3">Panels, keypads and sirens</h3><div class="dc-tw"><table><thead><tr><th>Device</th><th>Where</th><th>Partition</th></tr></thead><tbody>${other.map(({ f, n, i }) => `<tr><td><i style="background:${dcColor(i.k)}"></i><div><strong>${esc(i.label || dcKind(i.k).name)}</strong><small>${esc(dcKind(i.k).name)}</small></div></td><td>${place(f, i)}</td><td>${i.k === 'keypad' ? sel(i, n, 'part', PARTS, i.part || 1, 'Partition') : 'All'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  }
+  function zoneSet(i, k, v) { // false: not a zone number
+    if (k === 'zone') { const n = Math.round(Number(v)); if (v !== '' && !(n >= 1 && n <= 999)) return false; mark(); if (v === '') delete i.zone; else i.zone = n; } else { mark(); if (k === 'wl') { if (v === '1') i.wl = true; else delete i.wl; } else if (k === 'part') { if (v === '1') delete i.part; else i.part = +v; } else i.zt = v; } return true;
+  }
+  vw.addEventListener('change', (e) => { const t = e.target; const { z, id, n, rf } = t.dataset; const v = t.value; if (rf) return setTimeout(() => rackSet(rf, v)); if (!z) return; setTimeout(() => { here(+n); const i = item(id); if (!i) return; if (!zoneSet(i, z, v)) { toast('Zones go from 1 to 999', true); return viewDraw(); } changed(true); }); }); // a moment later, so Tab has reached the next box and keeps it
+  vw.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-za]'); if (!b) return; const L = sensors();
+    if (b.dataset.za === 'csv') return saveCsv('alarm zones', [['Zone', 'Sensor', 'Kind', 'Plan', 'Room', 'Zone type', 'Partition', 'Connection'], ...L.map(({ f, i }) => [i.zone || '', i.label, dcKind(i.k).name, f.name, roomOf(f, i), DE.ZONES[i.zt || DE.SENSORS[i.k]], i.part || 1, i.wl ? 'Wireless' : 'Wired'])]);
+    d.floors.forEach((f, n) => { const T = f.items.filter((i) => DE.SENSORS[i.k] && i.k !== 'smoke' && !i.zone).sort((a, c) => roomOf(f, a).localeCompare(roomOf(f, c), 'en', { numeric: true })); if (!T.length) return; here(n); mark(); for (const i of T) i.zone = nextZone(); }); changed(true); // room by room
+  });
+  // the page on screen, on paper: what's in the boxes as plain text, without the buttons
+  function printView() {
+    if (d.free) return window.dcFree.up('print'); const w = window.open('', '_blank'); if (!w) return toast('Your browser blocked the print window. Allow pop-ups for this site and try again.', true); const c = $('.dc-vi', vw).cloneNode(true); const was = $$('select,input', vw); $$('select,input', c).forEach((x, i) => { const s = document.createElement('span'); s.textContent = was[i].tagName === 'SELECT' ? was[i].selectedOptions[0].textContent : was[i].value; x.replaceWith(s); }); $$('button,.no-print,.dc-vq', c).forEach((x) => x.remove());
+    w.document.write(`<!doctype html><title>${esc(d.name)}</title><style>@page{margin:12mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:13px system-ui,sans-serif;color:#0f172a;margin:0}h1{font-size:15px;margin:0 0 14px}h2{font-size:22px;margin:0 0 4px}h3{font-size:16px;margin:22px 0 8px}p{margin:0 0 12px;color:#475569}table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1px solid #cbd5e1;text-align:left;vertical-align:top}tr{break-inside:avoid}.num{text-align:right}td>i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}td>div{display:inline-block;vertical-align:top}small{display:block;color:#475569}.dc-tot{display:flex;gap:28px;margin-bottom:14px}.dc-tot span,.dc-tt span{display:block;color:#475569}.dc-tt{margin-top:14px;font-size:16px}svg{max-width:100%;max-height:235mm;height:auto}</style><h1>${esc([company.name, d.name].filter(Boolean).join(' · '))}</h1>${c.innerHTML}`); w.document.close(); w.focus(); w.print();
+  }
+  function viewDraw() { vw.hidden = E.view === 'plan'; if (vw.hidden) { vw.innerHTML = ''; return; } const top = vw.scrollTop; const at = vw.contains(document.activeElement) ? document.activeElement.dataset.fk : ''; vw.innerHTML = `<div class="dc-vi">${{ price: priceView, cable: cableView, rack: rackView, alarm: alarmView }[E.view]()}</div>`; vw.scrollTop = top; if (at) { const b = [...$$('[data-fk]', vw)].find((x) => x.dataset.fk === at); if (b) { b.focus({ preventScroll: true }); if (b.type === 'number') b.select(); } } }
+  function setView(v) { E.view = v; if (v !== 'plan') { E.sel = new Set(); E.list = false; E.cm = false; if (E.tool !== 'select') { E.pts = []; E.tool = 'select'; showTip(); palDraw(); } panelDraw(); } else { viewDraw(); if (E.refit) { E.refit = false; fit(); } } E.ru = ''; root.classList.toggle('dc-doc', v !== 'plan'); root.classList.remove('pal-open'); paint(); }
   vw.addEventListener('click', (e) => { const b = e.target.closest('[data-by]'); if (b) { E.by = b.dataset.by; viewDraw(); } });
   function shortcuts() {
     const K = [['V', 'Select'], ['W', 'Draw a wall'], ['R', 'Draw a room'], ['C', 'Draw a cable'], ['A', 'Draw an area'], ['M', 'Measure'], ['S', 'Set the scale'], ['0', 'Fit the plan'], ['+  −', 'Zoom'], ['Space + drag', 'Move around'], ['Shift + click', 'Select several'], ['Shift + drag', 'Select with a box'], ['Arrows', 'Nudge what’s selected'], ['Ctrl or ⌘ D', 'Duplicate'], ['Ctrl or ⌘ Z', 'Undo'], ['Delete', 'Remove what’s selected'], ['Esc', 'Step back']];
@@ -604,6 +722,8 @@ ${L.some((x) => !x.ok) ? '<p class="dc-wn">Set the scale on each plan so these l
       if (heads.length || into.length || L.length) o.push(`<section><h4>Cabling</h4>${heads.length ? `<label>Connects to<select data-wire="to"><option value="">Nothing</option>${heads.filter(Boolean).map((x) => `<option value="${x.id}" ${w && w.to === x.id ? 'selected' : ''}>${esc(x.label || dcKind(x.k).name)}</option>`).join('')}</select></label>` : ''}${w ? `<label>Cable<select data-wire="k">${dcOn('run', w.k).map(([k, v]) => `<option value="${k}" ${w.k === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select></label><p class="muted">${dcFt(dcLen(w.pts) * F().ft)} along the plan</p>` : ''}${into.length ? `<p class="muted">${into.length} cable${into.length === 1 ? '' : 's'} run here, ${dcFt(into.reduce((n, s) => n + dcLen(s.pts), 0) * F().ft)} in all</p>` : ''}${L.length ? `<button type="button" class="btn alt sm" data-dc="wireall">Connect ${L.length} device${L.length === 1 ? '' : 's'} here</button>` : ''}</section>`);
       else if (DC_WIRE[i.k] === 'cat6') o.push('<p class="muted">Place a rack, switch or router and you can connect this to it.</p>');
     }
+    if (i.k === 'rack') o.push(`<section><h4>Rack layout</h4><p class="muted">${i.rack && i.rack.units.length ? `${i.rack.units.length} in ${i.rack.size} units` : 'Nothing in it yet'}</p><button type="button" class="btn alt sm" data-dc="openrack">Open the layout</button></section>`);
+    if (DE.SENSORS[i.k]) o.push(`<section><h4>Alarm</h4><div class="row"><label>Zone<input type="number" min="1" max="999" data-zi="zone" value="${i.zone || ''}" placeholder="None"></label><label>Partition<select data-zi="part">${opts(PARTS, i.part || 1)}</select></label></div><label>Zone type<select data-zi="zt">${opts(DE.ZONES, i.zt || DE.SENSORS[i.k])}</select></label><label>Connection<select data-zi="wl">${opts(WL, i.wl ? 1 : 0)}</select></label></section>`);
     if (c) o.push(hider([i]));
     if (c) o.push(slider('r', { wifi: 'Range with no walls', view: 'Sees up to', arc: 'Reach' }[c.t], i.r ?? c.r, 1, Math.max(150, i.r || 0), 'ft'));
     if (c && c.t !== 'wifi') o.push(slider('f', c.t === 'view' ? 'Field of view' : 'Spread', i.f ?? c.f, 10, 360, '°'));
@@ -647,6 +767,7 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
     const T = new Map(); const add = (key, k, name, q, u, c) => { const x = T.get(key) || { key, k, name, q: 0, u, c }; x.q += q; T.set(key, x); };
     for (const f of d.floors) {
       for (const i of f.items) if (i.k === 'pin') add('pin:' + (i.label || '').toLowerCase(), 'pin', i.label || 'Other equipment', 1, '', dcColor('pin')); else if (i.k !== 'note') add(i.k, i.k, dcKind(i.k).name, 1, '', dcColor(i.k));
+      for (const i of f.items) for (const x of rackOwn(i)) add(x.key, '', x.name, 1, '', x.c);
       for (const s of f.shapes) if (dcSold(s)) add(`${s.t}/${s.k}`, '', dcSet(s)[0], s.t === 'run' ? dcLen(s.pts) * f.ft : dcArea(s.pts) * f.ft * f.ft, s.t === 'run' ? 'ft' : 'sq ft', dcSet(s)[1]);
     }
     return [...T.values()];
@@ -667,6 +788,7 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
   side.addEventListener('change', async (e) => {
     const t = e.target; if (t.dataset.hide) { mark(); for (const id of E.sel) { const i = item(id); if (i && dcKind(i.k).o.cov) { if (t.checked) delete i.hide; else i.hide = true; } } return changed(true); }
     if (t.dataset.sk) { mark(); shape([...E.sel][0]).k = t.value; return changed(true); }
+    if (t.dataset.zi) { const i = item([...E.sel][0]); if (!i) return; if (!zoneSet(i, t.dataset.zi, t.value)) toast('Zones go from 1 to 999', true); return changed(true); }
     if (t.dataset.wire) { const i = item([...E.sel][0]); if (!i) return; mark(); if (t.dataset.wire === 'to') wire(i, t.value); else wireOf(i.id).k = t.value; return changed(true); }
   });
   root.addEventListener('change', async (e) => { // in the panel and on the pricing page
@@ -758,8 +880,8 @@ ${s ? `<input class="dc-url" readonly aria-label="Link" value="${esc(s.url)}"><p
       const all = E.fitted && E.fitted[0] === E.z && E.fitted[1] === E.tx && E.fitted[2] === E.ty; panelDraw(); if (c && c.floor && c.floor === (F() || {}).id && !(all && getComputedStyle(side).position !== 'absolute')) { const w = svg.clientWidth; const h = svg.clientHeight - (getComputedStyle(side).position === 'absolute' ? side.offsetHeight - 60 : 0); const x = c.x * E.z + E.tx; const y = c.y * E.z + E.ty; if (x < 40 || y < 60 || x > w - 40 || y > h - 100) { E.tx += w / 2 - x; E.ty += h / 2 - y; } }
       const li = E.open && $('.dcc .on', side); if (li && !stay) li.scrollIntoView({ block: 'nearest' }); paint(); if (d.comments.some((x) => !x.team)) cmPost({ read: true });
     },
-    keys: shortcuts, csv, wireall: () => { const h = item([...E.sel][0]); if (!h) return; mark(); const L = loose(h); for (const i of L) wire(i, h.id); if (!E.show.runs) { E.show.runs = true; keepShow(); } changed(true); toast(`${L.length} device${L.length === 1 ? '' : 's'} connected`); },
-    undo: () => step(E.undo, E.redo), redo: () => step(E.redo, E.undo), in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, full, del, dup, details, quote, floor: floorMenu, png: () => exp(false), print: () => (d.free ? window.dcFree.up('print') : exp(true)),
+    openrack: () => { E.rk = [...E.sel][0]; setView('rack'); }, keys: shortcuts, csv, wireall: () => { const h = item([...E.sel][0]); if (!h) return; mark(); const L = loose(h); for (const i of L) wire(i, h.id); if (!E.show.runs) { E.show.runs = true; keepShow(); } changed(true); toast(`${L.length} device${L.length === 1 ? '' : 's'} connected`); },
+    undo: () => step(E.undo, E.redo), redo: () => step(E.redo, E.undo), in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, full, del, dup, details, quote, floor: floorMenu, png: () => exp(false), print: () => (E.view !== 'plan' ? printView() : d.free ? window.dcFree.up('print') : exp(true)),
     done: () => { if (E.pts.length > 1 && DRAWS.includes(E.tool)) finish(); else setTool('select'); }, close: () => { E.list = false; E.cm = false; E.open = ''; E.sel = new Set(); panelDraw(); paint(); }, pal: () => root.classList.toggle('pal-open'),
     list: () => { E.list = side.hidden || E.sel.size > 0 || E.cm; E.cm = false; E.open = ''; E.sel = new Set(); panelDraw(); paint(); }, addfloor: () => { if (d.free) return window.dcFree.up('floors'); const m = modal('Add a plan', `<p class="muted" style="margin-top:0">Another floor, a different building, or the yard.</p>${pick3}`, true); m.addEventListener('click', (x) => { const y = x.target.closest('[data-start]'); if (y) start(y.dataset.start); }); },
   };
