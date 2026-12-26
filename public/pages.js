@@ -94,7 +94,7 @@ function homeAttentionHtml() {
   const n = (l, one, many) => `${l.length} ${l.length === 1 ? one : many}`;
   const rows = [
     overdue.length && ['bad', n(overdue, 'invoice is past due', 'invoices are past due'), money(sum(overdue, invBalance)) + ' still owed', 'inv', 'overdue'],
-    toInvoice.length && ['warn', n(toInvoice, 'completed job isn’t invoiced', 'completed jobs aren’t invoiced'), prices && sum(toInvoice, jobTotal) ? 'About ' + moneyShort(sum(toInvoice, jobTotal)) + ' to bill' : 'Bill them so you get paid', 'job', 'invoice'],
+    toInvoice.length && ['warn', n(toInvoice, 'completed job isn’t invoiced', 'completed jobs aren’t invoiced'), prices && sum(toInvoice, (j) => (j.stagePlan ? j.unbilled : jobTotal(j))) ? 'About ' + moneyShort(sum(toInvoice, (j) => (j.stagePlan ? j.unbilled : jobTotal(j)))) + ' to bill' : 'Bill them so you get paid', 'job', 'invoice'],
     late.length && ['warn', n(late, 'job from an earlier day isn’t', 'jobs from earlier days aren’t') + ' marked complete', 'Finish or reschedule them', 'job', 'late'],
     quiet.length && ['info', n(quiet, 'quote has', 'quotes have') + ' had no answer for a week', 'A quick call often wins the job', 'quote', 'sent'],
     drafts.length && ['info', n(drafts, 'draft invoice hasn’t', 'draft invoices haven’t') + ' been sent', money(sum(drafts, (i) => i.total)), 'inv', 'draft'],

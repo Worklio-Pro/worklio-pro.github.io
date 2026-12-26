@@ -3421,3 +3421,11 @@ body.p404-only #billingBar{display:none!important}
 .eq-kinds{margin:12px 0 16px;border:1px solid var(--line);border-radius:10px}.eq-kinds label{display:flex;align-items:center;gap:10px;margin:0;padding:10px 12px;border-bottom:1px solid var(--line)}.eq-kinds label:last-child{border-bottom:0}.eq-kinds input{width:auto;margin:0}.eq-kinds span{flex:1}
 .cv[data-hide~=equipment] .cvs-equipment{display:none}
 @media (max-width:600px){.eq-form{grid-template-columns:1fr}}
+/* payment schedules (payment-schedule.js) */
+.ps-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}.ps-row .ps-n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:13px;font-weight:600}
+.ps-t{flex:1;min-width:0;overflow-wrap:anywhere}.ps-t small{display:block;font-size:13px;margin-top:1px}.ps-a{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}.ps-r{flex:none}
+.ps-p{margin:10px 0 0;font-size:14px}.ps-pre{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.ps-ed{display:grid;grid-template-columns:minmax(0,1fr) 150px 104px 32px;gap:10px;align-items:center;padding:6px 0}.ps-ed input,.ps-ed select{margin:0}.ps-val{display:flex;gap:6px}.ps-val input{flex:1;min-width:0}.ps-val select{width:58px;flex:none;padding-left:8px;padding-right:4px}
+.ps-ea{text-align:right;font-variant-numeric:tabular-nums}.ps-x{width:32px;height:32px;padding:0;border:0;background:none;color:var(--muted);font-size:20px;line-height:32px;text-align:center}button.ps-x{cursor:pointer}.ps-new{margin-top:8px}.ps-bad{color:#b42318;font-size:14px;margin:10px 0 0}
+.ps-pick{display:flex;justify-content:space-between;gap:12px;width:100%;padding:14px;margin-bottom:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;text-align:left;cursor:pointer}.ps-pick:hover{border-color:var(--link)}
+@media (max-width:640px){.ps-row{flex-wrap:wrap}.ps-r{flex-basis:100%;padding-left:38px}.ps-ed{grid-template-columns:minmax(0,1fr) 32px;padding:12px 0;border-bottom:1px solid var(--line)}.ps-name{grid-column:1}.ps-x{grid-column:2;grid-row:1}.ps-val,.ps-rest{grid-column:1;grid-row:2;max-width:170px}.ps-ea{grid-column:1/-1;grid-row:2;justify-self:end}}

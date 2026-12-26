@@ -219,11 +219,11 @@ const rangeOf = (pct, amt, sep = ' – ') => (Number(pct) > 0 ? `${money(amt)}${
 const rangeText = (q, amt, sep) => rangeOf(rangeOn(q) ? q.rangePct : 0, amt, sep);
 // saved copies of a quote as the client saw it, kept for disputes: the estimate when they approved it (q.estimateCopy) and each send (q.versions, v1, v2…)
 function quoteSnap(q, stage) {
-  const keep = ['title', 'notes', 'options', 'chosenOption', 'recommended', 'optionTotals', 'taxRate', 'discountType', 'discountValue', 'discountName', 'subtotal', 'discount', 'tax', 'total', 'depositFee'];
+  const keep = ['title', 'notes', 'options', 'chosenOption', 'recommended', 'optionTotals', 'taxRate', 'discountType', 'discountValue', 'discountName', 'subtotal', 'discount', 'tax', 'total', 'depositFee', 'stages'];
   const snap = JSON.parse(JSON.stringify(Object.fromEntries(keep.filter((k) => q[k] !== undefined).map((k) => [k, q[k]]))));
   return { id: uid(), stage, at: new Date().toISOString(), number: q.number, clientId: q.clientId, address: q.address || '', ...snap, items: (q.items || []).map((i) => ({ ...i })), rangePct: stage === 'estimate' ? Number(q.rangePct) || 0 : 0 };
 }
-const snapKey = (v) => JSON.stringify([v.stage, v.title, (v.items || []).map((i) => [i.desc, i.details, i.qty, i.price, i.opt || '']), v.total, v.rangePct, v.chosenOption]);
+const snapKey = (v) => JSON.stringify([v.stage, v.title, (v.items || []).map((i) => [i.desc, i.details, i.qty, i.price, i.opt || '']), v.total, v.rangePct, v.chosenOption, ...(v.stages ? [v.stages] : [])]);
 function addVersion(q, stage, extra = {}) { // a new version only when something the client sees changed
   q.versions = q.versions || []; const v = { ...quoteSnap(q, stage), ...extra }; const last = q.versions[q.versions.length - 1];
   if (last && snapKey(last) === snapKey(v)) { Object.assign(last, extra); return last; }
@@ -300,6 +300,8 @@ function mxExpand(items) {
 // an option's own deposit, or nothing (blank: the quote's deposit); 0 means no deposit for that option
 const optDeposit = (o) => { const v = o && o.depositValue; if (v === '' || v == null || !(Number(v) >= 0)) return {}; return { depositType: DEP_TYPES.includes(o.depositType) ? o.depositType : 'flat', depositValue: Number(v) }; };
 const DEP_TYPES = ['flat', 'percent', 'products'];
+const schedule = require('./lib/payment-schedule')({ uid }); // payment schedules: a quote or job billed in stages (doc.stages)
+const stagesProblem = (d) => schedule.problem(d.stages, hasOptions(d) && !d.chosenOption ? Object.values(d.optionTotals || {}).map((t) => t.total) : [d.total || 0]);
 function computeTotals(doc) {
   // the options (quotes only): 2 or 3, each named; anything else means no options
   const opts = Array.isArray(doc.options) ? doc.options.slice(0, 3).map((o) => ({ id: /^[a-z0-9]{4,16}$/.test(o && o.id) ? o.id : uid(), name: String((o && o.name) || '').trim().slice(0, 40), desc: String((o && o.desc) || '').trim().slice(0, 500), ...optDeposit(o) })) : [];
@@ -331,6 +333,8 @@ function computeTotals(doc) {
   return doc;
 }
 // what a quote shows: one part per option with its own items and totals, or, once one is chosen (or without options), the quote itself
+// a quote's payment schedule for the client: [[name, '40%' or '', amount]]; an estimate shows none yet
+const stageRows = (d) => { const L = d.stages || []; const a = schedule.amounts(L, d.total || 0); return L.map((s, i) => [s.name, s.type === 'percent' ? `${s.value}%` : '', a[i]]); };
 const quoteParts = (q) => (!hasOptions(q) ? [{ doc: q }] : q.chosenOption ? [{ opt: shownOption(q), chosen: true, doc: { ...q, items: optionItems(q, q.chosenOption) } }]
   : q.options.map((o) => ({ opt: o, recommended: q.recommended === o.id, doc: { ...q, items: optionItems(q, o.id), ...q.optionTotals[o.id] } })));
 // options need names, and an approved quote needs the option that was picked. Each option needs a line item of its own before the
@@ -344,7 +348,7 @@ function optionsProblem(q) {
 }
 const optionsEmpty = (q) => { const empty = hasOptions(q) && q.options.find((o) => !q.items.some((i) => i.opt === o.id)); return empty ? `Give the “${empty.name}” option a line item of its own first` : ''; };
 // what the client agreed to when they signed: everything they see on the quote and its deposit payment (not internal notes or the payment switches)
-const QUOTE_TERMS = ['title', 'clientId', 'number', 'status', 'notes', 'disclaimer', 'items', 'options', 'chosenOption', 'taxRate', 'discountType', 'discountValue', 'depositType', 'depositValue', 'depositFee', 'total', 'depositPaidAt', 'depositPaidAmount', 'depositMethod', 'depositReference'];
+const QUOTE_TERMS = ['title', 'clientId', 'number', 'status', 'notes', 'disclaimer', 'items', 'options', 'chosenOption', 'taxRate', 'discountType', 'discountValue', 'depositType', 'depositValue', 'depositFee', 'stages', 'total', 'depositPaidAt', 'depositPaidAmount', 'depositMethod', 'depositReference'];
 const quoteTerms = (q) => JSON.stringify(QUOTE_TERMS.map((k) => (typeof q[k] === 'string' ? q[k].replace(/\r\n/g, '\n') : q[k] ?? '')));
 // payments are recorded, paid online and refunded through their own endpoints; a quote or invoice edit can never change one
 const PAYMENT_FIELDS = { quotes: ['depositPaidAt', 'depositPaidAmount', 'depositMethod', 'depositReference', 'depositStatus', 'depositRefunds', 'depositPayment'],
@@ -369,9 +373,11 @@ const paidPart = (p) => round2((Number(p.amount) || 0) - Math.max(0, refundedOf(
 function invoiceCredits(inv, ignoreStatus) {
   const job = inv.jobId && db.jobs.find((j) => j.id === inv.jobId);
   const q = job && job.quoteId && db.quotes.find((x) => x.id === job.quoteId);
-  const first = job && db.invoices.filter((i) => i.jobId === job.id).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || String(a.number).localeCompare(String(b.number)))[0];
+  const mine = q && q.depositPaidAt ? db.invoices.filter((i) => i.jobId === job.id).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || String(a.number).localeCompare(String(b.number))) : [];
   // inv.depositCreditRemoved: the admin deleted the deposit line from this invoice, so it isn't credited here
-  const credit = q && q.depositPaidAt && first && first.id === inv.id && !inv.depositCreditRemoved ? Math.min(inv.total || 0, Math.max(0, round2((Number(q.depositPaidAmount ?? q.depositFee) || 0) - refundedOf(q.depositRefunds)))) : 0;
+  // a deposit bigger than the first stage of a payment schedule carries over to the stages after it (inv.stageIds)
+  let pot = mine.length ? Math.max(0, round2((Number(q.depositPaidAmount ?? q.depositFee) || 0) - refundedOf(q.depositRefunds))) : 0; let credit = 0;
+  for (const [k, i] of mine.entries()) { const part = k === 0 || (i.stageIds || []).length ? Math.min(i.total || 0, pot) : 0; if (i.id === inv.id) { credit = inv.depositCreditRemoved ? 0 : Math.min(inv.total || 0, part); break; } pot = round2(pot - part); }
   const paid = round2((inv.payments || []).reduce((s, p) => s + paidPart(p), 0));
   const ref = referralOnInvoice(inv, credit); // client referral rewards on this invoice (see "referral rewards")
   const balance = Math.max(0, round2((inv.total || 0) - credit - ref.amount - paid));
@@ -958,7 +964,7 @@ app.use('/api', (req, res, next) => {
 // without the "See prices on jobs" permission, jobs come without prices, totals or line items
 const isMemberReq = (req) => { const u = currentUser(req); return !!u && !can(u, 'jobs.prices'); };
 // what a team member may see/change on a job: no prices, totals or line items
-const MONEY_KEYS = ['items', 'subtotal', 'discount', 'discountType', 'discountValue', 'discountName', 'tax', 'total', 'taxRate', 'depositType', 'depositValue', 'depositFee'];
+const MONEY_KEYS = ['items', 'subtotal', 'discount', 'discountType', 'discountValue', 'discountName', 'tax', 'total', 'taxRate', 'depositType', 'depositValue', 'depositFee', 'stages', 'stagePlan'];
 const jobForMember = (j) => Object.fromEntries(Object.entries(j).filter(([k]) => !MONEY_KEYS.includes(k)));
 // the portal link opens the client's quotes and invoices with prices, so only logins that can see prices get it (hides Log in as Client)
 const clientForMember = (c) => { const { portalToken, ...rest } = c; return rest; };
@@ -2883,7 +2889,7 @@ app.post('/api/:col', (req, res, next) => {
   const col = req.params.col;
   if (!COLLECTIONS.includes(col) || col === 'photos') return next();
   if (calLocked(req, res, col)) return;
-  let b = req.body || {}; delete b.noteEntries; delete b.seriesId; delete b.repeat; delete b.unbilled; delete b.paidInFull; delete b.membershipId; delete b.memberDiscount; delete b.forms; // checklists only through /forms; notes only through /notes; repeats only through /repeat; service plans make their own
+  let b = req.body || {}; delete b.noteEntries; delete b.seriesId; delete b.repeat; delete b.unbilled; delete b.paidInFull; delete b.stagePlan; delete b.stageIds; if (!tenancy.has('paymentSchedule')) delete b.stages; delete b.membershipId; delete b.memberDiscount; delete b.forms; // checklists only through /forms; notes only through /notes; repeats only through /repeat; service plans make their own
   if (col === 'jobs' && isMemberReq(req)) b = Object.fromEntries(Object.entries(b).filter(([k]) => MEMBER_JOB_FIELDS.includes(k)));
   if (col === 'staff') { // a new team member needs a name, an email and a mobile number
     const name = String(b.name || '').trim(); const email = String(b.email || '').trim(); const phone = String(b.phone || '').replace(/\D/g, '');
@@ -2903,7 +2909,8 @@ app.post('/api/:col', (req, res, next) => {
     delete doc.estimateCopy; delete doc.versions; delete doc.changeNote; doc.rangePct = doc.estimate ? Math.min(100, Math.max(0, Math.round(Number(b.rangePct) || 0))) : 0; // a new quote (or a similar one) starts without saved copies
     if (!tenancy.has('quoteOptions')) { delete doc.options; delete doc.chosenOption; } // Good / Better / Best is a plan feature
     if (b.taxRate === undefined) doc.taxRate = db.company.taxRate; applyMemberDiscount(doc); computeTotals(doc); // a service plan member's discount
-    const bad = optionsProblem(doc); if (bad) return res.status(400).json({ error: bad });
+    doc.stages = schedule.clean(doc.stages); if (!doc.stages.length) delete doc.stages;
+    const bad = optionsProblem(doc) || stagesProblem(doc); if (bad) return res.status(400).json({ error: bad });
   }
   if (col === 'invoices') {
     doc.number = doc.number || nextNumber('invoices'); doc.status = b.status || 'draft'; doc.token = token(); doc.paidAt = null;
@@ -2924,10 +2931,11 @@ app.post('/api/:col', (req, res, next) => {
       if (!q || q.clientId !== doc.clientId) return res.status(400).json({ error: 'That quote isn’t this client’s' });
       if (hasOptions(q) && !q.chosenOption) return res.status(400).json({ error: 'Mark the quote approved with the option the client picked first' });
       if (!Array.isArray(b.items) || !b.items.length) Object.assign(doc, { items: quoteItems(q), taxRate: q.taxRate, discountType: q.discountType, discountValue: q.discountValue, discountName: q.discountName || '' });
-      if (!doc.address) doc.address = q.address || '';
+      if (!doc.address) doc.address = q.address || ''; if (q.stages && !('stages' in b)) doc.stages = structuredClone(q.stages);
       if (q.status !== 'approved') q.status = 'approved'; quoteExpensesToJob(q, doc);
     } else delete doc.quoteId;
     if (Array.isArray(doc.items)) { if (doc.taxRate === undefined) doc.taxRate = db.company.taxRate; computeTotals(doc); }
+    doc.stages = schedule.clean(doc.stages); if (!doc.stages.length) delete doc.stages; else { const bad = stagesProblem(doc); if (bad) return res.status(400).json({ error: bad }); }
     autoForms(doc, (currentUser(req) || {}).name);
   }
   if (['jobs', 'tasks', 'events'].includes(col)) { cleanAllDay(doc, col); const bad = allDayClash(doc, col); if (bad) return res.status(400).json({ error: bad }); }
@@ -2961,7 +2969,8 @@ app.put('/api/:col/:id', (req, res, next) => {
   if (i < 0) return res.status(404).json({ error: 'Not found' });
   const protectedKeys = ['id', 'number', 'token', 'portalToken', 'createdAt', 'seriesId', 'repeat', 'membershipId', 'forms', 'siteVisitId']; // checklists change only through /forms; siteVisitId: set once, by Site visit → Create job
   let upd = { ...req.body }; protectedKeys.forEach((k) => delete upd[k]); delete upd.noteEntries; delete upd.timeStaffIds; // timeStaffIds: kept by the timesheet routes // notes change only through /notes
-  if (col === 'invoices') { delete upd.signedAt; delete upd.signedName; delete upd.signature; delete upd.lateFees; delete upd.jobIds; } // signatures only through /signature; the late fees charged and a combined invoice's jobs stay
+  if (col === 'invoices') { delete upd.signedAt; delete upd.signedName; delete upd.signature; delete upd.lateFees; delete upd.jobIds; delete upd.stageIds; }
+  delete upd.stagePlan; if (!tenancy.has('paymentSchedule') && Array.isArray(upd.stages) && upd.stages.length) delete upd.stages; // a plan feature (removing a schedule always works) // signatures only through /signature; the late fees charged and a combined invoice's jobs stay
   (PAYMENT_FIELDS[col] || []).forEach((k) => delete upd[k]);
   if (col === 'invoices' && (upd.status === 'paid' || db.invoices[i].status === 'paid')) delete upd.status; // paid only by its payments
   if (col === 'invoices' && upd.depositCreditRemoved && !db.invoices[i].depositCreditRemoved) delete upd.depositCreditRemoved; // a collected deposit stays credited
@@ -2988,6 +2997,11 @@ app.put('/api/:col/:id', (req, res, next) => {
   }
   if (col === 'quotes' || col === 'invoices' || (col === 'jobs' && Array.isArray(doc.items))) computeTotals(doc); // jobs are priced once they have line items
   if (col === 'quotes') { if (Array.isArray(upd.items)) snapQuote.carryNeedsPrice(db[col][i], doc); else if (doc.aiDraft && doc.status !== 'draft') delete doc.aiDraft; if (doc.zeroOk) snapQuote.confirmZero(doc); delete doc.zeroOk; const bad = optionsProblem(doc); if (bad) return res.status(400).json({ error: bad }); }
+  if ((col === 'quotes' || col === 'jobs') && doc.stages) { // the payment schedule: checked when it's edited, and on a quote whenever its total changes
+    doc.stages = schedule.clean(doc.stages); const J = db[col][i]; const bills = col === 'jobs' && 'stages' in upd ? stageBills(J) : null;
+    const bad = bills ? schedule.keepInvoiced(doc.stages, J.stages, (s) => bills.get(s.id)) || (Array.isArray(doc.items) ? stagesProblem(doc) : schedule.problem(doc.stages, [])) : col === 'quotes' ? stagesProblem(doc) : '';
+    if (bad) return res.status(400).json({ error: bad }); if (!doc.stages.length) delete doc.stages;
+  }
   // a signed quote with its deposit paid: any change to it removes the client's signature, once the business confirms (the quote editor asks first).
   // The business then marks it Awaiting response and re-sends it so the client signs again.
   const was = db[col][i];
@@ -3128,7 +3142,7 @@ function signedPdf(kind, d) {
   if (!job) { // totals
     const row = (k, v, bold) => { if (y + 20 > 720) { pdf.addPage(); y = 64; } pdf.text(String(v).length > 14 ? R - 230 : R - 130, y + 12, k, { size: 10, bold, color: INK }); pdf.text(R - 6, y + 12, v, { size: 10, bold, color: INK, align: 'right' }); y += 18; };
     row('Subtotal', money(d.subtotal || 0)); if (d.discount > 0) row(discLabel(d), '-' + money(d.discount)); if (Number(d.taxRate)) row(`Tax (${d.taxRate}%)`, money(d.tax || 0)); row('Total', estK ? rangeOf(d.rangePct, d.total || 0, ' to ') : money(d.total || 0), true);
-    if (q && !estK && d.depositFee > 0) row('Required deposit', money(d.depositFee)); if (!q && !chg && !wo) row('Balance due', money(withStatus(d).balanceDue ?? d.total), true);
+    if (q && !estK && d.depositFee > 0) row('Required deposit', money(d.depositFee)); if (q && !estK && (d.stages || []).length) { y += 6; row('Payment schedule', '', true); for (const [n, pct, a] of stageRows(d)) row(`${n.length > 16 ? n.slice(0, 15) + '…' : n}${pct ? ` ${pct}` : ''}`, money(a)); } if (!q && !chg && !wo) row('Balance due', money(withStatus(d).balanceDue ?? d.total), true);
   }
   // terms on the left, the date and the signature on the right
   const when = estK ? d.approvedAt : chg ? (d.signature ? d.signature.signedAt : d.approvedAt) : job || wo ? d.signature && d.signature.signedAt : d.signedAt; const who = estK ? `Approved by ${d.approvedBy || c.name || 'the client'}` : chg ? (d.signature ? d.signature.name : `Approved by ${d.approvedBy || co.name}, no signature`) : job || wo ? d.signature && d.signature.name : d.signedName; y = Math.max(y + 34, job ? 560 : y + 34); if (y + 70 > 730) { pdf.addPage(); y = 90; }
@@ -3502,7 +3516,7 @@ app.post('/api/quotes/:id/convert-to-job', (req, res) => {
   if (!q) return res.status(404).json({ error: 'Not found' });
   if (hasOptions(q) && !q.chosenOption) return res.status(400).json({ error: 'Mark the quote approved with the option the client picked first' });
   const c = findClient(q.clientId); const qItems = quoteItems(q);
-  const job = { id: uid(), number: nextNumber('jobs'), clientId: q.clientId, title: q.title || 'Job from ' + q.number, description: qItems.map((i, k) => (i.matrix ? '' : `${i.qty} x ${i.mx ? `${(qItems.slice(0, k).reverse().find((h) => h.matrix) || {}).desc || ''} (${i.desc})`.trim() : i.desc}`)).filter(Boolean).join(', '), date: req.body.date || daysFromNow(1), startTime: req.body.startTime || '09:00', endTime: req.body.endTime || '11:00', anytime: !!req.body.anytime, allDay: !!req.body.allDay, staffIds: req.body.staffIds || [], status: 'scheduled', quoteId: q.id, address: q.address || (c ? c.address : ''), createdAt: iso(new Date()), items: qItems, taxRate: q.taxRate, discountType: q.discountType, discountValue: q.discountValue };
+  const job = { id: uid(), number: nextNumber('jobs'), clientId: q.clientId, title: q.title || 'Job from ' + q.number, description: qItems.map((i, k) => (i.matrix ? '' : `${i.qty} x ${i.mx ? `${(qItems.slice(0, k).reverse().find((h) => h.matrix) || {}).desc || ''} (${i.desc})`.trim() : i.desc}`)).filter(Boolean).join(', '), date: req.body.date || daysFromNow(1), startTime: req.body.startTime || '09:00', endTime: req.body.endTime || '11:00', anytime: !!req.body.anytime, allDay: !!req.body.allDay, staffIds: req.body.staffIds || [], status: 'scheduled', quoteId: q.id, address: q.address || (c ? c.address : ''), createdAt: iso(new Date()), items: qItems, taxRate: q.taxRate, discountType: q.discountType, discountValue: q.discountValue, ...(q.stages ? { stages: structuredClone(q.stages) } : {}) };
   computeTotals(job); autoForms(job, (currentUser(req) || {}).name);
   cleanAllDay(job, 'jobs'); { const bad = allDayClash(job, 'jobs'); if (bad) return res.status(400).json({ error: bad }); }
   db.jobs.push(job); if (q.status !== 'approved') q.status = 'approved'; quoteExpensesToJob(q, job); save(); pushScheduleChange(null, job, currentUser(req)); res.status(201).json(job);
@@ -3511,19 +3525,32 @@ app.post('/api/quotes/:id/convert-to-job', (req, res) => {
 app.post('/api/jobs/:id/create-invoice', (req, res) => {
   const j = db.jobs.find((x) => x.id === req.params.id);
   if (!j) return res.status(404).json({ error: 'Not found' });
-  const { l, invs, billed, left } = jobBilling(j); const nums = invs.map((i) => i.number).join(', ');
+  const bill = jobBilling(j); const { l, invs, billed, left } = bill; const nums = invs.map((i) => i.number).join(', ');
   // already invoiced in full: no second invoice for the same work. Partly invoiced (or the job grew since): an invoice for what's left
   if (invs.length && left <= 0.004) return res.status(400).json({ error: `This job is already invoiced in full (${nums}). Open ${invs.length > 1 ? 'those invoices' : 'that invoice'} instead.` });
   // the job's Notes (if any) start the invoice's Client message; it's a draft, so they can be edited before it's sent
   const base = { id: uid(), number: nextNumber('invoices'), clientId: j.clientId, jobId: j.id, subject: j.title, status: 'draft', issueDate: iso(new Date()), dueDate: iso(new Date()), paymentTerms: '0', paidAt: null, token: token(), createdAt: iso(new Date()), notes: String(j.internalNotes || '').trim() };
-  let inv;
-  if (invs.length) { // one line for the rest, before tax, at the job's tax rate (a discount is already taken off the job's value)
+  // a payment schedule: the stage that's done (body.stage: its id, or 'rest' for everything left; the next one when it isn't said)
+  const plan = (j.stages || []).length ? stagePlan(j, bill) : []; const open = plan.filter((s) => !s.invoiceId); const want = (req.body || {}).stage; let doing = [];
+  if (open.length) {
+    doing = want === 'rest' ? open : want ? open.filter((s) => s.id === want) : open.slice(0, 1);
+    if (!doing.length) return res.status(400).json({ error: 'That stage is already invoiced. Reload the job to see where it stands.' });
+    if (!(doing.reduce((t, s) => t + s.amount, 0) > 0)) return res.status(400).json({ error: `There’s nothing left to invoice for “${doing[0].name}”.` });
+  }
+  let inv; const all = doing.length === plan.length && !invs.length; // every stage at once is simply the job's own invoice, line by line
+  if (doing.length && !all) { // one line for the stage, before tax, at the job's tax rate, like the rest of a job below
+    const rate = Number(l.taxRate) || 0; const amount = round2(doing.reduce((t, s) => t + s.amount, 0)); const last = doing.includes(open[open.length - 1]); const extra = round2(bill.full - bill.base); const one = doing.length === 1 ? doing[0] : null;
+    const details = [one ? `Stage ${plan.indexOf(one) + 1} of ${plan.length}${one.type === 'percent' && Math.abs(one.amount - round2(bill.base * one.value / 100)) < 0.015 ? `, ${one.value}% of the total` : ''}` : doing.map((s) => s.name).join(', '),
+      `Job ${j.number}${j.title ? ` (${j.title})` : ''}: ${money(bill.full)} in all`, last && Math.abs(extra) > 0.004 ? `Includes approved change orders: ${money(extra)}` : '', invs.length ? `Already invoiced: ${nums} (${money(billed)})` : ''].filter(Boolean).join('\n');
+    inv = computeTotals({ ...base, subject: `${j.title || `Job ${j.number}`}: ${one ? one.name : 'remaining stages'}`, items: [{ desc: one ? one.name : 'Remaining stages', details, qty: 1, price: round2(amount / (1 + rate / 100)) }], taxRate: rate, discountValue: 0 });
+  } else if (invs.length) { // one line for the rest, before tax, at the job's tax rate (a discount is already taken off the job's value)
     const rate = Number(l.taxRate) || 0; const pre = round2(left / (1 + rate / 100));
     inv = computeTotals({ ...base, items: [{ desc: `Remaining balance on job ${j.number}${j.title ? ` (${j.title})` : ''}`, details: `Already invoiced: ${nums} (${money(billed)})`, qty: 1, price: pre }], taxRate: rate, discountValue: 0 });
   } else {
     inv = computeTotals({ ...base, items: l.items, taxRate: l.taxRate, discountType: l.discountType, discountValue: l.discountValue, discountName: l.discountName });
     applyMemberDiscount(inv); computeTotals(inv); // a service plan member's discount, when the job had none
   }
+  if (doing.length) inv.stageIds = doing.map((s) => s.id);
   db.invoices.push(inv); attachReferralCredits(inv);
   // the quote's deposit already covers the whole invoice: it starts paid in full (paidByDeposit: no money of its own, so cash reports don't count it twice)
   const cr = invoiceCredits(inv, true);
@@ -3531,11 +3558,11 @@ app.post('/api/jobs/:id/create-invoice', (req, res) => {
   save(); res.status(201).json(withStatus(inv));
 });
 // what a job's invoice is made of: the job's own lines win (else its quote's, with options the chosen one's), with the same tax and discount
-function jobLines(j) {
+function jobLines(j, noChanges) { // noChanges: without its change orders
   const q = j.quoteId && db.quotes.find((x) => x.id === j.quoteId); const own = !!(j.items && j.items.length);
   const items = own ? j.items : q && quoteItems(q).length ? quoteItems(q) : [{ desc: j.title, qty: 1, price: 0 }];
   const src = own ? j : q || {};
-  const extra = coApproved(j).flatMap((co) => co.items.map((i) => ({ ...i, sub: false, details: [`${tx('Change order {number}', { number: co.number })}${co.title ? `: ${co.title}` : ''}`, i.details].filter(Boolean).join('\n') }))); // approved change orders are billed with the job
+  const extra = (noChanges ? [] : coApproved(j)).flatMap((co) => co.items.map((i) => ({ ...i, sub: false, details: [`${tx('Change order {number}', { number: co.number })}${co.title ? `: ${co.title}` : ''}`, i.details].filter(Boolean).join('\n') }))); // approved change orders are billed with the job
   return { q, items: [...items.map((i) => ({ ...i })), ...extra], taxRate: own ? j.taxRate : q ? q.taxRate : db.company.taxRate, discountType: src.discountType, discountValue: src.discountValue, discountName: src.discountName || '' };
 }
 
@@ -3667,16 +3694,24 @@ app.post('/p/co/:token/decline', (req, res) => {
 // batch invoice counts only this job's lines, with tax), and what's left to invoice; paid: invoiced in full and nothing left to pay
 function jobBilling(j) {
   const l = jobLines(j); const invs = db.invoices.filter((i) => i.jobId === j.id || (i.jobIds || []).includes(j.id));
-  const full = computeTotals({ clientId: j.clientId, items: l.items.map((i) => ({ ...i })), taxRate: l.taxRate, discountType: l.discountType, discountValue: l.discountValue, discountName: l.discountName });
-  applyMemberDiscount(full); computeTotals(full);
+  const worth = (x) => { const t = computeTotals({ clientId: j.clientId, items: x.items.map((i) => ({ ...i })), taxRate: x.taxRate, discountType: x.discountType, discountValue: x.discountValue, discountName: x.discountName }); applyMemberDiscount(t); return computeTotals(t); };
+  const full = worth(l);
   const lines = (i, f) => (i.items || []).filter(f).reduce((t, x) => t + (Number(x.qty) || 0) * (Number(x.price) || 0), 0);
   const billed = round2(invs.reduce((s, i) => s + ((i.jobIds || []).length > 1 ? lines(i, (x) => x.job === j.id && !x.lateFee) * (1 + (Number(i.taxRate) || 0) / 100) : (i.total || 0) - lines(i, (x) => x.lateFee)), 0));
-  const left = Math.max(0, round2(full.total - billed));
-  return { l, invs, billed, left, paid: invs.length > 0 && left <= 0.004 && invs.every((i) => invoiceCredits(i).balanceDue <= 0.004) };
+  let left = Math.max(0, round2(full.total - billed)); if (invs.length && left < 0.015) left = 0; // a cent of rounding: an invoice for part of a job works back from its total to a price before tax
+  const base = (j.stages || []).length ? worth(jobLines(j, true)).total : full.total;
+  return { l, invs, billed, left, full: full.total, base, paid: invs.length > 0 && left <= 0.004 && invs.every((i) => invoiceCredits(i).balanceDue <= 0.004) };
 }
 // the jobs list and a saved job tell the app what's left to invoice on a job that has invoices (the app hides Create invoice at 0),
 // and whether it's paid in full (the app hides the reminder to the client)
-const withUnbilled = (j) => { if (!j || !db.invoices.some((i) => i.jobId === j.id || (i.jobIds || []).includes(j.id))) return j; const b = jobBilling(j); return { ...j, unbilled: b.left, paidInFull: b.paid }; };
+const withUnbilled = (j) => { if (!j || (!(j.stages || []).length && !db.invoices.some((i) => i.jobId === j.id || (i.jobIds || []).includes(j.id)))) return j; const b = jobBilling(j); return { ...j, unbilled: b.left, paidInFull: b.paid, ...((j.stages || []).length ? { stagePlan: stagePlan(j, b) } : {}) }; };
+// a payment schedule on a job: the invoice each stage is on, and every stage with its amount (lib/payment-schedule.js)
+function stageBills(j) {
+  const m = new Map();
+  for (const i of db.invoices) if (i.jobId === j.id) for (const s of i.stageIds || []) m.set(s, { id: i.id, number: i.number, status: invoiceStatus(i), many: i.stageIds.length > 1, amount: round2((i.total || 0) - (i.items || []).filter((x) => x.lateFee).reduce((t, x) => t + x.qty * x.price, 0)) });
+  return m;
+}
+const stagePlan = (j, b = jobBilling(j)) => schedule.plan(j.stages, { base: b.base, left: b.left, bills: stageBills(j) });
 
 // ---------- Batch invoicing (Invoices → Invoice completed jobs) ----------
 // Completed jobs with no invoice yet, invoiced in one go: one invoice per job, or one per client with their jobs together (each line keeps its
@@ -3685,7 +3720,7 @@ const withUnbilled = (j) => { if (!j || !db.invoices.some((i) => i.jobId === j.i
 // Service plan visits are left out (the plan bills for them). Due dates follow each client's payment terms. With send, invoices are emailed
 // with the pay link to clients who have an email address (and something to pay); the rest stay drafts.
 const jobInvoiced = (j) => db.invoices.some((i) => i.jobId === j.id || (i.jobIds || []).includes(j.id));
-const batchJobs = () => db.jobs.filter((j) => j.status === 'completed' && !j.membershipId && findClient(j.clientId) && !jobInvoiced(j));
+const batchJobs = () => db.jobs.filter((j) => j.status === 'completed' && !j.membershipId && !(j.stages || []).length && findClient(j.clientId) && !jobInvoiced(j)); // a job with a payment schedule is billed stage by stage, from the job
 const ownInvoice = (l) => !!(l.q && l.q.depositPaidAt) || Number(l.discountValue) > 0;
 app.get('/api/invoices/batch', (req, res) => res.json(batchJobs().map((j) => {
   const l = jobLines(j); const c = findClient(j.clientId); const t = computeTotals({ clientId: j.clientId, items: l.items, taxRate: l.taxRate, discountType: l.discountType, discountValue: l.discountValue, discountName: l.discountName });
@@ -3928,6 +3963,7 @@ function docPdfIn(kind, d) {
       const how = depLabel(dd).trim(); row(tx('Required deposit'), money(dd.depositFee));
       if (how) { y -= 6; y = pdf.para(tl, y + 12, how, R - 8 - tl, { size: 9, color: gray, lineHeight: 12 }) + 4; }
     }
+    if (q && !est && (d.stages || []).length) { y += 6; room(d.stages.length * 22 + 30); pdf.text(tl, y + 12, tx('Payment schedule'), { size: 10.5, bold: true }); y += 20; for (const [n, pct, a] of stageRows({ ...dd, stages: d.stages })) row(`${n.length > 26 ? n.slice(0, 25) + '…' : n}${pct ? ` (${pct})` : ''}`, money(a)); }
   }
   if (!q) {
     const paid = (d.payments || []).reduce((n, pm) => n + (Number(pm.amount) || 0), 0);
@@ -4647,6 +4683,7 @@ const QV_CSS = `.qv-biz{position:sticky;top:0;z-index:40;display:flex;align-item
 .qv-pill.wait{background:#f6efc4;color:#5f5a1e}.qv-pill.wait::before{background:#c9b23f}.qv-pill.ok{background:#e5f4e3;color:#2c6a1b}.qv-pill.no{background:#fbe9e7;color:#a8321f}.qv-pill.grey{background:#eef0f1;color:#3d4b50}.qv-pill.chg{background:#fdf2dc;color:#8a5a00}
 .qv-items{margin-top:48px}.qv-ih,.qv-it{display:grid;grid-template-columns:minmax(0,1fr) 64px 110px 100px;gap:0 12px}.qv-ih{font-weight:700;font-size:16px;padding-bottom:14px}.qv-ih span:not(:first-child),.qv-n{text-align:right}
 .qv-it{padding:14px 0 18px;border-bottom:1px solid #e4e1dc;font-size:14px}.qv-it.sub .qv-it-d{padding-left:24px;border-left:2px solid #e4e1dc}.qv-it strong{display:block;margin-bottom:8px}.qv-it p{margin:0;white-space:pre-line;line-height:1.45}.qv-l{display:none}
+.qv-ps{padding-top:12px;font-size:14px}.qv-ps>strong{padding-left:8px}.qv-ps small{color:#5f6b73}.qv-ps p{margin:0;padding:10px 0 12px 8px;font-size:13px;color:#5f6b73}
 .qv-tot{display:grid;grid-template-columns:1fr 244px;border-top:3px solid #d5dbdf;margin-top:32px}.qv-tot>div:last-child{border-left:1px solid #d5dbdf;border-bottom:3px solid #d5dbdf}
 .qv-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0 8px 8px;border-bottom:1px solid #e4e1dc;font-size:14px}.qv-row:last-child{border-bottom:0}
 .qv-text{margin-top:20px;font-size:14px;line-height:1.45;white-space:pre-line}
@@ -4700,7 +4737,8 @@ function quoteView(q, c, { signed, depositSection, sent, preview, business, book
   const row = (l, v) => `<div class="qv-row"><span>${l}</span><span>${v}</span></div>`;
   const totalsOf = (d) => row(tx('Subtotal'), money(d.subtotal)) + (d.discount > 0 ? row(esc(discLabel(d)), '−' + money(d.discount)) : '')
     + (Number(d.taxRate) ? row(`${esc(taxName)} (${d.taxRate}%)`, money(d.tax)) : '') + row(tx('Total'), rangeText(q, d.total))
-    + (!word && d.depositFee > 0 ? row(`${tx('Deposit')}${depLabel(d)}`, money(d.depositFee)) : '');
+    + (!word && d.depositFee > 0 ? row(`${tx('Deposit')}${depLabel(d)}`, money(d.depositFee)) : '')
+    + (!word && (d.stages || []).length ? `<div class="qv-ps"><strong>${tx('Payment schedule')}</strong>${stageRows(d).map(([n, pct, a]) => row(`${esc(n)}${pct ? ` <small>${pct}</small>` : ''}`, money(a))).join('')}<p>${d.depositFee > 0 ? tx('You get an invoice as each stage is finished. Your deposit comes off these payments, starting with the first.') : tx('You get an invoice as each stage is finished.')}</p></div>` : '');
   const itemsOf = (d) => (d.items || []).map((i) => `<div class="qv-it${i.sub ? ' sub' : ''}"><div class="qv-it-d"><strong>${esc(i.desc)}</strong>${i.details ? `<p>${esc(i.details)}</p>` : ''}</div>
 ${heading(i) ? '<div class="qv-n"></div><div class="qv-n"></div><div class="qv-n"></div>' : included(i) ? `<div class="qv-n"></div><div class="qv-n"></div><div class="qv-n"><span class="qv-l">${tx('Total')}</span>${tx('Included')}</div>` : `<div class="qv-n"><span class="qv-l">${tx('Qty.')}</span>${esc(String(i.qty))}</div><div class="qv-n"><span class="qv-l">${tx('Unit price')}</span>${money(i.price)}</div><div class="qv-n"><span class="qv-l">${tx('Total')}</span>${money(i.qty * i.price)}</div>`}</div>`).join('');
   // Good / Better / Best: each option with its own items and totals until one is chosen; then only that one

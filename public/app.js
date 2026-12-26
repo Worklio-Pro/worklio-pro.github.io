@@ -203,14 +203,18 @@ async function loadAll() {
   const res = await Promise.all(names.map((n) => (me && me.collections && !me.collections.includes(n) ? [] : api('GET', '/api/' + n))));
   const out = {}; names.forEach((n, i) => { out[n] = res[i]; });
   // time off (a plan feature): approved time off for the schedule and job warnings; requests waiting for whoever approves
-  out.subs = planHas('expenses') && !(me && me.collections && !me.collections.includes('expenses')) ? await api('GET', '/api/expenses/subcontractors').catch(() => []) : []; // subcontractors' emails and 1099 requests
-  out.changeOrders = canDo('changeOrders') ? await api('GET', '/api/change-orders').catch(() => []) : []; // change orders on jobs
-  out.equipment = eqOn() ? await api('GET', '/api/equipment').catch(() => []) : []; // what's installed at clients' properties (equipment.js)
-  out.timeOff = []; out.timeOffWaiting = 0;
-  out.msgUnread = planHas('sms') && canDo('messages') && msgsOn() ? ((await api('GET', '/api/messages/unread').catch(() => null)) || {}).n || 0 : 0; // client texts nobody has opened yet (Messages)
-  // time tracking (a plan feature): whether this login is on the clock, for the job page's Clock in / Clock out
-  out.clock = null; if (planHas('timesheets')) out.clock = await api('GET', '/api/time/status').catch(() => null);
-  if (planHas('timeOff')) { const T = await api('GET', '/api/time-off').catch(() => null); if (T) { out.timeOff = T.requests.filter((r) => r.status === 'approved'); out.timeOffWaiting = T.approver ? T.requests.filter((r) => r.status === 'pending' && !r.mine).length : 0; } }
+  // each its own list, all asked for at once so a slow connection waits once, not six times
+  const get = (on, path, none) => (on ? api('GET', path).catch(() => none) : none);
+  const [subs, changeOrders, equipment, unread, clock, T] = await Promise.all([
+    get(planHas('expenses') && !(me && me.collections && !me.collections.includes('expenses')), '/api/expenses/subcontractors', []), // subcontractors' emails and 1099 requests
+    get(canDo('changeOrders'), '/api/change-orders', []), // change orders on jobs
+    get(eqOn(), '/api/equipment', []), // what's installed at clients' properties (equipment.js)
+    get(planHas('sms') && canDo('messages') && msgsOn(), '/api/messages/unread', null), // client texts nobody has opened yet (Messages)
+    get(planHas('timesheets'), '/api/time/status', null), // time tracking (a plan feature): whether this login is on the clock, for the job page's Clock in / Clock out
+    get(planHas('timeOff'), '/api/time-off', null),
+  ]);
+  Object.assign(out, { subs, changeOrders, equipment, clock, msgUnread: (unread || {}).n || 0, timeOff: [], timeOffWaiting: 0 });
+  if (T) { out.timeOff = T.requests.filter((r) => r.status === 'approved'); out.timeOffWaiting = T.approver ? T.requests.filter((r) => r.status === 'pending' && !r.mine).length : 0; }
   return out;
 }
 // approved time off for this team member covering a date (and the hours, if it's part of a day)
@@ -2874,8 +2878,9 @@ function invDepositCredit(inv, jobId, total) {
   const job = byId(D.jobs, jobId); const q = job && job.quoteId && byId(D.quotes, job.quoteId);
   if (!q || !q.depositPaidAt) return null;
   const earlier = D.invoices.filter((i) => i.jobId === jobId && i.id !== inv.id && (!inv.id || (i.createdAt || '') < (inv.createdAt || '') || ((i.createdAt || '') === (inv.createdAt || '') && String(i.number) < String(inv.number))));
-  if (earlier.length) return null;
-  return { amount: Math.min(total, round2(Number(q.depositPaidAmount ?? q.depositFee) || 0)), date: q.depositPaidAt, quote: q.number, quoteId: q.id };
+  if (earlier.length && !(inv.stageIds || []).length) return null; // a payment schedule: what the earlier stages didn't use carries over
+  let pot = round2(Number(q.depositPaidAmount ?? q.depositFee) || 0); for (const i of earlier) pot = Math.max(0, round2(pot - (i.depositCreditRemoved ? Math.min(i.total || 0, pot) : i.depositApplied || 0))); if (earlier.length && !(pot > 0)) return null;
+  return { amount: Math.min(total, pot), date: q.depositPaidAt, quote: q.number, quoteId: q.id };
 }
 function invoiceForm(main, doc, preset) {
   const d = doc || {}; const p = preset || {}; const items = d.items && d.items.length ? d.items : [{}];
@@ -3231,7 +3236,7 @@ A.verOpen = (d) => {
   const title = v === q.estimateCopy ? `Approved estimate · ${q.number}` : `${q.number} · v${v.n} (${v.stage === 'estimate' ? 'estimate' : 'quote'})`;
   modal(title, `<p class="muted" style="margin-top:0">${v.approvedAt ? `Approved ${fmtStamp(v.approvedAt)}${v.approvedBy ? ` by ${esc(v.approvedBy)}` : ''}` : `Sent ${fmtStamp(v.sentAt || v.at)}`}. This copy can’t be changed.</p>${v.title ? `<h3 style="margin:0 0 8px">${esc(v.title)}</h3>` : ''}
 <table class="vitems"><thead><tr><th>Line Item</th><th class="r">Qty</th><th class="r">Unit Price</th><th class="r">Total</th></tr></thead><tbody>${items.map((i) => `<tr><td>${opts && i.opt && !chosen ? `<span class="muted sm">${esc(optName(i.opt))} · </span>` : ''}${esc(i.desc)}${i.details ? `<div class="muted sm" style="white-space:pre-line">${esc(i.details)}</div>` : ''}</td><td class="r">${esc(i.qty)}</td><td class="r">${money(i.price)}</td><td class="r">${money(i.qty * i.price)}</td></tr>`).join('')}</tbody></table>
-<div class="vtotals">${vt('Subtotal', money(v.subtotal || 0))}${v.discount ? vt('Discount', '−' + money(v.discount)) : ''}${vt(`Tax (${v.taxRate || 0}%)`, money(v.tax || 0))}${vt('<strong>Total</strong>', `<strong>${rangeTxt(v.rangePct, v.total || 0)}</strong>`)}</div>${opts && !chosen ? '<p class="muted sm">No option was chosen yet; totals are for the recommended one.</p>' : ''}${v.pdf ? `<p><a href="${esc(v.pdf)}" target="_blank" rel="noopener">Download PDF</a></p>` : ''}`, true);
+<div class="vtotals">${vt('Subtotal', money(v.subtotal || 0))}${v.discount ? vt('Discount', '−' + money(v.discount)) : ''}${vt(`Tax (${v.taxRate || 0}%)`, money(v.tax || 0))}${vt('<strong>Total</strong>', `<strong>${rangeTxt(v.rangePct, v.total || 0)}</strong>`)}${v.stage !== 'estimate' && (v.stages || []).length ? psAmounts(v.stages, v.total).map((a, i) => vt(esc(v.stages[i].name), money(a))).join('') : ''}</div>${opts && !chosen ? '<p class="muted sm">No option was chosen yet; totals are for the recommended one.</p>' : ''}${v.pdf ? `<p><a href="${esc(v.pdf)}" target="_blank" rel="noopener">Download PDF</a></p>` : ''}`, true);
 };
 // the title, an "i" that shows what the switch does, and the switch on the right of the same row (Estimate, and Site visit under it)
 const estInfoBtn = (id, what) => `<button type="button" class="est-i" aria-expanded="false" aria-controls="${id}" aria-label="What is ${what}?" title="What is this?" onclick="var p=document.getElementById(this.getAttribute('aria-controls'));p.hidden=!p.hidden;this.setAttribute('aria-expanded',!p.hidden)">i</button>`;
@@ -3282,6 +3287,7 @@ ${planHas('zelle') ? switchRow('allowZelle', 'Zelle', d.allowZelle !== 'off' && 
     const body = Object.fromEntries(new FormData(form));
     body.items = readItems(form).filter((i) => i.desc); if (form._removeSig) body.removeSignature = true;
     if (!body.items.length) return toast('Add at least one line item', true);
+    if (!d.id && d.stages) body.stages = d.stages; // a similar quote keeps its payment schedule
     delete body.qoRec; if (form._optBody) Object.assign(body, form._optBody()); // Good / Better / Best
     const saved = await withChoice({ ...d, ...body }, (extra) => (d.id ? api('PUT', `/api/quotes/${d.id}`, { ...body, ...extra }) : api('POST', '/api/quotes', { ...body, ...extra })));
     if ($('#discDefault', form).checked) { await api('PUT', '/api/company', { quoteDisclaimer: body.disclaimer }); company.quoteDisclaimer = body.disclaimer; }
@@ -3332,6 +3338,7 @@ function editSection(kind, id, sec, unsign) {
     terms: [$('.disc', form)], notes: [card('[name=internalNotes]')], payments: [$('.pay-c', form)], clientView: [$('.view-c', form)] };
   Object.keys(parts).forEach((k) => { if (!parts[k][0] || !shown(k)) delete parts[k]; }); // only what this kind has (and this person may see)
   $('.qtop', form).replaceWith($('.qtop', view));
+  const ps = $('.ps-card', view); if (ps && kind === 'quote') { ps.querySelectorAll('button').forEach((b) => b.remove()); parts.items[0].after(ps); } // the stages aren't fields of the form
   const sig = $('.sig-card', view); if (sig && !$('.sig-card', form)) parts.items[0].after(sig); // quotes: the form has no signature card
   Object.entries(parts).forEach(([k, els]) => { if (k === sec) return; els[0].before(shown(k)); els.forEach((el) => { el.hidden = true; }); });
   $('.qsave', form).remove();
@@ -3484,7 +3491,7 @@ A.markInvoiceSent = async (x) => { await api('PUT', '/api/invoices/' + x.id, { s
 // the client is left empty to pick, and nothing is saved until Save
 const quoteCopy = (q) => {
   if (!q) return null;
-  const keep = ['title', 'items', 'options', 'recommended', 'taxRate', 'discountType', 'discountValue', 'discountName', 'depositType', 'depositValue', 'notes', 'disclaimer', 'internalNotes', 'estimate', 'survey', 'allowCard', 'allowAch', 'allowZelle', 'allowVenmo', 'allowCashapp', 'allowPaypal'];
+  const keep = ['title', 'items', 'options', 'recommended', 'taxRate', 'discountType', 'discountValue', 'discountName', 'depositType', 'depositValue', 'stages', 'notes', 'disclaimer', 'internalNotes', 'estimate', 'survey', 'allowCard', 'allowAch', 'allowZelle', 'allowVenmo', 'allowCashapp', 'allowPaypal'];
   const c = JSON.parse(JSON.stringify(Object.fromEntries(keep.filter((k) => q[k] !== undefined).map((k) => [k, q[k]]))));
   c.estimate = !!q.estimate; c.survey = c.estimate && !!q.survey; return c;
 };
@@ -3521,6 +3528,7 @@ ${sendBtn('quote', d)}</div></div>
 <div class="qhead"><div class="qclient"><div class="vclient"><span>${esc(c.name || 'No client')}</span>${c.id ? clientMenu(c) : ''}</div><div class="muted qlabel">Property address</div><div class="qaddr">${propNameHtml(c, d)}${esc(d.address || c.address || '') || '<span class="muted">No address on file</span>'}</div></div>
 <dl class="qmeta"><dt>Quote #</dt><dd>${esc(d.number)}</dd><dt>Created</dt><dd>${fmtDate((d.createdAt || '').slice(0, 10))}</dd>${d.estimate || d.estimateApprovedAt ? `<dt>Estimate</dt><dd>${d.estimateApprovedAt ? `Approved ${fmtDate(d.estimateApprovedAt)}` : 'Client approves it first'}</dd>` : ''}${d.survey && (d.estimate || d.surveyTaskId) ? `<dt>Site visit</dt><dd>${qSvyText(d)}</dd>` : ''}${d.depositFee > 0 && !(qHasOpts(d) && !d.chosenOption) ? `<dt>Required deposit</dt><dd>${money(d.depositFee)}</dd>` : ''}${qHasOpts(d) && d.chosenOption ? `<dt>Client chose</dt><dd>${esc(qShown(d).name)}</dd>` : ''}${sentMeta(d, true)}</dl></div></div>
 <div class="qcard"><div class="qcard-h"><h2>Product / Service</h2>${editBtn('quote', d, 'items')}</div>${qHasOpts(d) && !d.chosenOption ? `<p class="muted qo-intro">${d.options.length} options for the client to choose from.</p>` : ''}${quoteItemsView(d)}</div>
+${psQuoteCard(d)}
 ${d.signedAt ? `<div class="qcard sig-card"><div class="qcard-h"><h2>Client signature</h2><span class="cstatus q-approved">Signed</span></div>
 ${d.signature ? `<div class="sig-show"><img class="sig-img" src="${esc(d.signature.file)}" alt="Signature of ${esc(d.signedName || 'the client')}"></div>` : ''}
 <p class="sig-meta">Signed${d.signedName ? ` by <strong>${esc(d.signedName)}</strong>` : ''} on ${esc(fmtStamp(d.signedAt))}${d.signature && d.signature.method === 'typed' ? ' <span class="muted">· typed signature</span>' : ''}</p></div>` : ''}
@@ -3954,7 +3962,7 @@ ${mTap(kind, d, 'details', `<span class="md-h">${q ? 'Quote' : 'Invoice'} #${esc
 <div class="md-acts">${acts.filter(Boolean).join('')}<button type="button" class="btn alt md-more" data-act="mMore" data-kind="${kind}" data-id="${d.id}" aria-label="More actions">⋯</button></div>
 <div class="md-tabs" role="tablist"><button type="button" role="tab" class="on" aria-selected="true" data-act="mTab" data-k="doc">${q ? 'Quote' : 'Invoice'}</button><button type="button" role="tab" aria-selected="false" data-act="mTab" data-k="notes">Notes</button></div>
 <div class="md-pane" data-pane="doc"><section class="md-block"><h2 class="md-sh">Product / Service</h2><div class="md-lh"><strong>Line items</strong><button type="button" class="md-plus" data-act="mEdit" data-kind="${kind}" data-id="${d.id}" data-sec="item" data-i="" aria-label="Add line item">${CHEV('M12 5v14M5 12h14')}</button></div>${items || '<p class="muted md-empty">No line items yet. Tap + to add one.</p>'}</section>
-${optSec}<section class="md-block md-totals">${totals}</section>${q ? `<section class="md-block md-est">${estCard(d, true)}</section>${verCard(d)}` : ''}${paySec}${viewSec}
+${optSec}<section class="md-block md-totals">${totals}</section>${q ? psQuoteCard(d, true) : ''}${q ? `<section class="md-block md-est">${estCard(d, true)}</section>${verCard(d)}` : ''}${paySec}${viewSec}
 ${mTextSec(kind, d, 'message', 'Client message', d.notes, 'Add a message for the client')}
 ${mTextSec(kind, d, 'terms', 'Contract / disclaimer', d.disclaimer, 'Add a contract or disclaimer')}</div>
 <div class="md-pane" data-pane="notes" hidden>${mNotesPane(kind, d, d.internalNotes ? mTextSec(kind, d, 'notes', 'Internal notes', d.internalNotes, '') : '')}</div>${q ? mPlaceCard(c, d) : ''}</div>`;
@@ -4611,7 +4619,7 @@ ${totals ? `<section class="md-block md-totals">${totals}</section>` : ''}` : ''
 ${woCard(j, true)}${coCard(j, true)}${subCard(j, true)}
 ${sig ? `<section class="md-block"><div class="md-lh"><h2 class="md-sh" style="margin:0">Client sign-off (work done)</h2>${planHas('signatures') ? `<button type="button" class="md-plus" data-act="collectSignature" data-id="${j.id}" aria-label="Collect another signature">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div><img class="sig-img" src="${esc(sig.file)}" alt="Signature of ${esc(sig.name)}"><p class="md-text">Signed by <strong>${esc(sig.name)}</strong> · ${esc(fmtStamp(sig.signedAt))}</p></section>`
     : planHas('signatures') && flow('signoff') ? `<button type="button" class="md-tap md-sec" data-act="collectSignature" data-id="${j.id}"><span class="md-sh">Client sign-off (work done)${ARROW}</span><span class="md-text muted">The client signs that the work is finished</span></button>` : ''}
-${prices && planHas('invoices') ? `<section class="md-block need-invoices"><div class="md-lh"><h2 class="md-sh" style="margin:0">Billing</h2>${canDo('jobs.edit') && canInvoiceJob(j) ? `<button type="button" class="md-plus" data-act="jobInvoice" data-id="${j.id}" aria-label="Create invoice">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>
+${psJobCard(j, true)}${prices && planHas('invoices') ? `<section class="md-block need-invoices"><div class="md-lh"><h2 class="md-sh" style="margin:0">Billing</h2>${canDo('jobs.edit') && canInvoiceJob(j) ? `<button type="button" class="md-plus" data-act="jobInvoice" data-id="${j.id}" aria-label="Create invoice">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>
 ${invs.map((i) => `<a class="md-inv" href="/invoices/view?id=${i.id}" data-link><span><strong>Invoice #${esc(i.number)}</strong><small>${esc(I_STATUS[i.displayStatus] || i.displayStatus)} · due ${fmtDate(i.dueDate)}</small></span><span>${money(i.total)}</span></a>`).join('') || '<p class="muted md-empty">No invoices yet. Create one when the work is done.</p>'}</section>` : ''}</div>
 <div class="md-pane" data-pane="notes" hidden>${mNotesPane('job', j, j.internalNotes ? textSec('notes', 'Internal notes', j.internalNotes, '') : '')}</div></div>`;
 }
@@ -5160,7 +5168,7 @@ A.newInvoice = () => navigate('/invoices/new');
 /* ===== Batch invoicing: every completed job without an invoice, invoiced in one go (one per job, or one per client), sent now or kept as drafts.
    The server (GET/POST /api/invoices/batch) picks the jobs: completed, not a service plan visit, not invoiced yet. A job with its own discount
    or a paid deposit gets its own invoice, and only jobs with the same tax rate go together (the same rule is used here to count). ===== */
-const batchCount = () => (D.jobs || []).filter((j) => j.status === 'completed' && !j.membershipId && !jobInvoices(j).length).length;
+const batchCount = () => (D.jobs || []).filter((j) => j.status === 'completed' && !j.membershipId && !(j.stages || []).length && !jobInvoices(j).length).length;
 const batchBanner = () => { const n = batchCount(); return n ? `<div class="bi-banner"><span>${svgIcon(NAV_ICONS['/invoices'], 20)}<span><strong>${n} completed job${n === 1 ? '' : 's'}</strong> ${n === 1 ? 'isn’t' : 'aren’t'} invoiced yet</span></span><button type="button" class="btn sm" data-act="batchInvoice">Invoice ${n === 1 ? 'it' : 'them'}</button></div>` : ''; };
 A.batchInvoice = async () => {
   const jobs = await api('GET', '/api/invoices/batch');
@@ -5436,7 +5444,7 @@ ${canDo('jobs.prices') ? `<div class="qcard"><div class="qcard-h"><h2>Product / 
 ${j.repeat ? `<dt>Repeats</dt><dd><span>${repeatLine(j)}</span></dd>` : ''}
 <dt>Team</dt><dd>${withClocked(team, 'job', j.id).length ? `<span class="vteam">${withClocked(team, 'job', j.id).map((t) => `<span>${avatarHtml(t, 24)}${esc(t.name)}${clockedFlag(t.id, 'job', j.id)}</span>`).join('')}</span>` : none('Nobody assigned yet')}</dd>
 <dt>Instructions</dt><dd>${j.description ? `<p class="vtext">${esc(j.description)}</p>` : none('None')}</dd></dl></div>
-${woCard(j)}${coCard(j)}${subCard(j)}${jobFormsCard(j)}${equipCard(c, docProp(c, j), { job: j })}${j.signature ? sigCard(j) : ''}${jobBilling(j, jobInvoices(j))}</div>
+${woCard(j)}${coCard(j)}${subCard(j)}${jobFormsCard(j)}${equipCard(c, docProp(c, j), { job: j })}${j.signature ? sigCard(j) : ''}${psJobCard(j)}${jobBilling(j, jobInvoices(j))}</div>
 <aside class="qside">${textCard('job', j, 'notes', 'Internal Notes', j.internalNotes, 'No internal notes. Clients never see these.')}${noteFilesCard('job', j)}</aside></div></div>`;
 }
 // the Billing card (job form and job page): the job's invoices, and Create invoice
@@ -5960,7 +5968,7 @@ A.newJobOn = (d) => !canDo('jobs.edit') || navigate('/jobs/new?date=' + d.date);
 A.editJob = (d) => { closeModal(); navigate('/jobs/edit?id=' + d.id); };
 A.delJob = async (d) => { if (!confirm('Delete this job?')) return; await api('DELETE', '/api/jobs/' + d.id); closeModal(); toast('Job deleted'); curPath() === '/jobs/edit' ? navigate('/jobs') : refresh(); };
 A.reopenJob = async (d) => { await api('PUT', '/api/jobs/' + d.id, { status: 'scheduled' }); toast('Job reopened'); refresh(); };
-A.jobInvoice = async (d) => { const inv = await api('POST', `/api/jobs/${d.id}/create-invoice`, {}); closeModal(); toast(inv.status === 'paid' ? 'Invoice created, paid in full by the deposit' : /^Remaining balance/.test((inv.items || [])[0]?.desc || '') ? 'Draft invoice created for the rest of the job' : 'Draft invoice created'); navigate('/invoices/view?id=' + inv.id); };
+A.jobInvoice = async (d) => { const J = byId(D.jobs, d.id); if (J && (J.stagePlan || []).length && psPick(J)) return; const inv = await api('POST', `/api/jobs/${d.id}/create-invoice`, {}); closeModal(); toast(inv.status === 'paid' ? 'Invoice created, paid in full by the deposit' : /^Remaining balance/.test((inv.items || [])[0]?.desc || '') ? 'Draft invoice created for the rest of the job' : 'Draft invoice created'); navigate('/invoices/view?id=' + inv.id); };
 // Email reminder: a box to edit the email (To, Subject, Message) on the left and the email as the client will see it on the right,
 // redrawn as you type (server.js remind-draft / remind-preview). A client who agreed to texts (with texting on the plan) gets the text straight away, as before.
 function remindDialog(j) {
@@ -6008,7 +6016,7 @@ const J_CLASS = { late: 'q-declined', today: 'q-converted', upcoming: 'q-approve
 const jobInvoices = (j) => D.invoices.filter((i) => i.jobId === j.id || (i.jobIds || []).includes(j.id)); // a batch invoice can cover several jobs
 // Create invoice shows until the job is invoiced in full (the server sends unbilled, what's left, on a job with invoices); a job paid in full
 // gets no reminder to the client
-const canInvoiceJob = (j) => !!j && (!jobInvoices(j).length || (j.unbilled ?? 1) > 0.004);
+const canInvoiceJob = (j) => !!j && ((!jobInvoices(j).length && !(j.stagePlan || []).length) || (j.unbilled ?? 1) > 0.004);
 const jobPaidInFull = (j) => !!(j && j.paidInFull);
 // a completed job is read-only (the server refuses changes too): Reopen it to edit. Create invoice, signatures, checklists and notes still work
 const jobLocked = (j) => !!j && j.status === 'completed';
@@ -6017,12 +6025,13 @@ function jobStatus(j) {
   const today = ymd(new Date());
   if (j.status === 'cancelled') return 'cancelled';
   if (j.archived) return 'archived'; // archived from the Jobs list (ticked rows → Archive)
+  if (j.status === 'completed' && (j.stagePlan || []).length && canInvoiceJob(j)) return 'invoice'; // a payment schedule: until every stage is invoiced
   if (j.status === 'completed') return jobInvoices(j).length || j.membershipId ? 'archived' : 'invoice'; // a service plan's visits are billed by the plan
   if (!j.date) return 'unscheduled'; // Schedule later
   return jobEndDay(j) < today ? 'late' : j.date <= today ? 'today' : 'upcoming'; // a multi-day job is Today from its first day to its last
 }
 // value of a job: its invoices, or the quote it came from when not invoiced yet
-const jobTotal = (j) => { const inv = jobInvoices(j); if (inv.length) return inv.reduce((s, i) => s + (i.total || 0), 0); const add = coAdded(j); if (j.items && j.items.length) return (j.total || 0) + add; const q = byId(D.quotes, j.quoteId); return q ? (q.total || 0) + add : add || null; }; // approved change orders count
+const jobTotal = (j) => { const inv = jobInvoices(j); if (inv.length) return inv.reduce((s, i) => s + (i.total || 0), (j.stagePlan || []).length ? j.unbilled || 0 : 0); const add = coAdded(j); if (j.items && j.items.length) return (j.total || 0) + add; const q = byId(D.quotes, j.quoteId); return q ? (q.total || 0) + add : add || null; }; // approved change orders count
 // The Jobs page opens on All. Needs action: late visits and completed jobs that need an invoice. Same layout as Invoices and Quotes.
 let jobView = { status: 'all', staff: '', q: '', sort: 'urgent', dir: 1 }; const jobSel = new Set();
 const jobNeedsAction = (j) => ['late', 'invoice', 'unscheduled'].includes(jobStatus(j));
