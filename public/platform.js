@@ -609,6 +609,12 @@ ${money$(p, i, 'extraUser', 'none', 'Each extra login, a month')}
 <label>Texts a month <span class="muted">(0 = no limit)</span><input type="number" inputmode="numeric" min="0" data-i="${i}" data-k="smsLimit" value="${p.smsLimit || 0}" aria-label="Texts a month for ${esc(p.name)}"></label>
 <label>Short description<textarea rows="3" data-i="${i}" data-k="description" maxlength="200" aria-label="Description for ${esc(p.name)}">${esc(p.description)}</textarea></label>
 <div class="pc-foot"><label class="switchline"><input type="checkbox" data-hide="${i}" ${p.hidden ? 'checked' : ''}> Hide from public</label>${rm}</div></div>`;
+// each feature's description stays hidden until its "i" is pressed; the open ones stay open when the page redraws
+const descOpen = new Set();
+const featName = (f) => { if (!f.desc) return esc(f.label); const w = f.label.split(' '); const last = w.pop(); // the "i" stays on the line of the last word
+  return `${esc(w.join(' '))} <span style="white-space:nowrap">${esc(last)} <button type="button" class="est-i" data-act="featDesc" data-f="${f.key}" aria-expanded="${descOpen.has(f.key)}" aria-controls="fd-${f.key}" aria-label="What is ${esc(f.label)}?" title="What is this?">i</button></span>`; };
+const descText = (f, tag) => (f.desc ? `<${tag} class="mx-d" id="fd-${f.key}"${descOpen.has(f.key) ? '' : ' hidden'}>${esc(f.desc)}</${tag}>` : '');
+A.featDesc = (d, b) => { const p = document.getElementById(`fd-${d.f}`); p.hidden = !p.hidden; b.setAttribute('aria-expanded', !p.hidden); descOpen[p.hidden ? 'delete' : 'add'](d.f); };
 // a feature ticked as Beta shows a "Beta" tag to businesses (pricing page, checkout, their plan and menu)
 // betaWith: its Beta follows another feature's tick (Reviews and Social posting follow the Marketing suite), so its own box can't be changed
 const betaKey = (f) => f.betaWith || f.key;
@@ -636,7 +642,7 @@ function plansView(main) {
 <div class="pl-feat"><div class="pl-h"><span>Features</span><span class="muted" data-count="${i}">${tickedCount(p)} of ${D.features.length}</span></div>
 <p class="pl-always"><strong>Always included:</strong> ${D.alwaysIncluded.map(esc).join(', ')}</p>
 <div class="pl-cols muted"><span>Beta</span><span>Feature</span></div>
-${groups.map((g) => `<div class="pl-grp">${esc(g)}</div>` + D.features.filter((f) => f.group === g && offered(p, f)).map((f) => `<div class="pl-item"><label class="pl-beta">${betaBox(f)}</label><label class="pl-row"><span><span class="mx-l">${esc(f.label)}${betaTag(f)}</span><span class="mx-d">${esc(f.desc)}</span></span><input type="checkbox" data-i="${i}" data-f="${f.key}" ${p.features.includes(f.key) ? 'checked' : ''}></label></div>`).join('')).join('')}</div>
+${groups.map((g) => `<div class="pl-grp">${esc(g)}</div>` + D.features.filter((f) => f.group === g && offered(p, f)).map((f) => `<div class="pl-item"><label class="pl-beta">${betaBox(f)}</label><label class="pl-row"><span><span class="mx-l">${featName(f)}${betaTag(f)}</span>${descText(f, 'span')}</span><input type="checkbox" data-i="${i}" data-f="${f.key}" ${p.features.includes(f.key) ? 'checked' : ''} aria-label="${esc(f.label)} in ${esc(p.name)}"></label></div>`).join('')).join('')}</div>
 ${savebar}</div>`;
     $('.pl-det', main).addEventListener('toggle', (e) => { detailsOpen = e.target.open; });
   } else {
@@ -644,7 +650,7 @@ ${savebar}</div>`;
 ${P.map((p, i) => `<th class="pcol">${planFields(p, i, usedText(p), rmBtn(p, i))}</th>`).join('')}</tr></thead>
 <tbody><tr class="grp"><td class="bcol"></td><td class="fcol">Always included</td>${P.map(() => '<td></td>').join('')}</tr>
 ${D.alwaysIncluded.map((l) => `<tr><td class="bcol"></td><td class="fcol"><div class="mx-l">${esc(l)}</div></td>${P.map(() => '<td class="always" aria-label="Included">✓</td>').join('')}</tr>`).join('')}
-${groups.map((g) => `<tr class="grp"><td class="bcol"></td><td class="fcol">${esc(g)}</td>${P.map(() => '<td></td>').join('')}</tr>` + D.features.filter((f) => f.group === g && P.some((p) => offered(p, f))).map((f) => `<tr><td class="bcol">${betaBox(f)}</td><td class="fcol"><div class="mx-l">${esc(f.label)}${betaTag(f)}</div><div class="mx-d">${esc(f.desc)}</div></td>
+${groups.map((g) => `<tr class="grp"><td class="bcol"></td><td class="fcol">${esc(g)}</td>${P.map(() => '<td></td>').join('')}</tr>` + D.features.filter((f) => f.group === g && P.some((p) => offered(p, f))).map((f) => `<tr><td class="bcol">${betaBox(f)}</td><td class="fcol"><div class="mx-l">${featName(f)}${betaTag(f)}</div>${descText(f, 'div')}</td>
 ${P.map((p, i) => (offered(p, f) ? `<td><input type="checkbox" data-i="${i}" data-f="${f.key}" ${p.features.includes(f.key) ? 'checked' : ''} aria-label="${esc(f.label)} in ${esc(p.name)}"></td>` : `<td class="muted" title="Needs ${esc(D.features.find((x) => x.key === f.needs).label)}">–</td>`)).join('')}</tr>`).join('')).join('')}
 <tr class="count"><td class="bcol"></td><td class="fcol">Features ticked</td>${P.map((p, i) => `<td data-count="${i}">${tickedCount(p)} of ${D.features.length}</td>`).join('')}</tr></tbody></table></div>
 ${savebar}</div>`;
@@ -671,7 +677,7 @@ ${savebar}</div>`;
     const k = c.dataset.beta; const on = new Set(draftBeta); if (c.checked) on.add(k); else on.delete(k);
     draftBeta = D.features.map((f) => f.key).filter((x) => on.has(x)); $(`[data-beta-tag="${k}"]`, main).hidden = !c.checked; markDirty(main);
     for (const f of D.features.filter((x) => x.betaWith === k)) { const t = $(`[data-beta-tag="${f.key}"]`, main); if (t) t.hidden = !c.checked; }
-    $(`input[data-beta-of="${k}"]`, main).forEach((b) => { b.checked = c.checked; });
+    $$(`input[data-beta-of="${k}"]`, main).forEach((b) => { b.checked = c.checked; });
   }));
 }
 // the plans grid scrolls sideways from a bar pinned to the top of the save bar, so it's always in reach instead of only at the bottom of the table
