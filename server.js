@@ -359,7 +359,8 @@ const depLabel = (d) => (d.depositBasis === 'products' ? ` (${tx('products + {pc
 const findClient = (id) => db.clients.find((c) => c.id === id);
 function invoiceStatus(inv) {
   if (inv.status === 'paid') return 'paid';
-  if (inv.status !== 'draft' && inv.dueDate && inv.dueDate < iso(new Date())) return 'overdue';
+  const plan = payStages(inv); const due = plan ? (plan.next || {}).dueDate : inv.dueDate; // paid in stages: late only when a stage is
+  if (inv.status !== 'draft' && due && due < iso(new Date())) return 'overdue';
   if (inv.status !== 'draft' && (inv.payments || []).length) return 'partial'; // some paid, balance remaining
   return inv.status;
 }
@@ -383,7 +384,15 @@ function invoiceCredits(inv, ignoreStatus) {
   const balance = Math.max(0, round2((inv.total || 0) - credit - ref.amount - paid));
   return { referralApplied: ref.amount, referralCredits: ref.list, depositApplied: credit, depositAppliedAt: credit ? q.depositPaidAt : null, depositQuote: credit ? q.number : null, depositQuoteId: credit ? q.id : null, amountPaid: paid, balanceDue: !ignoreStatus && inv.status === 'paid' ? 0 : balance };
 }
-const withStatus = (inv) => ({ ...inv, displayStatus: invoiceStatus(inv), ...invoiceCredits(inv) });
+// an invoice paid in stages (inv.payPlan, lib/payment-schedule.js): { rows, next, dueNow }, or null
+function payStages(inv) {
+  if (!(inv.payPlan || []).length) return null; const c = invoiceCredits(inv, true); const total = Number(inv.total) || 0;
+  const fees = round2((inv.items || []).filter((x) => x.lateFee).reduce((t, x) => t + x.qty * x.price, 0));
+  return schedule.payState(inv.payPlan, { total, fees, paid: inv.status === 'paid' ? total : c.depositApplied + c.referralApplied + c.amountPaid, today: iso(new Date()) });
+}
+// inv.dueDate follows the stage to pay next, so late fees, reminders, reports and the books all go by it
+function syncPayPlan(inv) { const p = payStages(inv); if (p && p.next) { inv.dueDate = p.next.dueDate; inv.paymentTerms = 'custom'; } }
+const withStatus = (inv) => { const p = payStages(inv); return { ...inv, displayStatus: invoiceStatus(inv), ...invoiceCredits(inv), ...(p ? { payStages: p.rows, dueNow: p.dueNow, ...(p.next ? { dueDate: p.next.dueDate } : {}) } : {}) }; };
 
 // ---------- messaging adapters (email / SMS) ----------
 // minimal SMTP client over TLS (port 465): enough to send through Gmail with an app password, no npm packages
@@ -2889,7 +2898,7 @@ app.post('/api/:col', (req, res, next) => {
   const col = req.params.col;
   if (!COLLECTIONS.includes(col) || col === 'photos') return next();
   if (calLocked(req, res, col)) return;
-  let b = req.body || {}; delete b.noteEntries; delete b.seriesId; delete b.repeat; delete b.unbilled; delete b.paidInFull; delete b.stagePlan; delete b.stageIds; if (!tenancy.has('paymentSchedule')) delete b.stages; delete b.membershipId; delete b.memberDiscount; delete b.forms; // checklists only through /forms; notes only through /notes; repeats only through /repeat; service plans make their own
+  let b = req.body || {}; delete b.noteEntries; delete b.seriesId; delete b.repeat; delete b.unbilled; delete b.paidInFull; delete b.stagePlan; delete b.stageIds; delete b.payPlan; delete b.payStages; delete b.dueNow; if (!tenancy.has('paymentSchedule')) delete b.stages; delete b.membershipId; delete b.memberDiscount; delete b.forms; // checklists only through /forms; notes only through /notes; repeats only through /repeat; service plans make their own
   if (col === 'jobs' && isMemberReq(req)) b = Object.fromEntries(Object.entries(b).filter(([k]) => MEMBER_JOB_FIELDS.includes(k)));
   if (col === 'staff') { // a new team member needs a name, an email and a mobile number
     const name = String(b.name || '').trim(); const email = String(b.email || '').trim(); const phone = String(b.phone || '').replace(/\D/g, '');
@@ -2969,7 +2978,7 @@ app.put('/api/:col/:id', (req, res, next) => {
   if (i < 0) return res.status(404).json({ error: 'Not found' });
   const protectedKeys = ['id', 'number', 'token', 'portalToken', 'createdAt', 'seriesId', 'repeat', 'membershipId', 'forms', 'siteVisitId']; // checklists change only through /forms; siteVisitId: set once, by Site visit → Create job
   let upd = { ...req.body }; protectedKeys.forEach((k) => delete upd[k]); delete upd.noteEntries; delete upd.timeStaffIds; // timeStaffIds: kept by the timesheet routes // notes change only through /notes
-  if (col === 'invoices') { delete upd.signedAt; delete upd.signedName; delete upd.signature; delete upd.lateFees; delete upd.jobIds; delete upd.stageIds; }
+  if (col === 'invoices') { delete upd.signedAt; delete upd.signedName; delete upd.signature; delete upd.lateFees; delete upd.jobIds; delete upd.stageIds; delete upd.payStages; delete upd.dueNow; }
   delete upd.stagePlan; if (!tenancy.has('paymentSchedule') && Array.isArray(upd.stages) && upd.stages.length) delete upd.stages; // a plan feature (removing a schedule always works) // signatures only through /signature; the late fees charged and a combined invoice's jobs stay
   (PAYMENT_FIELDS[col] || []).forEach((k) => delete upd[k]);
   if (col === 'invoices' && (upd.status === 'paid' || db.invoices[i].status === 'paid')) delete upd.status; // paid only by its payments
@@ -3016,9 +3025,13 @@ app.put('/api/:col/:id', (req, res, next) => {
     if (['date', 'endDate', 'skipWeekends', 'days', 'allDay', 'status', 'archived'].some((k) => JSON.stringify(db[col][i][k] ?? null) !== JSON.stringify(doc[k] ?? null))) { const bad = allDayClash(doc, col); if (bad) return res.status(400).json({ error: bad }); }
   }
   if (col === 'invoices' && upd.referralCreditRemoved === 'yes') detachReferralCredits(db.invoices[i]); if (col === 'invoices') delete doc.referralCreditRemoved;
+  if (col === 'invoices' && 'payPlan' in upd) { // Split into stages: one invoice paid in parts, each with its due date
+    doc.payPlan = schedule.cleanPay(upd.payPlan); if (!doc.payPlan.length) delete doc.payPlan;
+    else { const bad = !tenancy.has('paymentSchedule') ? 'Payment schedules aren’t part of your plan' : db.invoices[i].status === 'paid' ? 'This invoice is already paid in full' : schedule.payProblem(doc.payPlan, doc.total || 0); if (bad) return res.status(400).json({ error: bad }); }
+  }
   if (col === 'invoices') { // payments change only through their own endpoints, never through an invoice edit
     if (db.invoices[i].payments) doc.payments = db.invoices[i].payments; else delete doc.payments;
-    if ((doc.payments || []).length) settleInvoice(doc);
+    if ((doc.payments || []).length) settleInvoice(doc); syncPayPlan(doc);
   }
   if (col === 'staff' && isOwnerStaff(doc) && doc.status === 'deactivated') return res.status(400).json({ error: 'The account owner can’t be deactivated' });
   if (col === 'expenses') { doc.amount = Number(doc.amount) || 0; doc.bizCat = cleanCat(doc.bizCat); expenseLink(doc); const bad = expenseHours(doc, upd); if (bad) return res.status(400).json({ error: bad }); }
@@ -3792,8 +3805,8 @@ function chargeLateFees() {
   const cfg = db.company.lateFee || {}; if (!cfg.on) return 0;
   const today = localNow().date; let n = 0;
   for (const inv of db.invoices) {
-    const next = nextLateFee(inv, cfg); if (!next || next.on > today) continue;
-    const owed = invoiceCredits(inv).balanceDue; if (!(owed > 0)) continue;
+    syncPayPlan(inv); const next = nextLateFee(inv, cfg); if (!next || next.on > today) continue;
+    const stages = payStages(inv); const owed = stages ? stages.dueNow : invoiceCredits(inv).balanceDue; if (!(owed > 0)) continue; // paid in stages: a percentage of what's late, not of the whole balance
     const amount = round2(cfg.type === 'percent' ? owed * cfg.amount / 100 : cfg.amount); if (!(amount > 0)) continue;
     const late = Math.round((Date.parse(today) - Date.parse(inv.dueDate)) / 864e5);
     inv.items = [...(inv.items || []), { desc: 'Late fee', details: `${cfg.type === 'percent' ? `${cfg.amount}% of ${money(owed)} unpaid` : 'Unpaid'} ${late} day${late === 1 ? '' : 's'} after the due date (${niceDate(inv.dueDate)})`, qty: 1, cost: amount, markup: 0, markupType: 'percent', price: amount, lateFee: true }];
@@ -3869,7 +3882,7 @@ app.post('/api/invoices/:id/send', async (req, res) => {
 // ---------- the Email box (quote and invoice pages) ----------
 const docVars = (kind, d) => {
   const base = { client_name: findClient(d.clientId)?.name || '', company_name: db.company.name, company_email: db.company.email || '', total: money(d.total), sent_date: niceDate(iso(new Date())) };
-  return kind === 'quote' ? { ...base, total: quotePrice(d), quote_number: d.number, quote_title: d.title || '', link: quoteLink(d) } : { ...base, invoice_number: d.number, due_date: niceDate(d.dueDate), link: invoiceLink(d) };
+  return kind === 'quote' ? { ...base, total: quotePrice(d), quote_number: d.number, quote_title: d.title || '', link: quoteLink(d) } : { ...base, ...(((p) => (p && p.next && p.dueNow < (d.total || 0) ? { total: tx('{part} of the {total} total', { part: money(p.dueNow), total: money(d.total) }) } : {}))(payStages(d))), invoice_number: d.number, due_date: niceDate(d.dueDate), link: invoiceLink(d) };
 };
 const tplOf = (kind, d) => (kind === 'quote' && estStage(d) ? 'estimate' : kind); // a quote still at the estimate stage uses the Estimate template
 const BUTTON_LINE = /^\s*\[([^\]]+)\]\(\{\{\s*link\s*\}\}\)\s*$/m; // the template's button: [View and approve quote]({{link}})
@@ -3971,6 +3984,7 @@ function docPdfIn(kind, d) {
     if (d.referralApplied > 0) row(tx('Referral credit'), '-' + money(d.referralApplied));
     if (paid > 0) row(tx('Payments'), '-' + money(paid));
     row(tx('Balance due'), money(x.balanceDue ?? d.total), true);
+    if ((x.payStages || []).length) { y += 6; room(x.payStages.length * 34 + 30); pdf.text(tl, y + 12, tx('Payment schedule'), { size: 10.5, bold: true }); y += 20; for (const s of x.payStages) { row(s.name.length > 26 ? s.name.slice(0, 25) + '…' : s.name, money(s.amount)); y = pdf.para(tl, y + 4, stageWord(s), R - 8 - tl, { size: 9, color: gray, lineHeight: 12 }); } }
   }
   if (!q && d.status === 'paid') pdf.stamp(440, 230, tx('PAID'), { page: 0 }); // paid in full: a big red stamp on the first page
   // the client message and the contract / disclaimer
@@ -4008,6 +4022,7 @@ function settleInvoice(inv) {
     Object.assign(inv, { status: 'paid', paidAt: last.date, paymentMethod: last.method });
   } else if (inv.status === 'paid') { Object.assign(inv, { status: 'sent', paidAt: null, paymentMethod: null }); }
   else if (inv.status === 'draft' && (inv.payments || []).length) inv.status = 'sent';
+  syncPayPlan(inv);
   if (!wasPaid && inv.status === 'paid') { askForReview('invoice', inv); slackInvoicePaid(inv); referralEarned(inv); }
 }
 function slackInvoicePaid(inv) {
@@ -4021,6 +4036,7 @@ app.post('/api/invoices/:id/payments', (req, res) => {
   const r = readPayment(req.body || {}, owed, true); if (r.error) return res.status(400).json({ error: r.error });
   const u = currentUser(req);
   inv.payments = [...(inv.payments || []), { id: uid(), ...r.payment, recordedBy: u ? u.name : '', createdAt: new Date().toISOString() }];
+  if (inv.payPlan) { delete inv.zelleSentAt; delete inv.sentVia; delete inv.sentTip; } // this stage's “I’ve sent it” is settled: the client can say it again for the next one
   settleInvoice(inv); save(); res.status(201).json(withStatus(inv));
 });
 app.delete('/api/invoices/:id/payments/:pid', (req, res) => res.status(400).json({ error: 'A recorded payment can’t be deleted' }));
@@ -4533,18 +4549,20 @@ f.addEventListener('change',function(e){up();if(e.target.value==='other')f.tipAm
 }
 // partial payments (the invoice's allowPartial 'on'): the client types how much to pay now, at least $1 (or the whole balance when it's less) and no more than the balance
 const partMin = (due) => Math.min(1, due);
-function readPart(b, due) {
-  const raw = String((b && b.payAmount) || '').replace(/[$,\s]/g, ''); if (!raw) return due;
-  const v = round2(Number(raw)); if (!(v > 0) || v < partMin(due) - 0.004) return null; return Math.min(v, due);
+function readPart(b, due, start = due, min = partMin(due)) { // start: what's asked for (a stage of the invoice, else the balance)
+  const raw = String((b && b.payAmount) || '').replace(/[$,\s]/g, ''); if (!raw) return start;
+  const v = round2(Number(raw)); if (!(v > 0) || v < min - 0.004) return null; return Math.min(v, due);
 }
-function partPicker(due) {
+// an invoice paid in stages: pay what's due now, or more. Less only with partial payments on
+function payAsk(inv) { const x = withStatus(inv); const due = x.balanceDue; const start = x.dueNow > 0 ? Math.min(x.dueNow, due) : due; const part = inv.allowPartial === 'on'; return { due, start, min: part ? partMin(due) : start, choose: part || start < due }; }
+function partPicker(due, start = due, min = partMin(due)) {
   const J = (s) => JSON.stringify(s).replace(/</g, '\\u003c'); // phrases for the script below
-  return `<label style="display:block;margin:0 0 14px;font-weight:600">${tx('Amount to pay now')}<input name="payAmount" type="text" inputmode="decimal" autocomplete="off" value="${due.toFixed(2)}" style="display:block;width:100%;margin-top:6px;font-weight:400"></label>
-<p class="muted" id="partNote" style="margin:-8px 0 14px">${tx('You can pay part of the {due} balance now and the rest later.', { due: money(due) })}</p>
-<script>(function(){var due=${due},min=${partMin(due)},over=${J(tx('That is more than the {due} balance. You will pay {due}.'))},least=${J(tx('Enter at least {min}.'))},f=document.currentScript.closest('form'),a=f.payAmount,n=f.querySelector('#partNote'),t=n.textContent;
+  return `<label style="display:block;margin:0 0 14px;font-weight:600">${tx('Amount to pay now')}<input name="payAmount" type="text" inputmode="decimal" autocomplete="off" value="${start.toFixed(2)}" style="display:block;width:100%;margin-top:6px;font-weight:400"></label>
+<p class="muted" id="partNote" style="margin:-8px 0 14px">${start < due ? tx('{start} is due now. You can pay more, up to the {due} balance.', { start: money(start), due: money(due) }) : tx('You can pay part of the {due} balance now and the rest later.', { due: money(due) })}</p>
+<script>(function(){var due=${due},start=${start},min=${min},over=${J(tx('That is more than the {due} balance. You will pay {due}.'))},least=${J(tx('Enter at least {min}.'))},f=document.currentScript.closest('form'),a=f.payAmount,n=f.querySelector('#partNote'),t=n.textContent;
 function m(v){return '$'+v.toFixed(2).replace(/\\B(?=(\\d{3})+(?!\\d))/g,',')}
 function val(){return parseFloat(String(a.value).replace(/[$,\\s]/g,''))}
-f._amt=function(){var v=val();return v>0?Math.min(Math.round(v*100)/100,due):due};
+f._amt=function(){var v=val();return v>0?Math.min(Math.round(v*100)/100,due):start};
 function up(){if(f._up)return f._up();var v=f._amt();f.querySelectorAll('.payBtn').forEach(function(b){b.textContent=b.getAttribute('data-base').replace('$0.00',m(v))})}
 a.addEventListener('input',function(){var v=val();n.textContent=v>due?over.split('{due}').join(m(due)):v>0&&v<min?least.replace('{min}',m(min)):t;up()});
 f.addEventListener('submit',function(e){var v=val();if(String(a.value).trim()&&!(v>=min)){e.preventDefault();n.textContent=least.replace('{min}',m(min));a.focus()}});
@@ -4557,23 +4575,26 @@ app.use((req, res, next) => {
   const d = (m[1] === 'pay' ? db.invoices : db.quotes).find((x) => x.token === m[2]);
   return d ? inClientLang(d.clientId, next) : next();
 });
+const stageWord = (s) => (s.state === 'paid' ? tx('Paid') : `${tx(s.state === 'late' ? 'Past due {date}' : 'Due {date}', { date: niceDate(s.dueDate) })}${s.paid > 0 ? ` · ${tx('{amount} paid', { amount: money(s.paid) })}` : ''}`);
+const payStagesHtml = (x) => (!(x.payStages || []).length ? '' : `<h3 style="margin:22px 0 4px">${tx('Payment schedule')}</h3><table>${x.payStages.map((s) => `<tr><td>${s.state === 'paid' ? '✓ ' : ''}${esc(s.name)}<div class="muted"${s.state === 'late' ? ' style="color:#b91c1c"' : ''}>${esc(stageWord(s))}</div></td><td class="r">${money(s.amount)}</td></tr>`).join('')}</table>`);
 app.get('/pay/:token', (req, res) => {
   const inv = db.invoices.find((x) => x.token === req.params.token);
   if (!inv) return res.status(404).send(shell(tx('Not found'), `<h1>${tx('Invoice not found')}</h1>`));
   const c = findClient(inv.clientId); const x = withStatus(inv); const st = x.displayStatus;
-  const stName = { overdue: tx('past due'), paid: tx('paid'), sent: tx('sent'), partial: tx('partial'), draft: tx('draft') }[st] || st; const due = x.balanceDue;
+  const stName = { overdue: tx('past due'), paid: tx('paid'), sent: tx('sent'), partial: tx('partial'), draft: tx('draft') }[st] || st; const ask = payAsk(inv); const due = x.balanceDue;
   const live = !!stripeKey(); const on = (k) => inv[k] !== 'off'; const methods = onlineMethods('invoice', inv);
   const account = db.invoices.filter((i) => i.clientId === inv.clientId && i.status !== 'paid' && i.status !== 'draft').reduce((s, i) => s + withStatus(i).balanceDue, 0);
   const card = !methods.length ? '' : live
-    ? `<form method="post" action="/pay/${esc(inv.token)}/checkout">${inv.allowPartial === 'on' && due > 0 ? partPicker(due) : ''}${tipsOn(inv) && due > 0 ? tipPicker(due) : ''}<div style="display:flex;gap:8px;flex-wrap:wrap">${payButtons(methods, due)}</div></form>`
+    ? `<form method="post" action="/pay/${esc(inv.token)}/checkout">${ask.choose && due > 0 ? partPicker(due, ask.start, ask.min) : ''}${tipsOn(inv) && due > 0 ? tipPicker(ask.start) : ''}<div style="display:flex;gap:8px;flex-wrap:wrap">${payButtons(methods, ask.start)}</div></form>`
     : '';
-  const zelle = offlineBox(inv, due, `${tx('Invoice')} ${inv.number}`, `/pay/${inv.token}`, tipsOn(inv) && due > 0);
+  const zelle = offlineBox(inv, ask.start, `${tx('Invoice')} ${inv.number}`, `/pay/${inv.token}`, tipsOn(inv) && due > 0);
   const preview = !!currentUser(req); const payOff = (html) => (preview ? previewOff(html, 'opacity:.55') : html);
   const previewNote = preview ? `<p style="margin:12px 0;padding:12px 16px;border-radius:10px;background:#fdf2dc;color:#6b4a00;font-size:14px">${PREVIEW_NOTE}</p>` : '';
   res.send(shell(`${tx('Invoice')} ${inv.number}`, `<h1>${tx('Invoice')} ${esc(inv.number)} <span class="badge ${st === 'paid' ? 'paid' : ''}">${esc(stName)}</span></h1>
 ${st === 'paid' ? '<div style="float:right;margin:4px 4px 12px 16px;padding:6px 22px;border:5px double #dc2626;color:#dc2626;border-radius:10px;font-size:44px;font-weight:900;letter-spacing:.12em;line-height:1.1;transform:rotate(-12deg);opacity:.85">' + tx('PAID') + '</div>' : ''}${st === 'overdue' && on('showLateStamp') ? '<div style="display:inline-block;margin:8px 0;padding:4px 14px;border:2px solid #dc2626;color:#dc2626;border-radius:6px;font-weight:800;letter-spacing:.08em;transform:rotate(-2deg)">' + tx('PAST DUE') + '</div>' : ''}
 ${db.company.taxIdNumber ? `<div class="muted">${esc(db.company.taxIdName || tx('Tax ID'))}: ${esc(db.company.taxIdNumber)}</div>` : ''}<div class="muted">${tx('Billed to {name}', { name: esc(c?.name) })}${inv.subject ? ` · ${esc(inv.subject)}` : ''} · ${tx('Issued {date}', { date: esc(niceDate(inv.issueDate)) })} · ${inv.dueDate && inv.dueDate <= inv.issueDate ? tx('Due upon receipt') : tx('Due {date}', { date: esc(niceDate(inv.dueDate)) })}</div>
 ${itemsTable(x, { qty: on('showQty'), unit: on('showUnit'), line: on('showLineTotals'), invoice: true })}
+${payStagesHtml(x)}
 ${on('showAccountBalance') && st !== 'paid' && account > 0 ? `<p class="muted" style="text-align:right">${tx('Account balance (all open invoices):')} <strong>${money(account)}</strong></p>` : ''}
 ${(() => { const next = st !== 'paid' && nextLateFee(inv); const v = next && { fee: esc(lateFeeText(db.company.lateFee)), date: esc(niceDate(addDaysYmd(next.on, -1))) };
   return next ? `<p class="muted" style="text-align:right">${next.n > 1 ? tx('Another late fee of {fee} is added if this invoice isn’t paid by {date}.', v) : tx('A late fee of {fee} is added if this invoice isn’t paid by {date}.', v)}</p>` : ''; })()}
@@ -4589,7 +4610,7 @@ const invoiceSent = (req, res) => {
   if (!inv) return res.status(404).send('Not found');
   const via = req.params.via || 'zelle';
   if (inv.status !== 'paid' && !inv.zelleSentAt && offlineMethods(inv).some((m) => m.key === via)) {
-    const due = withStatus(inv).balanceDue; const tip = tipsOn(inv) ? readTip(req.body || {}, due) : 0; // the tip picked in the pop-up; Collect payment starts from it (sentTip)
+    const due = payAsk(inv).start; const tip = tipsOn(inv) ? readTip(req.body || {}, due) : 0; // the tip picked in the pop-up; Collect payment starts from it (sentTip)
     Object.assign(inv, { zelleSentAt: iso(new Date()), sentVia: via }); if (tip > 0) inv.sentTip = tip; else delete inv.sentTip; save();
     tellBusinessSent(via, `invoice ${inv.number}${tip > 0 ? ` (including a ${money(tip)} tip)` : ''}`, round2(due + tip), findClient(inv.clientId)?.name);
   }
@@ -4599,10 +4620,10 @@ app.post('/pay/:token/sent/:via', invoiceSent); app.post('/pay/:token/zelle-sent
 app.post('/pay/:token/checkout', async (req, res) => {
   const inv = db.invoices.find((x) => x.token === req.params.token);
   if (!inv || !stripeKey() || !onlineMethods('invoice', inv).length) return res.status(400).send('Payments unavailable');
-  const due = withStatus(inv).balanceDue;
+  const { due, start, min, choose } = payAsk(inv);
   if (inv.status === 'paid' || !(due > 0)) return res.redirect(`/pay/${inv.token}`);
-  const amount = inv.allowPartial === 'on' ? readPart(req.body, due) : due; // a partial payment: the amount the client typed
-  if (amount === null) return res.status(400).send(shell(tx('Payment error'), `<h1>${tx('Check the amount')}</h1><p>${tx('Enter at least {min}.', { min: money(partMin(due)) })}</p><p><a href="/pay/${esc(inv.token)}">${tx('Back to the invoice')}</a></p>`));
+  const amount = choose ? readPart(req.body, due, start, min) : due; // a partial payment: the amount the client typed
+  if (amount === null) return res.status(400).send(shell(tx('Payment error'), `<h1>${tx('Check the amount')}</h1><p>${tx('Enter at least {min}.', { min: money(min) })}</p><p><a href="/pay/${esc(inv.token)}">${tx('Back to the invoice')}</a></p>`));
   try {
     const tip = tipsOn(inv) ? readTip(req.body || {}, amount) : 0;
     const s = await stripeCheckout({ amount, tip, name: `${tx('Invoice')} ${inv.number}${amount < due ? tx(' (part payment)') : ''}`, client: findClient(inv.clientId), meta: { invoiceId: inv.id }, successUrl: `${baseUrl()}/pay/${inv.token}/success`, cancelUrl: `${baseUrl()}/pay/${inv.token}`, methods: pickMethod(onlineMethods('invoice', inv), req.body) });
@@ -6232,10 +6253,12 @@ function receivablesAging(want = null) {
   for (const inv of db.invoices) {
     if (inv.status === 'draft' || inv.status === 'paid' || !catIs(mainCat([inv]), want)) continue;
     const { balanceDue } = invoiceCredits(inv); if (balanceDue <= 0) continue;
-    const days = inv.dueDate ? Math.floor((Date.parse(today) - Date.parse(inv.dueDate)) / 864e5) : 0; const b = bucket(days);
     const c = findClient(inv.clientId) || {}; const row = byClient[inv.clientId] || (byClient[inv.clientId] = { clientId: inv.clientId, client: c.name || 'Unknown client', ...zero(), total: 0 });
-    row[b] += balanceDue; row.total += balanceDue; totals[b] += balanceDue;
-    invoices.push({ id: inv.id, number: inv.number, client: c.name || '', issueDate: inv.issueDate, dueDate: inv.dueDate, daysOverdue: Math.max(0, days), bucket: b, balance: balanceDue, total: inv.total });
+    const plan = payStages(inv); for (const [dueDate, owed] of plan ? plan.rows.filter((s) => s.left > 0).map((s) => [s.dueDate, s.left]) : [[inv.dueDate, balanceDue]]) { // paid in stages: each by its own due date
+      const days = dueDate ? Math.floor((Date.parse(today) - Date.parse(dueDate)) / 864e5) : 0; const b = bucket(days);
+      row[b] += owed; row.total += owed; totals[b] += owed;
+      invoices.push({ id: inv.id, number: inv.number, client: c.name || '', issueDate: inv.issueDate, dueDate, daysOverdue: Math.max(0, days), bucket: b, balance: owed, total: inv.total });
+    }
   }
   const r2 = (o) => { BUCKETS.concat('total').forEach((k) => { if (k in o) o[k] = round2(o[k]); }); return o; };
   return { asOf: today, buckets: BUCKETS, totals: r2({ ...totals, total: BUCKETS.reduce((s, b) => s + totals[b], 0) }), clients: Object.values(byClient).map(r2).sort((a, b) => b.total - a.total), invoices: invoices.sort((a, b) => b.daysOverdue - a.daysOverdue) };

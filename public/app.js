@@ -2897,8 +2897,8 @@ function invoiceForm(main, doc, preset) {
 <dl class="qmeta"><dt>Invoice #</dt><dd><input name="number" class="num-in" maxlength="30" value="${esc(d.number || '')}" placeholder="Automatic" aria-label="Invoice number" title="Leave blank for the next automatic number"></dd>
 <dt>Invoice for</dt><dd><select name="jobId" aria-label="Linked job or site visit">${invForOpts(d.id ? invForSel(d) : p.visitId ? 'v:' + p.visitId : p.jobId || '')}</select></dd>
 <dt>Issued</dt><dd><input type="date" name="issueDate" value="${esc(issue)}" aria-label="Issue date"></dd>
-<dt>Payment terms</dt><dd><select name="paymentTerms" aria-label="Payment terms">${TERMS.map(([k, l]) => `<option value="${k}" ${terms === k ? 'selected' : ''}>${l}</option>`).join('')}</select></dd>
-<dt>Due date</dt><dd><input type="date" name="dueDate" value="${esc(due)}" aria-label="Due date"></dd>${sentMeta(d)}</dl></div>
+<dt>Payment terms</dt><dd><select name="paymentTerms" aria-label="Payment terms" ${d.payPlan ? 'disabled title="Set by the payment schedule"' : ''}>${TERMS.map(([k, l]) => `<option value="${k}" ${terms === k ? 'selected' : ''}>${l}</option>`).join('')}</select></dd>
+<dt>Due date</dt><dd><input type="date" name="dueDate" value="${esc(due)}" aria-label="Due date" ${d.payPlan ? 'disabled title="Set by the payment schedule"' : ''}></dd>${sentMeta(d)}</dl></div>
 ${itemsCard(items, `<input type="hidden" name="depositCreditRemoved" value="${d.depositCreditRemoved ? 'yes' : ''}"><input type="hidden" name="referralCreditRemoved" value=""><div class="icredit"></div>`, d)}
 <div class="qcard"><h2>Client message</h2><div class="ai-box"><textarea name="notes" rows="3" placeholder="A message to your client, shown on the invoice">${esc(d.id || d.notes ? d.notes || '' : invForNotes(p.visitId ? 'v:' + p.visitId : p.jobId))}</textarea>${aiTextBar('invoice', 'notes')}</div></div>
 ${discCard('invoice', d.id || 'disclaimer' in d ? d.disclaimer || '' : company.invoiceDisclaimer ?? '')}
@@ -2945,7 +2945,7 @@ ${d.id && d.status !== 'paid' && balance > 0 ? `<div class="collect-row"><button
     if (e.target.name === 'clientId') form.address.value = ''; // a new client: their address (or the job's)
     if (e.target.name === 'clientId') clientTerms();
     if (e.target.name === 'clientId' || e.target.name === 'jobId' || e.target.name === 'address') { clientBox(); recalc(form); }
-    if (e.target.name === 'paymentTerms' || e.target.name === 'issueDate') setDue();
+    if ((e.target.name === 'paymentTerms' || e.target.name === 'issueDate') && !d.payPlan) setDue();
     if (e.target.name === 'dueDate') $('[name=paymentTerms]', form).value = 'custom';
   });
   clientTerms();
@@ -3338,7 +3338,7 @@ function editSection(kind, id, sec, unsign) {
     terms: [$('.disc', form)], notes: [card('[name=internalNotes]')], payments: [$('.pay-c', form)], clientView: [$('.view-c', form)] };
   Object.keys(parts).forEach((k) => { if (!parts[k][0] || !shown(k)) delete parts[k]; }); // only what this kind has (and this person may see)
   $('.qtop', form).replaceWith($('.qtop', view));
-  const ps = $('.ps-card', view); if (ps && kind === 'quote') { ps.querySelectorAll('button').forEach((b) => b.remove()); parts.items[0].after(ps); } // the stages aren't fields of the form
+  const ps = $('.ps-card', view); if (ps && kind !== 'job') { ps.querySelectorAll('button').forEach((b) => b.remove()); parts.items[0].after(ps); } // the stages aren't fields of the form
   const sig = $('.sig-card', view); if (sig && !$('.sig-card', form)) parts.items[0].after(sig); // quotes: the form has no signature card
   Object.entries(parts).forEach(([k, els]) => { if (k === sec) return; els[0].before(shown(k)); els.forEach((el) => { el.hidden = true; }); });
   $('.qsave', form).remove();
@@ -3551,12 +3551,13 @@ ${d.status !== 'paid' ? sendBtn('invoice', d) : ''}</div></div>
 <div class="muted qlabel" style="margin-top:10px">Property address</div><div class="qaddr">${propNameHtml(c, { propertyId: d.propertyId || (job && job.propertyId), address: d.address || (job && job.address) })}${invProperty(d.address, job, c) ? esc(invProperty(d.address, job, c)) : '(Same as billing address)'}</div>
 ${c.phone || c.email ? `<div class="vclient-c">${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : ''}${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</div>` : ''}</div>
 <dl class="qmeta"><dt>Invoice #</dt><dd>${esc(d.number)}</dd>${job ? `<dt>Invoice for</dt><dd><a href="/jobs/edit?id=${job.id}" data-link>${esc(job.number + ' · ' + job.title)}</a></dd>` : invVisit(d) ? `<dt>Invoice for</dt><dd><a href="/jobs/site-visit?id=${invVisit(d).id}" data-link>Site visit · ${esc(fmtDate(invVisit(d).date))}</a></dd>` : ''}
-<dt>Issued</dt><dd>${fmtDate(d.issueDate)}</dd><dt>Payment terms</dt><dd>${esc(termsLabel)}</dd><dt>Due date</dt><dd>${fmtDate(d.dueDate)}</dd>${sentMeta(d)}</dl></div></div>
+<dt>Issued</dt><dd>${fmtDate(d.issueDate)}</dd><dt>Payment terms</dt><dd>${d.payPlan ? 'Paid in stages' : esc(termsLabel)}</dd><dt>${d.payPlan && d.status !== 'paid' ? 'Next due' : 'Due date'}</dt><dd>${fmtDate(d.dueDate)}</dd>${sentMeta(d)}</dl></div></div>
 <div class="qcard"><div class="qcard-h"><h2>Product / Service</h2>${editBtn('invoice', d, 'items')}</div>${viewItems(d)}
 <div class="vtotals">${viewTotals(d)}${d.depositApplied ? vt(payLink('q-' + d.depositQuoteId, 'Deposit collected', d.depositAppliedAt, ` <span class="muted">· quote ${esc(d.depositQuote)}</span>`), '−' + money(d.depositApplied)) : ''}${(d.referralCredits || []).filter((r) => r.amount > 0).map((r) => vt(`Referral credit <span class="muted">· ${refWho(r)}</span>`, '−' + money(r.amount))).join('')}
 ${pays.map((p) => vt(payLink(p.id, 'Payment collected', p.date, ` <span class="muted">· ${esc(payLabel(p.method))}${p.tip ? ` · plus ${money(p.tip)} tip` : ''}</span>`), '−' + money(p.amount))).join('')}
 ${!pays.length && d.status === 'paid' && d.paidAt ? vt(payLink('i-' + d.id, 'Paid', d.paidAt, d.paymentMethod ? ` <span class="muted">· ${esc(payLabel(d.paymentMethod))}</span>` : ''), '') : ''}
 ${vt('Invoice balance', money(invBalance(d)), 'strong')}${vt(`Account balance <span class="muted">(including this ${d.status === 'draft' ? 'draft' : 'invoice'})</span>`, money(others + invBalance(d)))}</div></div>
+${psInvoiceCard(d)}
 ${docCards('invoice', d)}</div>${docSide('invoice', d)}</div></div>`;
 }
 /* ===== phones: the quote and invoice pages work like an app. Tap a section to change it: a full-screen page
@@ -3780,10 +3781,10 @@ ${mField(q ? 'Quote #' : 'Invoice #', `<input name="number" value="${esc(d.numbe
 ${q ? (d.estimateApprovedAt ? '' : switchRow('estimate', 'Send as an estimate first', estOn(d), ESTIMATE_NOTE) + switchRow('survey', 'Site visit', !!d.survey, 'With an estimate: the client books a visit before getting the quote.')) + mField('Status', `<select name="status">${['draft', 'sent', 'approved', 'declined'].map((s) => `<option value="${s}" ${d.status === s ? 'selected' : ''}>${Q_STATUS[s]}</option>`).join('')}</select>`) + (qHasOpts(d) ? mField('Client chose', `<select name="chosenOption"><option value="">Not yet</option>${d.options.map((o) => `<option value="${esc(o.id)}" ${d.chosenOption === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`) : '')
     : `${mField('Invoice for', `<select name="jobId">${invForOpts(invForSel(d))}</select>`)}
 ${mField('Issued', `<input type="date" name="issueDate" value="${esc(d.issueDate || '')}">`)}
-${mField('Payment terms', `<select name="paymentTerms">${TERMS.map(([k, l]) => `<option value="${k}" ${String(d.paymentTerms || 'custom') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-${mField('Due date', `<input type="date" name="dueDate" value="${esc(d.dueDate || '')}">`)}`}`, { full: true, foot: mSaveBtn() });
+${d.payPlan ? '<p class="muted">Due dates are set by the payment schedule on this invoice.</p>' : ''}${d.payPlan ? '' : mField('Payment terms', `<select name="paymentTerms">${TERMS.map(([k, l]) => `<option value="${k}" ${String(d.paymentTerms || 'custom') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+${d.payPlan ? '' : mField('Due date', `<input type="date" name="dueDate" value="${esc(d.dueDate || '')}">`)}`}`, { full: true, foot: mSaveBtn() });
     if (!q) f.addEventListener('change', (e) => {
-      const t = f.paymentTerms.value;
+      if (!f.paymentTerms) return; const t = f.paymentTerms.value; // paid in stages: no terms of its own
       if ((e.target.name === 'paymentTerms' || e.target.name === 'issueDate') && t !== 'custom') f.dueDate.value = ymd(addDays(parseD(f.issueDate.value || ymd(new Date())), Number(t)));
       if (e.target.name === 'dueDate') f.paymentTerms.value = 'custom';
     });
@@ -3962,7 +3963,7 @@ ${mTap(kind, d, 'details', `<span class="md-h">${q ? 'Quote' : 'Invoice'} #${esc
 <div class="md-acts">${acts.filter(Boolean).join('')}<button type="button" class="btn alt md-more" data-act="mMore" data-kind="${kind}" data-id="${d.id}" aria-label="More actions">⋯</button></div>
 <div class="md-tabs" role="tablist"><button type="button" role="tab" class="on" aria-selected="true" data-act="mTab" data-k="doc">${q ? 'Quote' : 'Invoice'}</button><button type="button" role="tab" aria-selected="false" data-act="mTab" data-k="notes">Notes</button></div>
 <div class="md-pane" data-pane="doc"><section class="md-block"><h2 class="md-sh">Product / Service</h2><div class="md-lh"><strong>Line items</strong><button type="button" class="md-plus" data-act="mEdit" data-kind="${kind}" data-id="${d.id}" data-sec="item" data-i="" aria-label="Add line item">${CHEV('M12 5v14M5 12h14')}</button></div>${items || '<p class="muted md-empty">No line items yet. Tap + to add one.</p>'}</section>
-${optSec}<section class="md-block md-totals">${totals}</section>${q ? psQuoteCard(d, true) : ''}${q ? `<section class="md-block md-est">${estCard(d, true)}</section>${verCard(d)}` : ''}${paySec}${viewSec}
+${optSec}<section class="md-block md-totals">${totals}</section>${q ? psQuoteCard(d, true) : psInvoiceCard(d, true)}${q ? `<section class="md-block md-est">${estCard(d, true)}</section>${verCard(d)}` : ''}${paySec}${viewSec}
 ${mTextSec(kind, d, 'message', 'Client message', d.notes, 'Add a message for the client')}
 ${mTextSec(kind, d, 'terms', 'Contract / disclaimer', d.disclaimer, 'Add a contract or disclaimer')}</div>
 <div class="md-pane" data-pane="notes" hidden>${mNotesPane(kind, d, d.internalNotes ? mTextSec(kind, d, 'notes', 'Internal notes', d.internalNotes, '') : '')}</div>${q ? mPlaceCard(c, d) : ''}</div>`;
@@ -5208,7 +5209,7 @@ A.sendInvoice = (d) => sendDialog('invoice', byId(D.invoices, d.id));
 A.sendReceipt = (d) => { const i = byId(D.invoices, d.id); const c = byId(D.clients, i.clientId) || {}; return d.ch === 'text' ? textDialog('invoice', i, c, true) : emailDialog('invoice', i, c, true); };
 A.collectPayment = (d) => {
   const inv = byId(D.invoices, d.id); const owed = invBalance(inv);
-  payDialog({ title: `Collect payment · ${inv.number}`, amount: owed, max: owed, method: inv.zelleSentAt ? sentVia(inv) : '',
+  payDialog({ title: `Collect payment · ${inv.number}`, amount: inv.dueNow > 0 ? Math.min(inv.dueNow, owed) : owed, max: owed, method: inv.zelleSentAt ? sentVia(inv) : '',
     note: inv.zelleSentAt ? `The client reported sending this by ${sentName(inv)}${inv.sentTip > 0 ? `, plus a ${money(inv.sentTip)} tip` : ''}. Check that it arrived before recording it.` : '',
     tip: inv.zelleSentAt ? inv.sentTip || 0 : 0,
     async save(body) { const r = await api('POST', `/api/invoices/${inv.id}/payments`, body); toast(r.status === 'paid' ? `${inv.number} is paid in full` : `Payment recorded. ${money(r.balanceDue)} still owed`); refresh(); } });
@@ -5220,7 +5221,7 @@ A.markPaid = A.collectPayment;
 // so a business can take a card in person with no reader. The box checks back every few seconds and shows when the payment arrives.
 A.payQr = async (d) => {
   const inv = byId(D.invoices, d.id); const c = byId(D.clients, inv.clientId) || {};
-  const body = modal(`Pay by QR code · ${inv.number}`, `<div class="qr-pop pay-qr"><h2>${esc(c.name || inv.number)}</h2><p class="pq-due"><span class="muted">Amount due</span><strong id="pqDue">${money(invBalance(inv))}</strong></p>
+  const body = modal(`Pay by QR code · ${inv.number}`, `<div class="qr-pop pay-qr"><h2>${esc(c.name || inv.number)}</h2><p class="pq-due"><span class="muted">Amount due</span><strong id="pqDue">${money(inv.dueNow > 0 ? Math.min(inv.dueNow, invBalance(inv)) : invBalance(inv))}</strong></p>
 <div class="qr-img" id="pqImg"><div class="pq-wait muted">Making the code…</div></div><p class="pq-how muted" id="pqHow">Ask your client to point their phone’s camera at the code and tap the link to pay.</p>
 <div class="qr-acts"><button type="button" data-act="pqCopy">${svgIcon(ICONS.link)}<span>Copy link</span></button><button type="button" data-act="closeModal">${svgIcon('<path d="M20 6L9 17l-5-5"/>')}<span>Done</span></button></div></div>`);
   const box = body.closest('.modal'); box.classList.add('qr-modal');
