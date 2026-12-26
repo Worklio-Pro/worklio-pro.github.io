@@ -13,7 +13,7 @@ const DC_IC = {
   room: '<path d="M4 4h16v16h-7M4 4v16h4"/><path d="M8 20a5 5 0 0 1 5-5v5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100"/>', print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.600-1.700"/>', off: '<path d="M3 3l18 18M10.600 5.100A10 10 0 0 1 12 5c6.500 0 10 7 10 7a17 17 0 0 1-3 3.800M6.300 6.300A17 17 0 0 0 2 12s3.500 7 10 7a10 10 0 0 0 5-1.400"/>',
   rack: '<rect x="4" y="3" width="16" height="18" rx="1.500"/><path d="M4 9h16M4 15h16M7.500 6h.01M7.500 12h.01M7.500 18h.01"/>', alarm: '<path d="M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6zM12 8v4M12 15.500h.01"/>',
-  down: '<path d="m6 9 6 6 6-6"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', price: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>', keys: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', price: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>', keys: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', full: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>', upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>', grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/>', chat: '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
@@ -375,8 +375,9 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
     mark(); const s = { id: dcId(), t, k: E.sub[t], pts }; F().shapes.push(s);
     if (t === 'run') { const end = (p) => (F().items.find((i) => Math.hypot(i.x - p[0], i.y - p[1]) < 0.5) || {}).id; const a = end(pts[0]); const b = end(pts[pts.length - 1]); if (a) s.from = a; if (b && b !== a) s.to = b; } // drawn from one piece of equipment to another: it follows them
     if (t === 'room') { let n = 1; while (F().shapes.some((x) => x.t === 'room' && x.label === `Room ${n}`)) n++; s.label = `Room ${n}`; setTool('select'); E.sel = new Set([s.id]); } // straight to its name
-    changed(true); if (t === 'room') { const b = $('[data-p=label]', side); if (b) { b.focus(); b.select(); } }
+    changed(true); if (t === 'room') nameIt();
   }
+  function nameIt() { const b = $('[data-p=label]', side); if (b) { b.focus(); b.select(); } }
   function snapPt(p, e) { // onto a nearby corner or end, or straight across, down or at 45° from the last point
     let bd = 11 / E.z; let best = null; const last = E.pts[E.pts.length - 1]; const tryPt = (q) => { const g = dcLen([p, q]); if (g < bd) { bd = g; best = q; } };
     for (const s of F().shapes) s.pts.forEach(tryPt); E.pts.slice(0, -1).forEach(tryPt); if (E.tool === 'run') for (const i of F().items) tryPt([i.x, i.y]);
@@ -468,6 +469,11 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
     if (box) { const [a, b] = box; const inn = (x, y) => x >= Math.min(a[0], b[0]) && x <= Math.max(a[0], b[0]) && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1]); for (const x of reach()) if (x.pts ? x.pts.every((q) => inn(q[0], q[1])) : inn(x.x, x.y)) E.sel.add(x.id); panelDraw(); }
     paint();
   };
+  svg.addEventListener('dblclick', (e) => { // anywhere in a room: straight to its name. Not right after drawing one, when its name is already open
+    if (!F() || E.tool !== 'select' || e.shiftKey || !E.show.rooms || E.lock.rooms || side.contains(document.activeElement)) return;
+    const t = document.elementFromPoint(e.clientX, e.clientY); const hit = t && t.closest('[data-i],[data-s],[data-c],[data-rot],[data-v]'); const p = at(e);
+    const s = hit ? shape(hit.dataset.s) : F().shapes.filter((x) => x.t === 'room' && DE.inRoom([x], p[0], p[1])).sort((a, b) => dcArea(a.pts) - dcArea(b.pts))[0]; if (s && s.t === 'room') { TOG.name(s.id); treeDraw(); paint(); }
+  });
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('wheel', (e) => { if (!F()) return; e.preventDefault(); const r = svg.getBoundingClientRect(); const dy = Math.max(-80, Math.min(80, e.deltaY * (e.deltaMode ? 16 : 1))); zoom(Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.003)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 
@@ -535,7 +541,8 @@ ${open ? `<div class="dc-pg">${hit.slice(0, 60).map(([k, name]) => `<button type
         const R = new Map(f.shapes.filter((s) => s.t === 'room').map((s) => [s.label || 'Room', []]).sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true }))); const named = R.size > 0; for (const i of L) { const r = roomOf(f, i); if (!R.has(r)) R.set(r, []); R.get(r).push(i); }
         for (const [r, its] of R) {
           const key = 'r:' + f.id + r; const open = named ? E.open1.has(key) : true; // rooms start closed
-          if (named) o.push(row(2, 'dc-rm', `<button type="button" class="dc-tn" data-t="room" data-v="${esc(key)}" aria-expanded="${open}">${svgIcon(DC_IC.down, 14)}<i style="background:${r ? (E.dark ? dcLift(DE.ROOMS.room[1]) : DE.ROOMS.room[1]) : 'transparent'}"></i><span>${esc(r || 'No room')}</span></button><em>${its.length || ''}</em>`));
+          const rm = named && r && f.shapes.find((s) => s.t === 'room' && (s.label || 'Room') === r);
+          if (named) o.push(row(2, `dc-rm ${rm && E.sel.has(rm.id) ? 'on' : ''}`, `<button type="button" class="dc-tn" data-t="room" data-v="${esc(key)}" aria-expanded="${open}">${svgIcon(DC_IC.down, 14)}<i style="background:${r ? (E.dark ? dcLift(DE.ROOMS.room[1]) : DE.ROOMS.room[1]) : 'transparent'}"></i><span>${esc(r || 'No room')}</span></button>${rm ? `<button type="button" class="dc-tg no" data-t="name" data-v="${rm.id}" title="Rename room" aria-label="Rename ${esc(r)}">${svgIcon(DC_IC.pen, 14)}</button>` : ''}<em>${its.length || ''}</em>`));
           if (open) for (const i of its.slice(0, 200)) o.push(row(named ? 3 : 2, `dc-it ${E.sel.has(i.id) ? 'on' : ''}`, `<button type="button" class="dc-tn" data-t="item" data-v="${i.id}"><i style="background:${dcColor(i.k)};color:${dcInk(dcColor(i.k))}">${svgIcon(dcKind(i.k).ic, 11)}</i><span>${esc(i.label || dcKind(i.k).name)}</span></button>`));
         }
       }
@@ -551,12 +558,13 @@ ${open ? `<div class="dc-pg">${hit.slice(0, 60).map(([k, name]) => `<button type
     fold: (v) => { if (!E.shut.delete(v)) E.shut.add(v); }, room: (v) => { if (!E.open1.delete(v)) E.open1.add(v); }, cat: (v) => { if (E.q) return; if (!E.open1.delete(v)) E.open1.add(v); },
     show: (v) => { E.show[v] = !E.show[v]; keepShow(); }, hid: (v) => { E.hid[v] = !E.hid[v]; }, lock: (v) => { E.lock[v] = !E.lock[v]; },
     cov: (v) => { const on = E.show.cover && !E.nocov[v] && (v !== 'net' || E.heat); if (v === 'net') { E.heat = !on; if (!on) E.nocov.net = false; } else E.nocov[v] = on; if (!on && !E.show.cover) { E.show.cover = true; keepShow(); } },
+    name: (v) => { TOG.item(v); nameIt(); }, // a room, straight to its name
     item: (v) => { if (E.view !== 'plan') setView('plan'); if (E.tool !== 'select') setTool('select'); E.sel = new Set([v]); root.classList.remove('pal-open'); panelDraw(); reveal(); },
   };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-t]'); if (!b) return; const { t, v } = b.dataset; TOG[t](v);
     if (['show', 'hid', 'lock'].includes(t) && E.sel.size) { const ok = new Set(reach().map((x) => x.id)); const left = [...E.sel].filter((x) => ok.has(x)); if (left.length < E.sel.size) { E.sel = new Set(left); panelDraw(); } } // hidden or locked: let go of it
-    palDraw(); treeDraw(); paint(); const again = [...$$('[data-t]', root)].find((x) => x.dataset.t === t && x.dataset.v === v); if (again && t !== 'item') again.focus({ preventScroll: true });
+    palDraw(); treeDraw(); paint(); const again = [...$$('[data-t]', root)].find((x) => x.dataset.t === t && x.dataset.v === v); if (again && t !== 'item' && t !== 'name') again.focus({ preventScroll: true });
   });
 
   /* the other two views: everything with its price, by room or by system; and every cable with both its ends */
