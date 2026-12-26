@@ -39,7 +39,7 @@ PAGES['/design-center'] = {
       return `<article class="card dcl"><a href="/design-center/edit?id=${d.id}" data-link class="dcl-pic" aria-label="Open ${esc(d.name)}">${d.thumb ? `<img src="${esc(d.thumb)}" alt="" loading="lazy">` : svgIcon(DC_IC.grid, 40)}</a>
 <div class="dcl-b"><a href="/design-center/edit?id=${d.id}" data-link class="dcl-n">${esc(d.name)}</a><span class="muted">${esc([who, d.address].filter(Boolean).join(' · ')) || 'No client yet'}</span>
 <span class="muted">${d.items} item${d.items === 1 ? '' : 's'}${d.floors > 1 ? ` on ${d.floors} plans` : ''} · Edited ${dcWhen(d.updatedAt)}${d.shared ? ' · Shared' : ''}</span>${d.newComments ? `<a class="dcl-c" href="/design-center/edit?id=${d.id}&comments=1" data-link>${d.newComments} new comment${d.newComments === 1 ? '' : 's'}</a>` : ''}</div>
-<div class="dcl-a">${d.quote ? `<a class="btn alt sm" href="/quotes/view?id=${d.quote.id}" data-link>Quote ${esc(d.quote.number)}</a>` : '<span></span>'}<span><button type="button" class="icon-btn" data-act="dcCopy" data-id="${d.id}" title="Make a copy" aria-label="Make a copy of ${esc(d.name)}">${svgIcon(DC_IC.copy, 17)}</button>${d.canDelete ? `<button type="button" class="icon-btn" data-act="dcDelete" data-id="${d.id}" data-name="${esc(d.name)}" title="Delete" aria-label="Delete ${esc(d.name)}">${svgIcon(DC_IC.trash, 17)}</button>` : ''}</span></div></article>`;
+<div class="dcl-a"><span class="dcl-l">${d.quote ? `<a class="btn alt sm" href="/quotes/view?id=${d.quote.id}" data-link>Quote ${esc(d.quote.number)}</a>` : ''}${d.jobs.length === 1 ? `<a class="btn alt sm" href="/jobs/edit?id=${d.jobs[0].id}" data-link>Job ${esc(d.jobs[0].number)}</a>` : d.jobs.length ? `<span class="muted">On ${d.jobs.length} jobs</span>` : ''}</span><span><button type="button" class="icon-btn" data-act="dcCopy" data-id="${d.id}" title="Make a copy" aria-label="Make a copy of ${esc(d.name)}">${svgIcon(DC_IC.copy, 17)}</button>${d.canDelete ? `<button type="button" class="icon-btn" data-act="dcDelete" data-id="${d.id}" data-name="${esc(d.name)}" title="Delete" aria-label="Delete ${esc(d.name)}">${svgIcon(DC_IC.trash, 17)}</button>` : ''}</span></div></article>`;
     };
     const rows = () => {
       const q = dcQ.trim().toLowerCase();
@@ -52,16 +52,17 @@ ${designs.length ? `${designs.length > 6 ? `<input type="search" id="dcSearch" c
     if (s) s.addEventListener('input', () => { dcQ = s.value; $('#dcList', main).innerHTML = rows(); }); else dcQ = '';
   },
 };
-A.dcNew = () => {
-  const mb = modal('New design', `<form><label>Name<input name="name" maxlength="100" required placeholder="Camera layout, backyard irrigation…"></label>
-<label>Client (optional)<select name="clientId">${clientOptions('')}</select></label><label>Address (optional, finds the property on the map)<input name="address" maxlength="300" autocomplete="off"></label>
+A.dcNew = (o) => { // o.job: from a job's page, for that job
+  const j = o && o.job ? byId(D.jobs, o.job) : null;
+  const mb = modal('New design', `<form><label>Name<input name="name" maxlength="100" required placeholder="Camera layout, backyard irrigation…" value="${esc(j ? j.title || '' : '')}"></label>
+${j ? `<input type="hidden" name="clientId" value="${esc(j.clientId || '')}"><p class="muted">For job ${esc(j.number)}${j.clientId ? ` · ${esc(clientName(j.clientId))}` : ''}</p>` : `<label>Client (optional)<select name="clientId">${clientOptions('')}</select></label>`}<label>Address (optional, finds the property on the map)<input name="address" maxlength="300" autocomplete="off" value="${esc(j ? j.address || (byId(D.clients, j.clientId) || {}).address || '' : '')}"></label>
 <div class="foot"><button type="button" class="btn alt" data-act="closeModal">Cancel</button><button class="btn">Continue</button></div></form>`);
   const f = $('form', mb); const nameBox = f.elements.name;
   f.elements.clientId.addEventListener('change', () => { const c = byId(D.clients, f.elements.clientId.value); if (c) f.elements.address.value = c.address || ''; });
   nameBox.focus();
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = $('button.btn:not(.alt)', f); b.disabled = true;
-    try { const d = await api('POST', '/api/designs', { name: nameBox.value, clientId: f.elements.clientId.value, address: f.elements.address.value }); closeModal(); navigate('/design-center/edit?id=' + d.id); }
+    try { const d = await api('POST', '/api/designs', { name: nameBox.value, clientId: f.elements.clientId.value, address: f.elements.address.value, ...(j ? { jobId: j.id } : {}) }); closeModal(); navigate('/design-center/edit?id=' + d.id); }
     catch (x) { b.disabled = false; toast(x.message, true); }
   });
 };
@@ -527,10 +528,11 @@ ${open ? `<div class="dc-pg">${hit.slice(0, 60).map(([k, name]) => `<button type
   /* the project on the left: its plans, their layers, and what's in each room */
   const roomOf = (f, i) => DE.inRoom(f.shapes, i.x, i.y);
   const gear = (f) => f.items.filter((i) => i.k !== 'note');
+  const jobLinks = (cls) => ((d.jobs || []).length ? `<p class="${cls}">On job${d.jobs.length > 1 ? 's' : ''} ${d.jobs.map((j) => `<a href="/jobs/edit?id=${j.id}" data-link>${esc(j.number)}</a>`).join(', ')}</p>` : '');
   function treeDraw() {
     const cl = d.clientId && byId(D.clients, d.clientId); const V = d.prices ? worth() : null; const row = (deep, cls, html) => `<div class="dc-tr ${cls}" style="--d:${deep}">${html}</div>`;
     const fold = (key, html) => `<button type="button" class="dc-tn" data-t="fold" data-v="${esc(key)}" aria-expanded="${!E.shut.has(key)}">${svgIcon(DC_IC.down, 14)}${html}</button>`;
-    $('.dc-pj', root).innerHTML = `${d.free ? '' : `<button type="button" class="dc-client" data-dc="details">${esc(cl ? cl.name : 'Add client')}</button>`}${V ? `<button type="button" class="dc-val" data-view="price"><span>Design value</span><strong>${money(V.total)}</strong>${V.open ? `<em>${V.open} without a price</em>` : ''}</button>` : ''}`;
+    $('.dc-pj', root).innerHTML = `${d.free ? '' : `<button type="button" class="dc-client" data-dc="details">${esc(cl ? cl.name : 'Add client')}</button>`}${jobLinks('dc-jobs')}${V ? `<button type="button" class="dc-val" data-view="price"><span>Design value</span><strong>${money(V.total)}</strong>${V.open ? `<em>${V.open} without a price</em>` : ''}</button>` : ''}`;
     if (!d.floors.length) { tree.innerHTML = ''; legendDraw(); return; }
     tree.innerHTML = d.floors.map((f, n) => {
       const now = n === E.fi; const o = [row(0, `dc-pf ${now ? 'on' : ''}`, `<button type="button" class="dc-tn" data-f="${n}">${svgIcon(DC_IC.map, 16)}<span>${esc(f.name)}</span></button>${now ? `<button type="button" class="dc-tg" data-dc="floor" title="Rename or delete this plan" aria-label="Rename or delete this plan">${svgIcon(DC_IC.more, 16)}</button>` : `<em>${gear(f).length}</em>`}`)]; if (!now) return o[0];
@@ -784,8 +786,9 @@ ${E.reply === c.id ? `<form class="dcc-f"><textarea name="text" rows="3" maxleng
     const T = tally(); const cl = d.clientId && byId(D.clients, d.clientId); const linkable = (x) => d.catalog.length && !/^(svc|pin):/.test(x.key);
     const list = T.map((x) => `<div><i style="background:${x.c};color:${dcInk(x.c)}">${x.k ? svgIcon(dcKind(x.k).ic, 15) : ''}</i><strong>${esc(x.name)}</strong><b>${x.u ? `${Math.ceil(x.q - 0.05).toLocaleString('en-US')} ${x.u}` : x.q}</b>${linkable(x) ? priceSel(x.key) : ''}</div>`).join('');
     const quote = d.free ? '<div class="dc-q"><button type="button" class="btn" data-dc="quote">Make it a quote</button><p class="muted">The full Design Center puts these quantities on a quote at your prices.</p></div>' : !d.canQuote ? '' : `<div class="dc-q">${d.quote ? `<p>Quoted: <a href="/quotes/view?id=${d.quote.id}" data-link>${esc(d.quote.number)}</a></p>` : ''}${cl ? '' : '<p class="muted">Choose a client to make a quote. <button type="button" class="link-btn" data-dc="details">Choose client</button></p>'}<button type="button" class="btn" data-dc="quote" ${T.length && cl ? '' : 'disabled'}>${d.quote ? 'Create another quote' : 'Create quote'}</button><p class="muted">Makes a draft with these quantities. Items linked to your price list come in with their price; you set the rest.</p></div>`;
+    const jobs = jobLinks('dc-q');
     const keep = !d.free && list && cl && eqOn() && eqCan() ? '<div class="dc-q"><button type="button" class="btn alt" data-dc="equip">Add to client’s equipment</button><p class="muted">Once it’s installed: keeps a record of each piece at the property, for service and warranty.</p></div>' : '';
-    return head('Equipment list') + (list ? `<div class="dc-ls">${list}</div>` : '<p class="muted">Nothing placed yet.</p>') + quote + keep + (d.free ? '' : '<button type="button" class="btn alt dc-only" data-dc="share">Share</button>') + '<button type="button" class="btn alt dc-only" data-dc="png">Download picture</button>'; // phones have no Export menu
+    return head('Equipment list') + (list ? `<div class="dc-ls">${list}</div>` : '<p class="muted">Nothing placed yet.</p>') + quote + jobs + keep + (d.free ? '' : '<button type="button" class="btn alt dc-only" data-dc="share">Share</button>') + '<button type="button" class="btn alt dc-only" data-dc="png">Download picture</button>'; // phones have no Export menu
   }
   side.addEventListener('input', (e) => {
     if (e.target.closest('.dcc-f')) { E.text = e.target.value; return; }

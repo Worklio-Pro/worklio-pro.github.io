@@ -2898,7 +2898,7 @@ app.post('/api/:col', (req, res, next) => {
   const col = req.params.col;
   if (!COLLECTIONS.includes(col) || col === 'photos') return next();
   if (calLocked(req, res, col)) return;
-  let b = req.body || {}; delete b.noteEntries; delete b.seriesId; delete b.repeat; delete b.unbilled; delete b.paidInFull; delete b.stagePlan; delete b.stageIds; delete b.payPlan; delete b.payStages; delete b.dueNow; if (!tenancy.has('paymentSchedule')) delete b.stages; delete b.membershipId; delete b.memberDiscount; delete b.forms; // checklists only through /forms; notes only through /notes; repeats only through /repeat; service plans make their own
+  let b = req.body || {}; delete b.noteEntries; delete b.seriesId; delete b.repeat; delete b.unbilled; delete b.paidInFull; delete b.stagePlan; delete b.stageIds; delete b.payPlan; delete b.payStages; delete b.dueNow; delete b.designIds; if (!tenancy.has('paymentSchedule')) delete b.stages; delete b.membershipId; delete b.memberDiscount; delete b.forms; // checklists only through /forms; notes only through /notes; repeats only through /repeat; service plans make their own
   if (col === 'jobs' && isMemberReq(req)) b = Object.fromEntries(Object.entries(b).filter(([k]) => MEMBER_JOB_FIELDS.includes(k)));
   if (col === 'staff') { // a new team member needs a name, an email and a mobile number
     const name = String(b.name || '').trim(); const email = String(b.email || '').trim(); const phone = String(b.phone || '').replace(/\D/g, '');
@@ -2978,7 +2978,7 @@ app.put('/api/:col/:id', (req, res, next) => {
   if (i < 0) return res.status(404).json({ error: 'Not found' });
   const protectedKeys = ['id', 'number', 'token', 'portalToken', 'createdAt', 'seriesId', 'repeat', 'membershipId', 'forms', 'siteVisitId']; // checklists change only through /forms; siteVisitId: set once, by Site visit → Create job
   let upd = { ...req.body }; protectedKeys.forEach((k) => delete upd[k]); delete upd.noteEntries; delete upd.timeStaffIds; // timeStaffIds: kept by the timesheet routes // notes change only through /notes
-  if (col === 'invoices') { delete upd.signedAt; delete upd.signedName; delete upd.signature; delete upd.lateFees; delete upd.jobIds; delete upd.stageIds; delete upd.payStages; delete upd.dueNow; }
+  if (col === 'invoices') { delete upd.signedAt; delete upd.signedName; delete upd.signature; delete upd.lateFees; delete upd.jobIds; delete upd.stageIds; delete upd.payStages; delete upd.dueNow; delete upd.designIds; }
   delete upd.stagePlan; if (!tenancy.has('paymentSchedule') && Array.isArray(upd.stages) && upd.stages.length) delete upd.stages; // a plan feature (removing a schedule always works) // signatures only through /signature; the late fees charged and a combined invoice's jobs stay
   (PAYMENT_FIELDS[col] || []).forEach((k) => delete upd[k]);
   if (col === 'invoices' && (upd.status === 'paid' || db.invoices[i].status === 'paid')) delete upd.status; // paid only by its payments
@@ -4598,6 +4598,7 @@ ${payStagesHtml(x)}
 ${on('showAccountBalance') && st !== 'paid' && account > 0 ? `<p class="muted" style="text-align:right">${tx('Account balance (all open invoices):')} <strong>${money(account)}</strong></p>` : ''}
 ${(() => { const next = st !== 'paid' && nextLateFee(inv); const v = next && { fee: esc(lateFeeText(db.company.lateFee)), date: esc(niceDate(addDaysYmd(next.on, -1))) };
   return next ? `<p class="muted" style="text-align:right">${next.n > 1 ? tx('Another late fee of {fee} is added if this invoice isn’t paid by {date}.', v) : tx('A late fee of {fee} is added if this invoice isn’t paid by {date}.', v)}</p>` : ''; })()}
+${designs.clientLinks(inv).map((d) => `<p><a href="${esc(d.url)}" target="_blank" rel="noopener"><strong>${tx('View the design')}</strong></a> <span class="muted">· ${esc(d.name)}</span></p>`).join('')}
 ${inv.notes ? `<p style="white-space:pre-wrap">${esc(inv.notes)}</p>` : ''}
 ${previewNote}${st === 'paid' ? `<p>${tx('Paid on {date}. Thank you!', { date: esc(niceDate(inv.paidAt)) })}</p>${reviewPrompt(inv, preview)}` : payOff(card + zelle) + (!card && !zelle ? `<p class="muted">${tx('Please contact {name} at {contact} to arrange payment.', { name: esc(db.company.name), contact: esc(db.company.phone || db.company.email) })}</p>` : '')}
 ${inv.disclaimer ? `<div style="margin:16px 0;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;white-space:pre-wrap" class="muted">${esc(inv.disclaimer)}</div>` : `<p class="muted">${esc(db.company.invoiceFooter)}</p>`}`, 'pay'));
@@ -7097,6 +7098,7 @@ app.delete('/api/equipment/:id/log/:lid', equipRoute((p, b, u) => equipment.delL
 const designs = require('./lib/design-center')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, iso, can, placeAddresses, placeOf, notify, renderEmail, sendEmail, pushTo, usersWhoCan, baseUrl, shortLink, inClientLang, tx, i18n, humanCheck, phoneTexts, poweredBy, esc });
 const designRoute = (fn, code = 200) => async (req, res) => { try { res.status(code).json(await fn(req, currentUser(req))); } catch (e) { if (!e.status) console.error('design center:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong', ...(e.status === 409 ? { stale: true } : {}) }); } };
 app.get('/api/designs', designRoute((req, u) => designs.list(u)));
+app.get('/api/designs/for', designRoute((req, u) => designs.forDoc(req.query, u))); // the designs on one job or invoice
 app.get('/api/designs/place', designRoute((req) => designs.place(req.query.address)));
 app.put('/api/designs/links', designRoute((req) => designs.link(req.body)));
 app.get('/api/designs/settings', designRoute(() => designs.settingsPage()));
@@ -7107,6 +7109,8 @@ app.post('/api/designs', designRoute((req, u) => designs.create(req.body || {}, 
 app.put('/api/designs/:id', designRoute((req, u) => designs.update(req.params.id, req.body || {}, u)));
 app.post('/api/designs/:id/copy', designRoute((req, u) => designs.copy(req.params.id, u), 201));
 app.post('/api/designs/:id/quote', designRoute((req, u) => designs.quote(req.params.id, u), 201));
+app.post('/api/designs/:id/job', designRoute((req, u) => designs.linkJob(req.params.id, req.body, u)));
+app.post('/api/designs/:id/invoice', designRoute((req, u) => designs.onInvoice(req.params.id, req.body, u)));
 app.delete('/api/designs/:id', designRoute((req, u) => designs.remove(req.params.id, u)));
 // sharing it with the client: a view-only link, sent by email or text, with comments when the switch is on
 app.post('/api/designs/:id/share', designRoute((req, u) => designs.share(req.params.id, req.body, u)));

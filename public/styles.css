@@ -3431,3 +3431,8 @@ body.p404-only #billingBar{display:none!important}
 @media (max-width:640px){.ps-row{flex-wrap:wrap}.ps-r{flex-basis:100%;padding-left:38px}.ps-ed{grid-template-columns:minmax(0,1fr) 32px;padding:12px 0;border-bottom:1px solid var(--line)}.ps-name{grid-column:1}.ps-x{grid-column:2;grid-row:1}.ps-val,.ps-rest{grid-column:1;grid-row:2;max-width:170px}.ps-ea{grid-column:1/-1;grid-row:2;justify-self:end}}
 .ps-late{color:#dc2626;font-weight:600}.ps-ed.ps-pay{grid-template-columns:minmax(0,1fr) 150px 150px 96px 32px}
 @media (max-width:640px){.ps-ed.ps-pay{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px}.ps-pay .ps-name{grid-column:1/3}.ps-pay .ps-x{grid-column:3}.ps-pay .ps-val,.ps-pay .ps-rest{grid-column:1;grid-row:2}.ps-pay .ps-d{grid-column:2/4;grid-row:2;min-width:0}.ps-pay .ps-ea{grid-row:3}}
+/* designs on jobs and invoices (design-links.js) */
+.dl-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left}.dl-card .dl-row:last-child{border-bottom:0;padding-bottom:0}
+.dl-a{display:flex;align-items:center;gap:12px;min-width:0;flex:1;color:inherit;text-decoration:none}.dl-a:hover strong,.dl-pick .dl-row:hover strong{text-decoration:underline}.dl-row .btn{flex:none}
+.dl-pic{display:grid;place-items:center;flex:none;width:72px;height:52px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface-2);color:var(--muted)}.dl-pic img{width:100%;height:100%;object-fit:cover}
+.dl-p{margin:12px 0 0;font-size:14px}.dl-pick{max-height:50vh;overflow:auto}.dl-pick .dl-row{justify-content:flex-start;cursor:pointer}

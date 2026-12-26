@@ -205,7 +205,8 @@ async function loadAll() {
   // time off (a plan feature): approved time off for the schedule and job warnings; requests waiting for whoever approves
   // each its own list, all asked for at once so a slow connection waits once, not six times
   const get = (on, path, none) => (on ? api('GET', path).catch(() => none) : none);
-  const [subs, changeOrders, equipment, unread, clock, T] = await Promise.all([
+  const [docDesigns, subs, changeOrders, equipment, unread, clock, T] = await Promise.all([
+    get(dlPath(), dlPath(), {}), // the designs on the job or invoice being opened (design-links.js)
     get(planHas('expenses') && !(me && me.collections && !me.collections.includes('expenses')), '/api/expenses/subcontractors', []), // subcontractors' emails and 1099 requests
     get(canDo('changeOrders'), '/api/change-orders', []), // change orders on jobs
     get(eqOn(), '/api/equipment', []), // what's installed at clients' properties (equipment.js)
@@ -213,7 +214,7 @@ async function loadAll() {
     get(planHas('timesheets'), '/api/time/status', null), // time tracking (a plan feature): whether this login is on the clock, for the job page's Clock in / Clock out
     get(planHas('timeOff'), '/api/time-off', null),
   ]);
-  Object.assign(out, { subs, changeOrders, equipment, clock, msgUnread: (unread || {}).n || 0, timeOff: [], timeOffWaiting: 0 });
+  Object.assign(out, { docDesigns, subs, changeOrders, equipment, clock, msgUnread: (unread || {}).n || 0, timeOff: [], timeOffWaiting: 0 });
   if (T) { out.timeOff = T.requests.filter((r) => r.status === 'approved'); out.timeOffWaiting = T.approver ? T.requests.filter((r) => r.status === 'pending' && !r.mine).length : 0; }
   return out;
 }
@@ -3557,7 +3558,7 @@ ${c.phone || c.email ? `<div class="vclient-c">${c.phone ? `<a href="tel:${esc(c
 ${pays.map((p) => vt(payLink(p.id, 'Payment collected', p.date, ` <span class="muted">· ${esc(payLabel(p.method))}${p.tip ? ` · plus ${money(p.tip)} tip` : ''}</span>`), '−' + money(p.amount))).join('')}
 ${!pays.length && d.status === 'paid' && d.paidAt ? vt(payLink('i-' + d.id, 'Paid', d.paidAt, d.paymentMethod ? ` <span class="muted">· ${esc(payLabel(d.paymentMethod))}</span>` : ''), '') : ''}
 ${vt('Invoice balance', money(invBalance(d)), 'strong')}${vt(`Account balance <span class="muted">(including this ${d.status === 'draft' ? 'draft' : 'invoice'})</span>`, money(others + invBalance(d)))}</div></div>
-${psInvoiceCard(d)}
+${psInvoiceCard(d)}${designInvoiceCard(d)}
 ${docCards('invoice', d)}</div>${docSide('invoice', d)}</div></div>`;
 }
 /* ===== phones: the quote and invoice pages work like an app. Tap a section to change it: a full-screen page
@@ -3963,7 +3964,7 @@ ${mTap(kind, d, 'details', `<span class="md-h">${q ? 'Quote' : 'Invoice'} #${esc
 <div class="md-acts">${acts.filter(Boolean).join('')}<button type="button" class="btn alt md-more" data-act="mMore" data-kind="${kind}" data-id="${d.id}" aria-label="More actions">⋯</button></div>
 <div class="md-tabs" role="tablist"><button type="button" role="tab" class="on" aria-selected="true" data-act="mTab" data-k="doc">${q ? 'Quote' : 'Invoice'}</button><button type="button" role="tab" aria-selected="false" data-act="mTab" data-k="notes">Notes</button></div>
 <div class="md-pane" data-pane="doc"><section class="md-block"><h2 class="md-sh">Product / Service</h2><div class="md-lh"><strong>Line items</strong><button type="button" class="md-plus" data-act="mEdit" data-kind="${kind}" data-id="${d.id}" data-sec="item" data-i="" aria-label="Add line item">${CHEV('M12 5v14M5 12h14')}</button></div>${items || '<p class="muted md-empty">No line items yet. Tap + to add one.</p>'}</section>
-${optSec}<section class="md-block md-totals">${totals}</section>${q ? psQuoteCard(d, true) : psInvoiceCard(d, true)}${q ? `<section class="md-block md-est">${estCard(d, true)}</section>${verCard(d)}` : ''}${paySec}${viewSec}
+${optSec}<section class="md-block md-totals">${totals}</section>${q ? psQuoteCard(d, true) : psInvoiceCard(d, true) + designInvoiceCard(d, true)}${q ? `<section class="md-block md-est">${estCard(d, true)}</section>${verCard(d)}` : ''}${paySec}${viewSec}
 ${mTextSec(kind, d, 'message', 'Client message', d.notes, 'Add a message for the client')}
 ${mTextSec(kind, d, 'terms', 'Contract / disclaimer', d.disclaimer, 'Add a contract or disclaimer')}</div>
 <div class="md-pane" data-pane="notes" hidden>${mNotesPane(kind, d, d.internalNotes ? mTextSec(kind, d, 'notes', 'Internal notes', d.internalNotes, '') : '')}</div>${q ? mPlaceCard(c, d) : ''}</div>`;
@@ -4614,7 +4615,7 @@ ${big}${acts.filter(Boolean).length ? `<div class="md-acts">${acts.filter(Boolea
 <section class="md-block md-visits"><div class="md-lh"><strong>Visits</strong>${edit && !jobLocked(j) && !j.seriesId ? `<button type="button" class="md-plus" data-act="mEdit" data-kind="job" data-id="${j.id}" data-sec="visit" aria-label="Add a visit">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>${j.date ? (hasVisits(j) ? visitRows(j, (inner, d) => `<a class="md-tap vrow" href="/jobs/visit?id=${j.id}&d=${d}" data-link>${inner}</a>`) : visitRows(j, (inner) => tap('visit', inner, 'vrow'))) : '<p class="muted md-empty">No visits yet.</p>'}</section>
 ${tap('team', `<span class="md-sh">Assigned team${ARROW}</span>${withClocked(team, 'job', j.id).length ? `<span class="md-team">${withClocked(team, 'job', j.id).map((s) => `<span>${avatarHtml(s, 28)}${esc(s.name)}${clockedFlag(s.id, 'job', j.id)}</span>`).join('')}</span>` : `<span class="md-text muted">${edit ? 'Assign team members' : 'No one assigned'}</span>`}`, 'md-sec')}
 ${textSec('instructions', 'Instructions', j.description, 'Add instructions for the team')}
-${mJobForms(j)}${equipCard(byId(D.clients, j.clientId), docProp(byId(D.clients, j.clientId) || {}, j), { job: j, phone: true })}
+${mJobForms(j)}${designJobCard(j, true)}${equipCard(byId(D.clients, j.clientId), docProp(byId(D.clients, j.clientId) || {}, j), { job: j, phone: true })}
 ${prices ? `<section class="md-block"><h2 class="md-sh">Product / Service</h2><div class="md-lh"><strong>Line items</strong>${edit ? `<button type="button" class="md-plus" data-act="mEdit" data-kind="job" data-id="${j.id}" data-sec="item" data-i="" aria-label="Add line item">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>${items || '<p class="muted md-empty">No line items yet.</p>'}</section>
 ${totals ? `<section class="md-block md-totals">${totals}</section>` : ''}` : ''}
 ${woCard(j, true)}${coCard(j, true)}${subCard(j, true)}
@@ -5445,7 +5446,7 @@ ${canDo('jobs.prices') ? `<div class="qcard"><div class="qcard-h"><h2>Product / 
 ${j.repeat ? `<dt>Repeats</dt><dd><span>${repeatLine(j)}</span></dd>` : ''}
 <dt>Team</dt><dd>${withClocked(team, 'job', j.id).length ? `<span class="vteam">${withClocked(team, 'job', j.id).map((t) => `<span>${avatarHtml(t, 24)}${esc(t.name)}${clockedFlag(t.id, 'job', j.id)}</span>`).join('')}</span>` : none('Nobody assigned yet')}</dd>
 <dt>Instructions</dt><dd>${j.description ? `<p class="vtext">${esc(j.description)}</p>` : none('None')}</dd></dl></div>
-${woCard(j)}${coCard(j)}${subCard(j)}${jobFormsCard(j)}${equipCard(c, docProp(c, j), { job: j })}${j.signature ? sigCard(j) : ''}${psJobCard(j)}${jobBilling(j, jobInvoices(j))}</div>
+${woCard(j)}${coCard(j)}${subCard(j)}${jobFormsCard(j)}${designJobCard(j)}${equipCard(c, docProp(c, j), { job: j })}${j.signature ? sigCard(j) : ''}${psJobCard(j)}${jobBilling(j, jobInvoices(j))}</div>
 <aside class="qside">${textCard('job', j, 'notes', 'Internal Notes', j.internalNotes, 'No internal notes. Clients never see these.')}${noteFilesCard('job', j)}</aside></div></div>`;
 }
 // the Billing card (job form and job page): the job's invoices, and Create invoice

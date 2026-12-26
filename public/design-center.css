@@ -6,6 +6,8 @@
 .dcl-a{display:flex;justify-content:space-between;align-items:center;padding:6px 10px 10px 16px;min-height:44px}
 .dcl-0{text-align:center;padding:56px 24px;color:var(--muted)}.dcl-0 h2{color:var(--text);font-size:20px;margin:14px 0 6px}.dcl-0 p{max-width:480px;margin:0 auto 20px;line-height:1.5}
 
+.dc-jobs{margin:2px 0 4px;font-size:13px;color:var(--muted)}.dc-jobs a{color:inherit;text-decoration:underline}.dcl-l{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
 /* the drawing page fills the window under the top bar */
 #main:has(>.dc){padding:0}#main:has(>.dc)>.beta-bar{margin:10px 14px}body:has(.dc) #chat-root{display:none}
 .dc{position:relative;display:flex;flex-direction:column;height:calc(100vh - 60px);min-height:420px;background:var(--card);-webkit-user-select:none;user-select:none}
