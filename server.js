@@ -135,6 +135,7 @@ function migrate() {
   if (!Array.isArray(db.roles)) db.roles = rolesLib.defaults(); // team roles (Settings → Roles & Permissions) start as Manager and Technician
   if (!db.coPerm) { for (const r of db.roles) if (['manager', 'technician'].includes(r.id) && !(r.perms || []).includes('changeOrders')) r.perms = [...(r.perms || []), 'changeOrders']; db.coPerm = true; } // Change orders (Nov 20, 2026): the starting roles get it once; owners can take it off
   if (!db.designPerm) { for (const r of db.roles) if (['manager', 'technician'].includes(r.id) && !(r.perms || []).includes('designs')) r.perms = [...(r.perms || []), 'designs']; db.designPerm = true; } // Design Center (Dec 22, 2026): the starting roles get it once; owners can take it off
+  if (!db.equipmentPerm) { for (const r of db.roles) if (['manager', 'technician'].includes(r.id) && !(r.perms || []).includes('equipment')) r.perms = [...(r.perms || []), 'equipment']; db.equipmentPerm = true; } // Client equipment (Dec 26, 2026): the starting roles get it once; owners can take it off
   [...db.quotes, ...db.invoices].forEach(computeTotals); // cost/markup fields, deposit amount
   // the first client importer stored the company as a "Company: …" line in notes; move it to the company field
   db.clients.forEach((c) => {
@@ -6409,6 +6410,15 @@ const REPORTS = {
       columns: [{ k: 'client', l: 'Client' }, { k: 'name', l: 'Property' }, { k: 'street', l: 'Street' }, { k: 'city', l: 'City' }, { k: 'state', l: 'State' }, { k: 'zip', l: 'ZIP' }, { k: 'contacts', l: 'Contacts', t: 'num' }, { k: 'jobs', l: 'Jobs', t: 'num', sum: 1 }],
       note: 'Every client property. A client without properties shows their address.' };
   },
+  equipment() {
+    const today = localNow().date; const in90 = addDaysYmd(today, 90); const rows = equipment.list().filter((x) => x.status !== 'removed').map((x) => {
+      const c = findClient(x.clientId) || {}; const p = (Array.isArray(c.properties) ? c.properties : []).find((y) => y.id === x.propertyId);
+      return { client: c.name || 'Deleted client', 'client$': c.id ? clientLink(c.id) : '', address: p ? [p.street1, p.city].filter(Boolean).join(', ') : x.propertyId === 'p0' ? c.address || '' : '', name: x.name, location: x.location, make: x.make, model: x.model, serial: x.serial, installed: x.installDate, warranty: x.warrantyEnd, serviced: x.log.reduce((m, e) => (e.date > m ? e.date : m), '') }; });
+    rows.sort((a, b) => (a.warranty || '9').localeCompare(b.warranty || '9') || a.client.localeCompare(b.client));
+    return { rows, stats: [['Equipment', rows.length], ['Under warranty', rows.filter((r) => r.warranty >= today).length], ['Warranty ends in 90 days', rows.filter((r) => r.warranty >= today && r.warranty <= in90).length]],
+      columns: [{ k: 'name', l: 'Equipment' }, { k: 'client', l: 'Client' }, { k: 'address', l: 'Property' }, { k: 'location', l: 'Location' }, { k: 'make', l: 'Make' }, { k: 'model', l: 'Model' }, { k: 'serial', l: 'Serial number' }, { k: 'installed', l: 'Installed', t: 'date' }, { k: 'warranty', l: 'Warranty ends', t: 'date' }, { k: 'serviced', l: 'Last service', t: 'date' }],
+      note: 'Equipment at your clients’ properties, with the warranties that end soonest first. Removed equipment isn’t listed.' };
+  },
   reengage() {
     const today = iso(new Date()); const yearAgo = iso(new Date(Date.now() - 365 * 864e5)); const paid = paidByClient();
     const rows = db.clients.map((c) => { const J = db.jobs.filter((j) => j.clientId === c.id); const done = J.filter((j) => j.status === 'completed').sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -6522,7 +6532,12 @@ app.post('/api/clients/merge', (req, res) => {
   const props = (c) => (Array.isArray(c.properties) ? c.properties : String(c.address || '').trim() ? [{ id: c.id === keep.id ? 'p0' : uid(), name: '', street1: c.address.trim(), street2: '', city: '', state: '', zip: '', country: '', contacts: [] }] : []);
   const addrOf = (p) => [p.street1, p.street2, p.city, [p.state, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ').toLowerCase();
   keep.properties = props(keep);
-  for (const o of others) for (const p of props(o)) if (!keep.properties.some((k) => addrOf(k) === addrOf(p))) keep.properties.push({ ...p, id: keep.properties.some((k) => k.id === p.id) ? uid() : p.id });
+  const moved = new Map(); // where each merged property went, for the equipment at it
+  for (const o of others) for (const p of props(o)) {
+    let to = keep.properties.find((k) => addrOf(k) === addrOf(p)); if (!to) { to = { ...p, id: keep.properties.some((k) => k.id === p.id) ? uid() : p.id }; keep.properties.push(to); }
+    moved.set(`${o.id}|${Array.isArray(o.properties) ? p.id : 'p0'}`, to.id);
+  }
+  equipment.merged(ids, keep.id, moved);
   keep.contacts = [...(keep.contacts || []), ...others.flatMap((o) => o.contacts || [])];
   for (const o of others) {
     for (const k of ['email', 'phone', 'address', 'company']) if (!keep[k] && o[k]) keep[k] = o[k];
@@ -7002,6 +7017,20 @@ app.post('/p/rental/:token/sign', rentalPage((req, res, r) => {
   rentals.tell(r, 'signed'); res.redirect(`/p/rental/${r.token}?done=signed`);
 }));
 app.post('/p/rental/:token/decline', rentalPage((req, res, r) => { rentals.decline(r); res.redirect(`/p/rental/${r.token}`); }));
+
+// Client equipment (lib/equipment.js): what's installed at each property
+const equipment = require('./lib/equipment')({ db, save, uid, token, uploadDir, findClient, can, today: () => localNow().date });
+const equipRoute = (fn, code = 200) => (req, res) => { try { res.status(code).json(fn(req.params, req.body || {}, currentUser(req))); } catch (e) { if (!e.status) console.error('equipment:', e.message); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong' }); } };
+app.get('/api/equipment', equipRoute(() => equipment.list()));
+app.get('/api/equipment/from-design/:did', equipRoute((p) => equipment.design(p.did)));
+app.post('/api/equipment/from-design/:did', equipRoute((p, b, u) => equipment.addDesign(p.did, b, u), 201));
+app.post('/api/equipment', equipRoute((p, b, u) => equipment.create(b, u), 201));
+app.put('/api/equipment/:id', equipRoute((p, b, u) => equipment.update(p.id, b, u)));
+app.delete('/api/equipment/:id', equipRoute((p, b, u) => equipment.remove(p.id, u)));
+app.post('/api/equipment/:id/photos', equipRoute((p, b, u) => equipment.addPhoto(p.id, b, u), 201));
+app.delete('/api/equipment/:id/photos/:pid', equipRoute((p) => equipment.delPhoto(p.id, p.pid)));
+app.post('/api/equipment/:id/log', equipRoute((p, b, u) => equipment.addLog(p.id, b, u), 201));
+app.delete('/api/equipment/:id/log/:lid', equipRoute((p, b, u) => equipment.delLog(p.id, p.lid, u)));
 
 // Design Center (lib/design-center.js): equipment placed on a blueprint or map, and a draft quote from it
 const designs = require('./lib/design-center')({ db, save, uid, token, tenancy, uploadDir, findClient, computeTotals, nextNumber, iso, can, placeAddresses, placeOf, notify, renderEmail, sendEmail, pushTo, usersWhoCan, baseUrl, shortLink, inClientLang, tx, i18n, humanCheck, phoneTexts, poweredBy, esc });

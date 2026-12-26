@@ -205,6 +205,7 @@ async function loadAll() {
   // time off (a plan feature): approved time off for the schedule and job warnings; requests waiting for whoever approves
   out.subs = planHas('expenses') && !(me && me.collections && !me.collections.includes('expenses')) ? await api('GET', '/api/expenses/subcontractors').catch(() => []) : []; // subcontractors' emails and 1099 requests
   out.changeOrders = canDo('changeOrders') ? await api('GET', '/api/change-orders').catch(() => []) : []; // change orders on jobs
+  out.equipment = eqOn() ? await api('GET', '/api/equipment').catch(() => []) : []; // what's installed at clients' properties (equipment.js)
   out.timeOff = []; out.timeOffWaiting = 0;
   out.msgUnread = planHas('sms') && canDo('messages') && msgsOn() ? ((await api('GET', '/api/messages/unread').catch(() => null)) || {}).n || 0 : 0; // client texts nobody has opened yet (Messages)
   // time tracking (a plan feature): whether this login is on the clock, for the job page's Clock in / Clock out
@@ -2486,7 +2487,7 @@ ${edit ? `<button type="button" class="icon-btn cv-ib pp-edit" data-act="propEdi
 <section class="cv-card cv-contacts"><div class="cv-cbar">${PI.cal}<span><strong>Property schedule</strong> – ${sched.length ? 'Visits and tasks at this property' : 'Scheduled items will appear here'}</span>
 <details class="menu cv-create"><summary class="link-btn">Add</summary><div class="menu-list"><button type="button" class="mi need-jobs-edit" data-act="propTask" ${at}${canCal() ? '' : ' hidden'}>${PI.task}Task</button><button type="button" class="mi need-clients-edit" data-act="propRequest" ${at}>${PI.request}Request</button></div></details></div>
 ${sched.length ? `<div class="pp-sched">${schedTable(sched)}</div>` : ''}</section>
-${contactsCard(c, p, edit)}</div>`;
+${equipCard(c, p)}${contactsCard(c, p, edit)}</div>`;
     $$('[data-ppf]', main).forEach((s) => s.addEventListener('change', (e) => { ppState[e.target.dataset.ppf] = e.target.value; PAGES['/clients/property'].render(main); }));
     $$('tr[data-href]', main).forEach((r) => r.addEventListener('click', (e) => { if (!e.target.closest('a, button')) navigate(r.dataset.href); }));
   },
@@ -2563,7 +2564,7 @@ PAGES['/clients/view'] = {
 ${propList.map((p) => `<tr class="crow" data-href="/clients/property?client=${c.id}&id=${encodeURIComponent(p.id)}"><td><strong>${esc([p.street1, p.street2].filter(Boolean).join(', '))}</strong>${p.name || sameAddr(propAddr(p), c.address) ? `<div class="muted">${esc([p.name, sameAddr(propAddr(p), c.address) ? 'Billing address' : ''].filter(Boolean).join(' · '))}</div>` : ''}</td><td>${esc(p.city)}</td><td>${esc(p.state)}</td><td>${esc(p.zip)}</td>
 <td class="actions"><a class="icon-btn cv-ib" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(propAddr(p))}" target="_blank" rel="noopener" title="Show on map" aria-label="Show on map">${CI.pin}</a>${edit ? `<button type="button" class="icon-btn cv-ib" data-act="propEdit" data-client="${c.id}" data-id="${esc(p.id)}" title="Edit property" aria-label="Edit property">${CI.edit}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="5" class="empty">${props.length ? 'No properties match your search' : 'No properties yet'}</td></tr>`}</table></div>`,
     `<div class="cv-acts">${props.length > 1 ? `<input type="search" class="cv-search" id="cvPropQ" placeholder="Search properties" value="${esc(v.propQ)}">` : ''}${edit ? plus('propEdit', 'New property', ` data-client="${c.id}"`) : ''}</div>`, 'cvs-properties')}
-${contactsCard(c, null, edit)}
+${equipCard(c, null)}${contactsCard(c, null, edit)}
 ${card('Work overview', `<div class="cv-filters">${props.length > 1 ? `<label class="pill">Property${sel('prop', [['', 'All'], ...props.map((p) => [p.id, esc(p.name || p.street1)])])}</label>` : ''}${workChips(v, sel)}</div>${workTable(work, props.length > 1)}`,
   canCreateWork() ? createMenu(`<summary class="cv-plus" aria-label="Create" title="Create">${CI.plus}</summary>`) : '', 'cvs-work')}
 ${planHas('invoices') ? card('Billing', `<div class="tablewrap"><table class="cv-t"><tr><th>Item</th><th>Applied to</th><th>Date</th><th class="r">Amount</th></tr>${bill.map((b) => `<tr>${b.html}</tr>`).join('') || '<tr><td colspan="4" class="empty">No invoices or payments yet</td></tr>'}
@@ -2622,6 +2623,7 @@ function mobileClientPage(c, { reqs, msgs, balance, edit, props }) {
   const STAR = mcvStar();
   const client = `<section class="mcv-sec">${head(esc(c.name), edit ? `<button type="button" class="mcv-add" data-act="cvmClient" aria-label="Edit client">${ARROW}</button>` : '')}${c.company && c.company !== c.name ? kv('Company', esc(c.company)) : ''}${c.role ? kv('Role', esc(c.role)) : ''}${kv('Lead source', esc(c.leadSource || ((c.tags || []).includes('Online booking') ? 'Online booking' : '')))}${kv('Payment terms', esc((TERMS.find(([k]) => k === c.paymentTerms) || [, 'Company default (Due upon receipt)'])[1]))}</section>
 <section class="mcv-sec">${head('Properties', edit ? `<button type="button" class="mcv-add" data-act="propEdit" data-client="${c.id}" aria-label="New property">${CHEV('M12 5v14M5 12h14')}</button>` : '')}${billingFirst[0] ? mcvProp(c, billingFirst[0]) : '<p class="muted mcv-none">No properties yet</p>'}${props.length > 1 ? `<button type="button" class="mcv-all" data-act="cvPropsAll" data-id="${c.id}">View All</button>` : ''}</section>
+${equipCard(c, null, { phone: true })}
 <section class="mcv-sec">${head('Billing address', toEdit)}<div>${c.address ? esc(c.address) : '<span class="muted">No billing address</span>'}</div></section>
 <section class="mcv-sec">${head('Contact details', edit ? `<button type="button" class="mcv-add" data-act="cvmContact" aria-label="Edit contact details">${ARROW}</button>` : '')}${phones.map((p) => kv(esc(p.type || 'Phone'), `<a href="tel:${esc(p.number)}">${esc(p.number)}</a>`)).join('')}${mails.map((m) => kv(esc(m.type || 'Email'), `<a href="mailto:${esc(m.address)}">${esc(m.address)}</a>${mails.length > 1 && m.primary ? STAR : ''}`)).join('')}${(c.contacts || []).map((x) => kv(esc(x.role || 'Contact'), [esc(x.name), x.phone ? `<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : '', x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : ''].filter(Boolean).join('<br>'))).join('')}${!phones.length && !mails.length && !(c.contacts || []).length ? '<p class="muted mcv-none">No contact details yet</p>' : ''}</section>
 ${msgs ? `<section class="mcv-sec">${head('Communication')}${msgs.slice(0, 10).map((n) => `<button type="button" class="mcv-msg" data-act="viewNotif" data-id="${n.id}"><span class="mcv-mt"><strong>${esc(n.to || c.name)}</strong><span>${esc(fmtDate(String(n.at).slice(0, 10)))}</span></span><span class="muted">${esc(n.direction === 'in' ? 'Texted: ' + n.body : n.subject || n.kind)}</span></button>`).join('') || '<p class="muted mcv-none">No emails or texts yet</p>'}</section>` : ''}`;
@@ -2739,7 +2741,7 @@ A.cvMerge = () => {
   });
 };
 // Customize view: which cards the profile shows, remembered in this browser
-const CV_SECTIONS = [['properties', 'Properties'], ['contacts', 'Contacts'], ['work', 'Work overview'], ['billing', 'Billing'], ['schedule', 'Client schedule'], ['overview', 'Overview'], ['tags', 'Tags'], ['last', 'Last communication'], ['notes', 'Notes']];
+const CV_SECTIONS = [['properties', 'Properties'], ['equipment', 'Equipment'], ['contacts', 'Contacts'], ['work', 'Work overview'], ['billing', 'Billing'], ['schedule', 'Client schedule'], ['overview', 'Overview'], ['tags', 'Tags'], ['last', 'Last communication'], ['notes', 'Notes']];
 const cvHidden = () => { try { return JSON.parse(localStorage.getItem('clientViewHidden')) || []; } catch (e) { return []; } };
 A.cvCustomize = () => {
   const hidden = cvHidden();
@@ -4603,7 +4605,7 @@ ${big}${acts.filter(Boolean).length ? `<div class="md-acts">${acts.filter(Boolea
 <section class="md-block md-visits"><div class="md-lh"><strong>Visits</strong>${edit && !jobLocked(j) && !j.seriesId ? `<button type="button" class="md-plus" data-act="mEdit" data-kind="job" data-id="${j.id}" data-sec="visit" aria-label="Add a visit">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>${j.date ? (hasVisits(j) ? visitRows(j, (inner, d) => `<a class="md-tap vrow" href="/jobs/visit?id=${j.id}&d=${d}" data-link>${inner}</a>`) : visitRows(j, (inner) => tap('visit', inner, 'vrow'))) : '<p class="muted md-empty">No visits yet.</p>'}</section>
 ${tap('team', `<span class="md-sh">Assigned team${ARROW}</span>${withClocked(team, 'job', j.id).length ? `<span class="md-team">${withClocked(team, 'job', j.id).map((s) => `<span>${avatarHtml(s, 28)}${esc(s.name)}${clockedFlag(s.id, 'job', j.id)}</span>`).join('')}</span>` : `<span class="md-text muted">${edit ? 'Assign team members' : 'No one assigned'}</span>`}`, 'md-sec')}
 ${textSec('instructions', 'Instructions', j.description, 'Add instructions for the team')}
-${mJobForms(j)}
+${mJobForms(j)}${equipCard(byId(D.clients, j.clientId), docProp(byId(D.clients, j.clientId) || {}, j), { job: j, phone: true })}
 ${prices ? `<section class="md-block"><h2 class="md-sh">Product / Service</h2><div class="md-lh"><strong>Line items</strong>${edit ? `<button type="button" class="md-plus" data-act="mEdit" data-kind="job" data-id="${j.id}" data-sec="item" data-i="" aria-label="Add line item">${CHEV('M12 5v14M5 12h14')}</button>` : ''}</div>${items || '<p class="muted md-empty">No line items yet.</p>'}</section>
 ${totals ? `<section class="md-block md-totals">${totals}</section>` : ''}` : ''}
 ${woCard(j, true)}${coCard(j, true)}${subCard(j, true)}
@@ -5434,7 +5436,7 @@ ${canDo('jobs.prices') ? `<div class="qcard"><div class="qcard-h"><h2>Product / 
 ${j.repeat ? `<dt>Repeats</dt><dd><span>${repeatLine(j)}</span></dd>` : ''}
 <dt>Team</dt><dd>${withClocked(team, 'job', j.id).length ? `<span class="vteam">${withClocked(team, 'job', j.id).map((t) => `<span>${avatarHtml(t, 24)}${esc(t.name)}${clockedFlag(t.id, 'job', j.id)}</span>`).join('')}</span>` : none('Nobody assigned yet')}</dd>
 <dt>Instructions</dt><dd>${j.description ? `<p class="vtext">${esc(j.description)}</p>` : none('None')}</dd></dl></div>
-${woCard(j)}${coCard(j)}${subCard(j)}${jobFormsCard(j)}${j.signature ? sigCard(j) : ''}${jobBilling(j, jobInvoices(j))}</div>
+${woCard(j)}${coCard(j)}${subCard(j)}${jobFormsCard(j)}${equipCard(c, docProp(c, j), { job: j })}${j.signature ? sigCard(j) : ''}${jobBilling(j, jobInvoices(j))}</div>
 <aside class="qside">${textCard('job', j, 'notes', 'Internal Notes', j.internalNotes, 'No internal notes. Clients never see these.')}${noteFilesCard('job', j)}</aside></div></div>`;
 }
 // the Billing card (job form and job page): the job's invoices, and Create invoice

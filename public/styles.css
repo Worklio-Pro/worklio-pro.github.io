@@ -3410,3 +3410,14 @@ body.p404-only #billingBar{display:none!important}
 .howto-li{display:flex;gap:10px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font:inherit;text-align:left;cursor:pointer}.howto-li:hover{border-color:var(--link)}
 .howto-li img{width:84px;aspect-ratio:16/9;object-fit:cover;border-radius:5px}.howto-li span{display:flex;flex-direction:column}
 @media (max-width:640px){.howto-tile,.howto-btn{display:none}}
+/* client equipment (public/equipment.js) */
+.eq-card .eq-row:last-child{border-bottom:0;padding-bottom:0}.eq-off .co-l{opacity:.6}.eq-more{margin-top:10px}
+.eq-plan{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface-2);border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+.eq-form{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.eq-form .eq-w{grid-column:1/-1}.eq-badge{margin-bottom:12px}
+.eq-view h4{margin:20px 0 10px;font-size:15px}.eq-photos{display:flex;flex-wrap:wrap;gap:10px}.eq-photos>span{position:relative}.eq-photos img{display:block;width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.eq-photos button{position:absolute;top:-8px;right:-8px;width:24px;height:24px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--text);line-height:1;cursor:pointer}
+.eq-add{display:flex;align-items:center;justify-content:center;width:84px;height:84px;margin:0;border:1px dashed var(--line);border-radius:8px;color:var(--link);font-size:14px;cursor:pointer}
+.eq-log>div{display:flex;gap:8px;margin-top:8px}.eq-log input{width:auto;flex:1;max-width:180px}.eq-entry{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}.eq-entry:last-child{border-bottom:0}.eq-entry .vtext{margin-top:4px}
+.eq-kinds{margin:12px 0 16px;border:1px solid var(--line);border-radius:10px}.eq-kinds label{display:flex;align-items:center;gap:10px;margin:0;padding:10px 12px;border-bottom:1px solid var(--line)}.eq-kinds label:last-child{border-bottom:0}.eq-kinds input{width:auto;margin:0}.eq-kinds span{flex:1}
+.cv[data-hide~=equipment] .cvs-equipment{display:none}
+@media (max-width:600px){.eq-form{grid-template-columns:1fr}}
