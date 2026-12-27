@@ -162,7 +162,7 @@ function dcMarkup(f, u, show, cache, sel) {
     const [name, c0, dash] = dcSet(s); const c = lift(c0); const w = (run ? 2.5 : 5) + (has(s.id) ? 2 : 0); const m = dcMid(s.auto && dcLen(s.pts.slice(0, 2)) > 40 * u ? s.pts.slice(0, 2) : s.pts); const len = dcFt(dcLen(s.pts) * f.ft);
     const all = run ? same.get(s.pts.join(' ')) : [s]; const many = all.length > 1; const nth = all.indexOf(s); let by = ''; const picked = many && all.some((x) => has(x.id));
     if (many) { const a = s.pts[0]; const b = s.pts[s.pts.length - 1]; const off = (nth - (all.length - 1) / 2) * Math.min(4.5, 27 / all.length) * u; by = ` transform="translate(${off} ${(b[0] - a[0]) * (b[1] - a[1]) > 0 ? -off : off})"`; }
-    if (show.labels && many && !picked) { if (!nth) tags.push(`<g ${id(s, 'runs')}>${text(m[0], m[1] + (dark ? 4 : -7) * u, `${all.length} × ${!dark && all.every((x) => x.k === s.k) ? name + ' · ' : ''}${len}`, dark ? 10.5 : 11.5, c)}</g>`); } else if (show.labels && (many ? has(s.id) : run || has(s.id))) tags.push(`<g ${id(s, run ? 'runs' : 'walls')}>${text(m[0], m[1] + (dark ? 4 : -7) * u, dark && run && !s.label && !has(s.id) ? len : `${s.label || name} · ${len}`, dark ? 10.5 : 11.5, c)}</g>`);
+    if (show.labels && many && !picked) { if (!nth) tags.push(`<g ${id(s, 'runs')}>${text(m[0], m[1] + (dark ? 4 : -7) * u, `${all.length} × ${!dark && all.every((x) => x.k === s.k) ? name + ' · ' : ''}${len}`, dark ? 10.5 : 11.5, c)}</g>`); } else if (show.labels && (many ? has(s.id) : run || has(s.id))) tags.push(`<g ${id(s, run ? 'runs' : 'walls')}>${text(m[0], m[1] + (run && has(s.id) ? -20 : dark ? 4 : -7) * u, dark && run && !s.label && !has(s.id) ? len : `${s.label || name} · ${len}`, dark ? 10.5 : 11.5, c)}</g>`);
     o.push(`<g ${id(s, run ? 'runs' : 'walls')}${by}><path d="${line(s)}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${16 * u}" pointer-events="stroke"/>${dark && run ? `<path d="${line(s)}" fill="none" stroke="${c}" stroke-opacity=".2" stroke-width="${(w + 6) * u}" stroke-linecap="round" stroke-linejoin="round"/>` : ''}<path d="${line(s)}" fill="none" stroke="${c}" stroke-width="${w * u}" stroke-linecap="${run ? 'round' : 'square'}" stroke-linejoin="round"${run && dash ? ` stroke-dasharray="${8 * u} ${6 * u}"` : ''}/></g>`);
   }
   o.push(...tags);
@@ -344,8 +344,13 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
   const tag = (x, y, t, u) => `<g transform="translate(${x} ${y}) scale(${u})" pointer-events="none"><rect x="${-t.length * 3.8 - 8}" y="-12" width="${t.length * 7.6 + 16}" height="24" rx="6" fill="#0f172a"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">${esc(t)}</text></g>`;
   const turns = (i) => { const o = dcKind(i.k).o; return !!((o.cov && (i.f ?? o.cov.f) < 360) || (o.size && !o.round)); };
   const rotAt = (i, u) => { const S = dcKind(i.k).o.size; const r = S ? Math.max(20 * u, (i.sh ?? S[1]) / F().ft / 2) + 24 * u : 44 * u; const a = ((i.a || 0) - 90) * Math.PI / 180; return [i.x + Math.cos(a) * r, i.y + Math.sin(a) * r]; };
+  const MAX_CORNERS = 200; // as many points as a line is saved with (MAX_PTS in lib/design-center.js)
   function overlay(f, u) {
     const o = []; const one = E.sel.size === 1 && E.tool === 'select' ? [...E.sel][0] : ''; const s = one && shape(one); const i = one && item(one);
+    if (s && s.t === 'run' && s.pts.length < MAX_CORNERS) s.pts.slice(1).forEach((b, n) => { // between two corners: drag it to add one there
+      const a = s.pts[n]; if (dcLen([a, b]) * E.z < (coarse ? 70 : 44)) return; const x = (a[0] + b[0]) / 2; const y = (a[1] + b[1]) / 2; const r = (coarse ? 9 : 6) * u; const h = r * 0.5;
+      o.push(`<g data-mid="${n}" class="grab"><title>Drag to add a corner point</title><circle cx="${x}" cy="${y}" r="${r + 5 * u}" fill="#000" fill-opacity="0"/><circle cx="${x}" cy="${y}" r="${r}" fill="#2563eb" stroke="#fff" stroke-width="${1.5 * u}"/><path d="M${x - h} ${y}H${x + h}M${x} ${y - h}V${y + h}" stroke="#fff" stroke-width="${1.5 * u}"/></g>`);
+    });
     if (s) s.pts.forEach((p, n) => o.push(dot(p, u, `data-v="${n}" class="grab"`, coarse ? 9 : 5.5)));
     if (i && turns(i)) { const p = rotAt(i, u); o.push(`<path d="M${i.x} ${i.y}L${p[0]} ${p[1]}" stroke="#2563eb" stroke-width="${1.5 * u}" stroke-dasharray="${4 * u} ${3 * u}" pointer-events="none"/>${dot(p, u, 'data-rot="1" class="grab"', coarse ? 10 : 7)}`); }
     for (const g of E.guide || []) o.push(`<path d="${g[0] === 'x' ? `M${g[1]} 0V${f.h}` : `M0 ${g[1]}H${f.w}`}" stroke="#db2777" stroke-width="${u}" stroke-dasharray="${4 * u} ${4 * u}" pointer-events="none"/>`);
@@ -436,8 +441,8 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
     const pin = E.tool === 'select' && !e.button && e.target.closest('[data-c]'); if (pin) { g = null; return DO.comments(null, pin.dataset.c); }
     if (E.tool === 'room' && !E.pts.length && !e.button && !E.space) { g = { ...base, m: 'rect', p: snapPt(p, e) }; return; }
     if (E.tool !== 'select' || e.button === 1 || E.space) { g = { ...base, m: 'pan', tap: e.button === 0 && !E.space && E.tool !== 'select' }; return; }
-    const h = e.target.closest('[data-rot],[data-v]'); const hit = e.target.closest('[data-i],[data-s]');
-    if (h) { const id = [...E.sel][0]; g = h.dataset.rot ? { ...base, m: 'rot', i: item(id) } : { ...base, m: 'vert', s: shape(id), n: +h.dataset.v }; return; }
+    const h = e.target.closest('[data-rot],[data-v],[data-mid]'); const hit = e.target.closest('[data-i],[data-s]');
+    if (h) { const id = [...E.sel][0]; g = h.dataset.rot ? { ...base, m: 'rot', i: item(id) } : h.dataset.mid ? { ...base, m: 'vert', s: shape(id), n: +h.dataset.mid + 1, add: true } : { ...base, m: 'vert', s: shape(id), n: +h.dataset.v }; return; }
     if (!hit) { g = e.shiftKey ? { ...base, m: 'box' } : { ...base, m: 'pan', clear: true }; return; }
     const id = hit.dataset.i || hit.dataset.s;
     if (e.shiftKey) { if (!E.sel.delete(id)) E.sel.add(id); g = null; panelDraw(); return paint(); }
@@ -461,11 +466,13 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
     if (!F()) return; if (ptr.has(e.pointerId)) ptr.set(e.pointerId, e); const p = at(e);
     if (g && g.m === 'pinch') { if (ptr.size < 2) return; const n = pair(); const r = svg.getBoundingClientRect(); E.tx += n.x - g.x; E.ty += n.y - g.y; if (g.d) zoom(n.d / g.d, n.x - r.left, n.y - r.top); Object.assign(g, n); return; }
     if (!g) { if (E.tool !== 'select') { E.cur = E.tool === 'place' ? p : snapPt(p, e); paint(); } return; }
-    if (!g.moved) { if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < (e.pointerType === 'touch' ? 8 : 4)) return; g.moved = true; if (['move', 'rot', 'vert'].includes(g.m)) { mark(); g.undo = true; } }
+    if (!g.moved) { if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < (e.pointerType === 'touch' ? 8 : 4)) return; g.moved = true; if (['move', 'rot', 'vert'].includes(g.m)) { mark(); g.undo = true; if (g.add) g.s.pts.splice(g.n, 0, r1(p)); } }
     if (g.m === 'pan') { E.tx = g.tx + e.clientX - g.sx; E.ty = g.ty + e.clientY - g.sy; }
     else if (g.m === 'move') moveSel(p[0] - g.p[0], p[1] - g.p[1], e.altKey);
     else if (g.m === 'rot') { const st = e.shiftKey ? 45 : 5; const a = Math.round((Math.atan2(p[1] - g.i.y, p[0] - g.i.x) * 180 / Math.PI + 90) / st) * st; g.i.a = ((a % 360) + 360) % 360; }
-    else if (g.m === 'vert') { let q = p; let bd = 10 / E.z; delete g.s.auto; if (!g.n) delete g.s.from; else if (g.n === g.s.pts.length - 1) delete g.s.to; for (const s of F().shapes) if (s !== g.s) for (const v of s.pts) { const l = dcLen([v, p]); if (l < bd) { bd = l; q = v; } } g.s.pts[g.n] = r1(q); }
+    else if (g.m === 'vert') { let q = p; let bd = 10 / E.z; delete g.s.auto; if (!g.n) delete g.s.from; else if (g.n === g.s.pts.length - 1) delete g.s.to; for (const s of F().shapes) if (s !== g.s) for (const v of s.pts) { const l = dcLen([v, p]); if (l < bd) { bd = l; q = v; } }
+      if (q === p && g.s.t === 'run' && !e.altKey) { q = [...p]; for (const v of [g.s.pts[g.n - 1], g.s.pts[g.n + 1]]) if (v) for (const x of [0, 1]) if (Math.abs(v[x] - p[x]) < 7 / E.z) q[x] = v[x]; } // square with the corners next to it
+      g.s.pts[g.n] = r1(q); }
     else if (g.m === 'box') E.box = [g.p, p]; else if (g.m === 'rect') E.box = [g.p, snapPt(p, e)];
     paint();
   });
@@ -477,9 +484,17 @@ ${ib('full', DC_IC.full, 'Full screen', 'dc-fs')}</span></div>
     if (box) { const [a, b] = box; const inn = (x, y) => x >= Math.min(a[0], b[0]) && x <= Math.max(a[0], b[0]) && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1]); for (const x of reach()) if (x.pts ? x.pts.every((q) => inn(q[0], q[1])) : inn(x.x, x.y)) E.sel.add(x.id); panelDraw(); }
     paint();
   };
+  // double-click a cable to add a corner point there, or a corner point to take it out
+  svg.addEventListener('dblclick', (e) => {
+    if (!F() || E.tool !== 'select') return; const el = document.elementFromPoint(e.clientX, e.clientY); const h = el && el.closest('[data-v],[data-mid]'); const c = el && el.closest('[data-s]'); const s = shape(h ? [...E.sel][0] : c ? c.dataset.s : ''); if (!s || s.t !== 'run') return; const P = s.pts;
+    if (h && h.dataset.v) { const n = +h.dataset.v; if (!n || n >= P.length - 1) return; mark(); delete s.auto; P.splice(n, 1); return changed(true); }
+    if (P.length >= MAX_CORNERS) return; const p = at(e); let best = null;
+    for (let n = 1; n < P.length; n++) { const [a, b] = [P[n - 1], P[n]]; const l = dcLen([a, b]); const k = l ? Math.min(1, Math.max(0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (l * l))) : 0; const q = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; const far = dcLen([p, q]); if (!best || far < best.far) best = { n, q, far }; }
+    if (P.some((v) => dcLen([v, best.q]) * E.z < 8)) return; mark(); delete s.auto; P.splice(best.n, 0, r1(best.q)); E.sel = new Set([s.id]); changed(true);
+  });
   svg.addEventListener('dblclick', (e) => { // anywhere in a room: straight to its name. Not right after drawing one, when its name is already open
     if (!F() || E.tool !== 'select' || e.shiftKey || !E.show.rooms || E.lock.rooms || side.contains(document.activeElement)) return;
-    const t = document.elementFromPoint(e.clientX, e.clientY); const hit = t && t.closest('[data-i],[data-s],[data-c],[data-rot],[data-v]'); const p = at(e);
+    const t = document.elementFromPoint(e.clientX, e.clientY); const hit = t && t.closest('[data-i],[data-s],[data-c],[data-rot],[data-v],[data-mid]'); const p = at(e);
     const s = hit ? shape(hit.dataset.s) : F().shapes.filter((x) => x.t === 'room' && DE.inRoom([x], p[0], p[1])).sort((a, b) => dcArea(a.pts) - dcArea(b.pts))[0]; if (s && s.t === 'room') { TOG.name(s.id); treeDraw(); paint(); }
   });
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
@@ -775,6 +790,7 @@ ${other.length ? `<h3 class="dc-r3">Panels, keypads and sirens</h3><div class="d
     const T = dcTypes(s.t); const f = F(); const o = [head({ wall: 'Wall', run: 'Cable or run', area: 'Area', room: 'Room' }[s.t])];
     if (s.t === 'room') { const n = gear(f).filter((i) => roomOf(f, i) === s.label).length; return o.join('') + `<label>Name<input data-p="label" maxlength="80" value="${esc(s.label || '')}"></label><dl class="dc-ft"><div><dt>Size</dt><dd>${Math.round(dcArea(s.pts) * f.ft * f.ft).toLocaleString('en-US')} sq ft</dd></div><div><dt>Equipment</dt><dd>${n}</dd></div></dl><p class="muted">Equipment inside this outline is listed under it, here and on the quote.</p>${acts}`; }
     o.push(`<p class="dc-big">${s.t === 'area' ? `${Math.ceil(dcArea(s.pts) * f.ft * f.ft - 0.05).toLocaleString('en-US')} sq ft` : dcFt(dcLen(s.pts) * f.ft)}</p><label>Type<select data-sk="1">${dcOn(s.t, s.k).map(([k, v]) => `<option value="${k}" ${k === s.k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select></label>`);
+    if (s.t === 'run') o.push(`<section><h4>Route</h4><p class="muted">${coarse ? 'Drag a + on the cable to add a corner point.' : 'Drag a + on the cable, or double-click the cable, to add a corner point. Double-click a corner point to remove it.'}</p>${!s.auto && (s.pts.length > 2 || (s.from && s.to)) ? `<button type="button" class="btn alt sm" data-dc="reroute">${s.from && s.to ? 'Reset the route' : 'Remove corner points'}</button>` : ''}</section>`);
     if (s.t !== 'wall') { o.push(`<label>Label<input data-p="label" maxlength="80" value="${esc(s.label || '')}" placeholder="${esc(T[s.k][0])}"></label>`); if (d.catalog.length) o.push(`<label>On quotes, use this price list item (priced per ${s.t === 'run' ? 'foot' : 'square foot'})${priceSel(`${s.t}/${s.k}`)}</label>`); }
     return o.join('') + acts;
   }
@@ -923,6 +939,7 @@ ${s ? `<input class="dc-url" readonly aria-label="Link" value="${esc(s.url)}"><p
       const W = wiresOf([...E.sel][0]); const s = W[W.length - 1]; if (!s || W.length >= MAX_WIRES) return; mark(); const n = { ...s, id: dcId(), pts: s.pts.map((q) => [...q]) }; delete n.port; delete n.label; F().shapes.splice(F().shapes.indexOf(s) + 1, 0, n); changed(true);
       const b = $('[data-dc=addwire]', side); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); }
     },
+    reroute: () => { const s = shape([...E.sel][0]); if (!s) return; mark(); if (s.from && s.to) s.auto = true; else s.pts = [s.pts[0], s.pts[s.pts.length - 1]]; changed(true); },
     unwire: (b) => { const s = shape(b.dataset.w); if (!s) return; mark(); F().shapes.splice(F().shapes.indexOf(s), 1); changed(true); },
     openrack: () => { E.rk = [...E.sel][0]; setView('rack'); }, keys: shortcuts, csv, wireall: () => { const h = item([...E.sel][0]); if (!h) return; mark(); const L = loose(h); for (const i of L) wire(i, h.id); if (!E.show.runs) { E.show.runs = true; keepShow(); } changed(true); toast(`${L.length} device${L.length === 1 ? '' : 's'} connected`); },
     undo: () => step(E.undo, E.redo), redo: () => step(E.redo, E.undo), in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, full, del, dup, details, quote, equip, floor: floorMenu, png: () => exp(false), print: () => (E.view !== 'plan' ? printView() : d.free ? window.dcFree.up('print') : exp(true)),
