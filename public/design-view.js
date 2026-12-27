@@ -12,19 +12,24 @@ function toast(msg, err) { const t = document.createElement('div'); t.className 
 document.addEventListener('DOMContentLoaded', () => {
   const V = window.DCV; const T = (k) => V.words[k] || k; DE = window.DesignEquipment.apply(V.settings); dcE = { d: V }; company.name = V.company;
   const main = $('#main'); const touch = matchMedia('(pointer:coarse)').matches; const show = { ...DE.DEFAULTS.show, ...(V.show || {}) }; const cache = { m: new Map() };
-  const E = { fi: 0, z: 1, tx: 0, ty: 0, open: '', adding: '', spot: null, reply: '', text: {} }; // adding: '' | 'spot' (choosing where) | 'form'
+  const E = { fi: 0, z: 1, tx: 0, ty: 0, open: '', adding: '', spot: null, reply: '', text: {}, racks: false }; // adding: '' | 'spot' (choosing where) | 'form'
   let me = ''; try { me = localStorage.getItem('dcvName') || ''; } catch (e) { /* private window */ }
   let hc = ''; let real = ''; fetch('/api/hc').then((r) => r.json()).then((r) => { hc = r.t; }).catch(() => {}); // the spam check (lib/human-check.js): the page's stamp, and that a person is here
   for (const n of ['pointerdown', 'keydown', 'input']) addEventListener(n, (e) => { if (e.isTrusted) real = '1'; }, true);
   const zb = (k, ic, l) => `<button type="button" data-v="${k}" title="${esc(T(l))}" aria-label="${esc(T(l))}">${svgIcon(DC_IC[ic], 17)}</button>`;
-  main.innerHTML = `<div class="dc-cv"><svg class="dc-svg" tabindex="0" role="img" aria-label="${esc(V.name)}"><g class="vp"><g class="bg"></g><g class="wd"></g><g class="ov"></g></g></svg><nav class="dc-fl" ${V.floors.length < 2 ? 'hidden' : ''}></nav><div class="dc-tip" role="status" hidden></div>
+  main.innerHTML = `<div class="dc-cv"><svg class="dc-svg" tabindex="0" role="img" aria-label="${esc(V.name)}"><g class="vp"><g class="bg"></g><g class="wd"></g><g class="ov"></g></g></svg><nav class="dc-fl"></nav><div class="dc-tip" role="status" hidden></div><div class="dc-vw" hidden></div>
 <label class="dcv-cov"><input type="checkbox" ${show.cover ? 'checked' : ''}>${esc(T('Coverage'))}</label><div class="dc-zm">${zb('in', 'plus', 'Zoom in')}${zb('out', 'minus', 'Zoom out')}${zb('fit', 'fit', 'Fit the plan')}</div></div><aside class="dcv-side"></aside>`;
+  // the racks, when the business shows them: only the ones with something in them or connected to them
+  const K = dcRacks(V, T); const racks = V.rack ? V.floors.flatMap((f) => f.items.filter((i) => i.k === 'rack' && (K.boxOf(i).units.length || K.holds(f, i).length)).map((r) => ({ f, r }))) : [];
+  const rackHtml = ({ f, r }) => `<h2>${esc(r.label || T('Rack layout'))}</h2><p class="muted">${esc([DE.inRoom(f.shapes, r.x, r.y), V.floors.length > 1 && f.name].filter(Boolean).join(' · '))}</p><div class="dc-r2"><div class="dc-rw">${K.rackSvg(f, r)}</div><div class="dc-rp">${K.rackList(f, K.boxOf(r), K.patchPorts(f, r))}</div></div>${K.holds(f, r).length ? `<h3 class="dc-r3">${esc(T('Ports'))}</h3>${K.rackPorts(f, r)}` : ''}`;
+  const vw = $('.dc-vw', main); vw.innerHTML = racks.length ? `<div class="dc-vi">${racks.map((x) => `<section class="dcv-rk">${rackHtml(x)}</section>`).join('')}</div>` : '';
+  const showRacks = (on) => { if (E.racks === on) return; E.racks = on; vw.hidden = !on; if (on) { E.adding = ''; E.spot = null; } floors(); panel(); };
   const svg = $('.dc-svg', main); const vp = $('.vp', svg); const side = $('.dcv-side', main); const tip = $('.dc-tip', main); const F = () => V.floors[E.fi];
   $('.dcv-cov', main).hidden = !V.floors.some((f) => f.items.some((i) => !i.hide && dcKind(i.k).o.cov));
 
   if (V.save) { // the business lets them keep a copy: this plan as a picture, or every plan printed
     const box = document.createElement('div'); box.className = 'dcv-save'; box.innerHTML = [['png', 'Download picture'], ['print', 'Print or save as PDF']].map(([k, l]) => `<button type="button" class="btn alt" data-k="${k}">${esc(T(l))}</button>`).join(''); $('.dcv-top').appendChild(box);
-    box.addEventListener('click', async (e) => { const b = e.target.closest('[data-k]'); if (!b) return; b.disabled = true; try { await dcExport({ d: V, fi: E.fi, show }, b.dataset.k === 'print'); } catch (x) { toast(x.message, true); } b.disabled = false; });
+    box.addEventListener('click', async (e) => { const b = e.target.closest('[data-k]'); if (!b) return; b.disabled = true; try { await dcExport({ d: V, fi: E.fi, show, racks: racks.map(rackHtml) }, b.dataset.k === 'print'); } catch (x) { toast(x.message, true); } b.disabled = false; });
   }
 
   let raf = 0; let bgKey = -1; const paint = () => { if (!raf) raf = requestAnimationFrame(draw); };
@@ -36,8 +41,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function fit() { const f = F(); const r = svg.getBoundingClientRect(); if (!r.width) return; const p = r.width < 600 ? 14 : 40; E.z = Math.min((r.width - 2 * p) / f.w, (r.height - 2 * p - 50) / f.h); E.tx = (r.width - f.w * E.z) / 2; E.ty = (r.height - f.h * E.z) / 2; E.fitted = [E.z, E.tx, E.ty].join(); paint(); }
   const zoom = (k, cx, cy) => { const r = svg.getBoundingClientRect(); cx ??= r.width / 2; cy ??= r.height / 2; const z = Math.min(12, Math.max(0.03, E.z * k)); E.tx = cx - (cx - E.tx) * (z / E.z); E.ty = cy - (cy - E.ty) * (z / E.z); E.z = z; paint(); };
-  const floors = () => { $('.dc-fl', main).innerHTML = V.floors.map((f, i) => `<button type="button" class="${i === E.fi ? 'on' : ''}" data-f="${i}">${esc(f.name)}</button>`).join(''); };
-  const goFloor = (i) => { if (i === E.fi || !V.floors[i]) return; E.fi = i; E.spot = null; if (E.adding === 'form') E.adding = 'spot'; floors(); fit(); panel(); };
+  const floors = () => { const n = $('.dc-fl', main); n.hidden = V.floors.length + (racks.length ? 1 : 0) < 2; n.innerHTML = V.floors.map((f, i) => `<button type="button" class="${i === E.fi && !E.racks ? 'on' : ''}" data-f="${i}">${esc(f.name)}</button>`).join('') + (racks.length ? `<button type="button" class="${E.racks ? 'on' : ''}" data-f="rack">${esc(T('Rack layout'))}</button>` : ''); };
+  const goFloor = (i) => { showRacks(false); if (i === E.fi || !V.floors[i]) return; E.fi = i; E.spot = null; if (E.adding === 'form') E.adding = 'spot'; floors(); fit(); panel(); };
 
   /* the side: comments, then what's on this plan */
   const say = (c) => `<p class="dcc-m"><strong>${esc(c.name)}</strong><time>${esc(new Date(c.at).toLocaleDateString(V.locale, { month: 'short', day: 'numeric' }))}</time></p><p class="dcc-t">${esc(c.text)}</p>`;
@@ -52,15 +57,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const write = () => { const t = $('form textarea', side); if (!t) return; const n = $('form [name=name]', side); (n.value ? t : n).focus({ preventScroll: true }); t.closest('form').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   function openC(id) { // show a comment, and its spot
-    E.open = E.open === id ? '' : id; const c = byId(V.comments, id); if (E.open && c && c.floor) { const i = V.floors.findIndex((f) => f.id === c.floor); if (i !== E.fi) goFloor(i); if (V.floors[i]) { const r = svg.getBoundingClientRect(); const x = c.x * E.z + E.tx; const y = c.y * E.z + E.ty; if (x < 30 || y < 40 || x > r.width - 30 || y > r.height - 30) { E.tx += r.width / 2 - x; E.ty += r.height / 2 - y; } } }
+    E.open = E.open === id ? '' : id; const c = byId(V.comments, id); if (E.open && c) showRacks(false); if (E.open && c && c.floor) { const i = V.floors.findIndex((f) => f.id === c.floor); if (i !== E.fi) goFloor(i); if (V.floors[i]) { const r = svg.getBoundingClientRect(); const x = c.x * E.z + E.tx; const y = c.y * E.z + E.ty; if (x < 30 || y < 40 || x > r.width - 30 || y > r.height - 30) { E.tx += r.width / 2 - x; E.ty += r.height / 2 - y; } } }
     panel();
   }
   const DO = {
-    in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, add() { E.adding = 'spot'; E.reply = ''; E.open = ''; E.spot = null; panel(); if (innerWidth <= 900) $('.dc-cv', main).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
+    in: () => zoom(1.3), out: () => zoom(1 / 1.3), fit, add() { showRacks(false); E.adding = 'spot'; E.reply = ''; E.open = ''; E.spot = null; panel(); if (innerWidth <= 900) $('.dc-cv', main).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
     whole() { E.adding = 'form'; E.spot = null; panel(); write(); }, cancel() { E.adding = ''; E.spot = null; E.reply = ''; panel(); }, reply(b) { E.reply = b.closest('[data-c]').dataset.c; E.adding = ''; E.spot = null; panel(); write(); },
   };
   main.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-v]'); if (b) return DO[b.dataset.v](b); const f = e.target.closest('[data-f]'); if (f) return goFloor(+f.dataset.f);
+    const b = e.target.closest('[data-v]'); if (b) return DO[b.dataset.v](b); const f = e.target.closest('[data-f]'); if (f) return f.dataset.f === 'rack' ? showRacks(true) : goFloor(+f.dataset.f);
     const c = e.target.closest('.dcc [data-c]'); if (c && !e.target.closest('form')) openC(c.dataset.c);
   });
   $('.dcv-cov input', main).addEventListener('change', (e) => { show.cover = e.target.checked; paint(); });
