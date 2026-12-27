@@ -1011,8 +1011,8 @@ async function dcMap(d, add) {
 
 /* ----- a picture of the plan with a title and its equipment underneath: downloaded, or every plan printed ----- */
 function dcSheetRows(f, hid = {}) {
-  const T = new Map(); const row = (key, n, c, u) => { if (!T.has(key)) T.set(key, { n, c, u, q: 0, l: [] }); return T.get(key); };
-  for (const i of f.items) { if (i.k === 'note' || hid[dcKind(i.k).g]) continue; const pin = i.k === 'pin'; const r = row(pin ? 'pin:' + i.label : i.k, pin ? i.label || 'Other equipment' : dcKind(i.k).name, dcColor(i.k), ''); r.q++; r.pin = pin; if (!pin && i.label) r.l.push(i.label); }
+  const T = new Map(); const row = (key, n, c, u) => { if (!T.has(key)) T.set(key, { n, c, u, q: 0 }); return T.get(key); };
+  for (const i of f.items) { if (i.k === 'note' || hid[dcKind(i.k).g]) continue; const pin = i.k === 'pin'; const r = row(pin ? 'pin:' + i.label : i.k, pin ? i.label || 'Other equipment' : dcKind(i.k).name, dcColor(i.k), ''); r.q++; }
   for (const s of f.shapes) if (dcSold(s)) row(s.t + s.k, dcSet(s)[0], dcSet(s)[1], s.t === 'run' ? 'ft' : 'sq ft').q += s.t === 'run' ? dcLen(s.pts) * f.ft : dcArea(s.pts) * f.ft * f.ft;
   return [...T.values()];
 }
@@ -1020,27 +1020,21 @@ const dcSay = (E, k) => (E.d.words && E.d.words[k]) || k; // in the client's lan
 async function dcSheet(E, f) {
   const k = Math.min(2, 2400 / Math.max(f.w, f.h)); const W = Math.round(f.w * k); const H = Math.round(f.h * k); const u = Math.max(W, H) / 1300; const free = E.d.free; const rows = free ? [] : dcSheetRows(f, E.show.hid);
   let x = dcCanvas(1, 1)[1]; const font = (s, b) => { x.font = `${b ? 700 : 400} ${s * u}px ${DC_FONT}`; }; const clip = (t, w) => { if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
-  // the table under the plan: side by side in two halves when there's room. Every name is listed, on as many lines as it takes
-  const cols = W > 1000 * u && rows.length > 4 ? 2 : 1; const cw = W / cols; const tw = cw - 40 * u; const cQ = 100 * u; const cN = cQ + Math.min(230 * u, (tw - cQ) * 0.45); const LH = 18 * u; const top = 74 * u;
-  const qty = (r) => (r.u ? `${Math.ceil(r.q - 0.05).toLocaleString('en-US')} ${r.u}` : String(r.q)); const kind = (r) => (r.pin ? dcSay(E, 'Other equipment') : r.n); font(14);
-  for (const r of rows) {
-    const names = r.pin ? (r.n === 'Other equipment' ? [] : [r.n]) : r.l; r.lines = []; let line = '';
-    names.forEach((nm, i) => { const last = i === names.length - 1; for (const wd of (nm + (last ? '' : ',')).split(/\s+/).filter(Boolean)) { const more = line ? line + ' ' + wd : wd; if (!line || x.measureText(more).width <= tw - cN) line = more; else { r.lines.push(line); line = wd; } } });
-    if (line) r.lines.push(line); r.lines = (r.lines.length ? r.lines : ['–']).map((l) => clip(l, tw - cN)); r.h = r.lines.length * LH + 8 * u;
-  }
-  const parts = [[], []]; const all = rows.reduce((n, r) => n + r.h, 0); let sum = 0; for (const r of rows) { parts[cols === 2 && sum >= all / 2 ? 1 : 0].push(r); sum += r.h; } if (!parts[1].length) parts.pop();
-  const foot = rows.length ? Math.max(...parts.map((q) => q.reduce((n, r) => n + r.h, 0))) + 64 * u : (free ? 40 : 20) * u; const made = dcCanvas(W, Math.ceil(top + H + foot)); const c = made[0]; x = made[1]; if (!rows.length) parts.length = 0;
+  // the table under the plan: how many of each kind, side by side in two halves when there's room
+  const cols = W > 1000 * u && rows.length > 4 ? 2 : 1; const cw = W / cols; const tw = cw - 40 * u; const cQ = 100 * u; const RH = 26 * u; const top = 74 * u;
+  const qty = (r) => (r.u ? `${Math.ceil(r.q - 0.05).toLocaleString('en-US')} ${r.u}` : String(r.q)); const half = Math.ceil(rows.length / cols); const parts = rows.length ? [rows.slice(0, half), rows.slice(half)].filter((q) => q.length) : [];
+  const foot = rows.length ? half * RH + 64 * u : (free ? 40 : 20) * u; const made = dcCanvas(W, Math.ceil(top + H + foot)); const c = made[0]; x = made[1];
   const cl = E.d.clientId && byId(D.clients, E.d.clientId); x.fillStyle = '#0f172a'; font(24, 1); x.fillText(clip(E.d.name + (E.d.floors.length > 1 ? ` · ${f.name}` : ''), W * 0.62), 20 * u, 34 * u);
   font(14); x.fillStyle = '#475569'; x.fillText(clip([cl && cl.name, E.d.address].filter(Boolean).join(' · '), W * 0.62), 20 * u, 57 * u);
   x.textAlign = 'right'; x.fillText(clip(company.name || '', W * 0.32), W - 20 * u, 34 * u); x.fillText(f.scaled ? dcSay(E, 'Plan is {width} wide').replace('{width}', dcFt(f.w * f.ft)) : dcSay(E, 'Not to scale'), W - 20 * u, 57 * u); x.textAlign = 'left';
   if (f.bg) x.drawImage(await dcImg(f.bg), 0, top, W, H);
   const s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${f.w} ${f.h}">${f.bg ? '' : dcGrid(f, 'g')}${dcMarkup(f, u / k, E.show, { m: new Map() }, null)}</svg>`; x.drawImage(await dcImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s)), 0, top, W, H);
-  parts.forEach((part, n) => { // the equipment table: how many, what it is, and the name of each one
-    const x0 = n * cw + 20 * u; let y = top + H + 34 * u; font(12, 1); x.fillStyle = '#64748b'; for (const [l, at] of [['Qty', 0], ['Equipment type', cQ], ['Equipment name', cN]]) x.fillText(dcSay(E, l), x0 + at, y);
+  parts.forEach((part, n) => { // the equipment table
+    const x0 = n * cw + 20 * u; let y = top + H + 34 * u; font(12, 1); x.fillStyle = '#64748b'; for (const [l, at] of [['Qty', 0], ['Equipment type', cQ]]) x.fillText(dcSay(E, l), x0 + at, y);
     y += 10 * u; x.strokeStyle = '#cbd5e1'; x.lineWidth = u; const rule = () => { x.beginPath(); x.moveTo(x0, y); x.lineTo(x0 + tw, y); x.stroke(); }; rule();
     for (const r of part) {
       const b = y + 18 * u; x.fillStyle = r.c; x.beginPath(); x.arc(x0 + 5 * u, b - 5 * u, 5 * u, 0, 7); x.fill(); x.fillStyle = '#0f172a'; font(14, 1); x.fillText(clip(qty(r), cQ - 26 * u), x0 + 18 * u, b);
-      font(14); x.fillText(clip(kind(r), cN - cQ - 12 * u), x0 + cQ, b); r.lines.forEach((l, i) => x.fillText(l, x0 + cN, b + i * LH)); y += r.h; rule();
+      font(14); x.fillText(clip(r.n, tw - cQ), x0 + cQ, b); y += RH; rule();
     }
   });
   if (free) { font(14); x.fillStyle = '#475569'; x.fillText(`Made with ${window.dcFree.product} · ${window.dcFree.site}`, 20 * u, top + H + 26 * u); }
