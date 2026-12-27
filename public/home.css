@@ -686,3 +686,33 @@ body.hv2{background-color:var(--card);background-image:var(--hv-dust);background
 .dm-next-card:focus-visible{outline:3px solid #f59e0b;outline-offset:3px}
 @media (max-width:860px){.dm-next{grid-template-columns:1fr;max-width:520px;gap:26px}.dm-next-card{display:grid;grid-template-columns:84px 1fr;column-gap:14px;align-items:start}.dm-next-card svg{grid-row:1/span 4;width:84px;margin:0}}
 @media (prefers-reduced-motion:reduce){.dm-next-card,.dm-next-card svg{transition:none}.dm-next-card:hover svg{transform:none}}
+
+/* Design Center showcase (home, lib/design-tool.js showcase()): the workspace on a blueprint, with tabs, and the client's phone in front. The same colors in light and dark mode */
+.dcs{background-color:#123a5c;color:#dbe7f3;padding:76px 0 60px;scroll-margin-top:64px;
+  background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:120px 120px,120px 120px,24px 24px,24px 24px}
+.dcs-top{display:grid;grid-template-columns:1.1fr 1fr;gap:20px 56px;align-items:end;margin-bottom:36px}
+.dcs .h-kicker{color:#fcd34d}
+.hv2 .dcs h2:not(#_){font-family:var(--hv-head);font-weight:800;font-size:clamp(36px,4.6vw,58px);line-height:1;margin:14px 0 0;color:#fff}
+.dcs-top p{margin:0 0 20px;font-size:18px;line-height:1.55}
+.dcs .h-ctas{align-items:center;gap:12px 22px}.dcs .h-ctas .btn{background:#fcd34d;color:#1e293b;border-color:#fcd34d}.dcs .h-ctas .btn:hover{background:#fde68a}
+.dcs-more{color:#fff;font-weight:700;text-underline-offset:4px}
+.dcs-tabs{display:flex;gap:6px}.dcs-tabs[hidden]{display:none}
+.dcs-tabs button{padding:12px 22px;min-height:46px;border:0;border-radius:6px 6px 0 0;background:rgba(255,255,255,.1);color:#dbe7f3;font:700 16px/1.2 inherit;font-family:inherit;cursor:pointer}
+.dcs-tabs button:hover{background:rgba(255,255,255,.18)}.dcs-tabs button[aria-selected=true]{background:#23292d;color:#fff;box-shadow:inset 0 3px 0 #fcd34d}
+.dcs button:focus-visible,.dcs a:focus-visible{outline:3px solid #fcd34d;outline-offset:2px}
+.dcs-stage{position:relative}
+.dcs-view{margin:0}.dcs-view[hidden]{display:none}
+.dcs-view img{display:block;width:100%;height:auto;border-radius:0 6px 6px 6px;border:6px solid #23292d;box-shadow:0 30px 60px -20px rgba(0,0,0,.6)}
+.dcs-view figcaption{margin:22px 0 0 250px;max-width:680px;min-height:3.2em;font-size:17px;line-height:1.6;color:#fff}
+.dcs-client{position:absolute;left:-22px;bottom:-14px;width:212px}
+.dcs-client .f-phone{width:auto;padding:7px;border-radius:30px;transform:rotate(-3deg)}.dcs-client .f-phone img{border-radius:24px}
+.hv2 .dcs-client .h-note{margin:12px 0 0;text-align:center;color:#fcd34d;font-size:17px}
+.dcs-fine{margin:30px 0 0 250px;font-size:14px;color:#b6c8da}
+.h-newline{margin:18px 0 0;font-size:15.5px;line-height:1.5}.h-newline b{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:4px;background:#fcd34d;color:#1e293b;font-size:13px}.h-newline a{color:var(--text);font-weight:600;text-underline-offset:3px}
+@media (max-width:960px){.dcs{padding:56px 0 44px}.dcs-top{grid-template-columns:1fr}.dcs-client{width:150px;left:-6px}.dcs-view figcaption,.dcs-fine{margin-left:170px}}
+@media (max-width:640px){.dcs-tabs button{flex:1;padding:12px 6px}.dcs-view img{border-width:3px}.dcs-view figcaption,.dcs-fine{margin-left:0}.dcs-view figcaption{min-height:0;margin-top:16px}
+  .dcs-client{position:static;display:flex;align-items:center;gap:18px;width:auto;margin-top:26px}.dcs-client .f-phone{flex:none;width:150px}}
+/* a one-line Design Center link with its picture (pricing, Good / Better / Best, Snap to quote) */
+.dc-strip{display:grid;grid-template-columns:230px 1fr auto;align-items:center;gap:16px 28px;padding:20px 24px;border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:6px;background:var(--tint);color:var(--text);text-decoration:none}
+.dc-strip img{display:block;width:100%;height:auto;border-radius:4px}.dc-strip b{display:block;font-size:22px;line-height:1.2;margin:8px 0 6px}.dc-strip span span{line-height:1.5}.dc-strip span span:not(.h-kicker){color:var(--muted)}
+@media (max-width:860px){.dc-strip{grid-template-columns:1fr}.dc-strip img{max-width:420px}.dc-strip .btn{justify-self:start}}

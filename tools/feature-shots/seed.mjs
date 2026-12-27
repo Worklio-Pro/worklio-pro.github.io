@@ -129,17 +129,26 @@ db.campaigns = [
 db.jobs.find((j) => j.clientId === cl('Danielle Price').id && j.title === 'Mulch installation').createdAt = at(-8);
 db.jobs.find((j) => j.clientId === cl('Kevin Walsh').id && j.title === 'Lawn aeration').createdAt = at(-7);
 
-// a design (Design Center): a dental office's cameras, Wi-Fi and front desk on a blank grid. Positions are in feet, 31.25 plan pixels each
+// a design (Design Center): a dental office's cameras, Wi-Fi and front desk on a blank grid, cabled back to a rack. Positions are in feet, 31.25 plan pixels each
+const gear = [['g1', 'Dome camera, installed', 285, 'dome'], ['g2', 'Bullet camera, installed', 310, 'bullet'], ['g3', 'Access point, installed', 340, 'ap'], ['g4', 'Card reader, installed', 425, 'reader'], ['g5', 'Network drop', 95, 'computer'], ['g6', 'Wall rack', 480, 'rack'],
+  ['g7', 'Network cable', 1.45, 'run/cat6'], ['g8', '24-port patch panel', 165, 'rack/patch'], ['g9', '24-port switch', 690, 'switch'], ['g13', 'Gateway', 380, 'router'], ['g10', '16-channel recorder', 890, 'nvr'], ['g11', 'Battery backup', 260, 'rack/ups'], ['g12', 'POS network drop', 95, 'pos']];
+db.services.push(...gear.map(([id, name, price]) => ({ id, name, description: '', price, cost: Math.round(price * 0.6 * 100) / 100, unit: id === 'g7' ? 'ft' : 'each', category: 'Low voltage' })));
+db.designLinks = Object.fromEntries(gear.map(([id, , , k]) => [k, id]));
 const px = (v) => Math.round(v * 31.25 * 10) / 10; let dn = 0; const did = () => 'dsgn' + String(++dn).padStart(3, '0');
 const it = (k, x, y, label, extra = {}) => ({ id: did(), k, x: px(x), y: px(y), a: 0, label, ...extra });
-const sh = (t, k, pts) => ({ id: did(), t, k, pts: pts.map((p) => p.map(px)) });
-const office = { id: did(), name: 'Office', src: 'blank', bg: '', w: 2000, h: 1313, credit: '', ft: 1 / 31.25, scaled: true,
-  items: [it('ap', 13, 30, 'AP 1', { hide: true }), it('ap', 44, 21, 'AP 2', { r: 24 }), it('dome', 23, 5, 'CAM 1', { a: 215, r: 28, f: 80 }), it('dome', 59, 21, 'CAM 2', { a: 270, r: 32, f: 60 }), it('bullet', 3, 37, 'CAM 3', { a: 0, r: 28, f: 30 }),
-    it('pos', 17, 15, 'POS 1'), it('computer', 17, 20, 'PC 1'), it('computer', 30, 10, 'PC 2'), it('computer', 42, 10, 'PC 3'), it('computer', 54, 10, 'PC 4'), it('rack', 57, 33, 'RK 1'), it('nvr', 52, 33, 'NVR 1'), it('reader', 25.5, 26, 'CR 1')],
-  shapes: [sh('wall', 'brick', [[4, 12], [4, 4], [60, 4], [60, 38], [4, 38], [4, 30]]), sh('wall', 'glass', [[4, 12], [4, 30]]), sh('wall', 'drywall', [[24, 4], [24, 18], [32, 18]]), sh('wall', 'drywall', [[24, 38], [24, 24], [46, 24]]),
-    sh('wall', 'drywall', [[36, 4], [36, 18], [44, 18]]), sh('wall', 'drywall', [[48, 4], [48, 18], [56, 18]]), sh('wall', 'drywall', [[46, 38], [46, 24]]), sh('wall', 'drywall', [[51, 24], [60, 24]]),
-    sh('run', 'cat6', [[57, 33], [57, 22], [44, 22], [13, 22], [13, 30]])] };
-db.designs = [{ id: 'design01', name: 'Cameras and Wi-Fi', clientId: cl('Delgado Dental').id, address: cl('Delgado Dental').address, rev: 1, createdAt: at(-2), updatedAt: at(-1), createdById: '', updatedBy: 'Alex Morgan', floors: JSON.stringify([office]) }];
+const sh = (t, k, pts, extra = {}) => ({ id: did(), t, k, pts: pts.map((p) => p.map(px)), ...extra });
+const box = (name, x1, y1, x2, y2) => sh('room', 'room', [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], { label: name });
+const rack = it('rack', 57, 35, 'RK 1');
+const wired = [it('dome', 23, 5, 'CAM 1', { a: 215, r: 28, f: 80 }), it('dome', 59, 21, 'CAM 2', { a: 270, r: 34, f: 50 }), it('bullet', 3, 37, 'CAM 3', { a: 20, r: 24, f: 45 }), it('dome', 45, 37, 'CAM 4', { a: 315, r: 24, f: 85 }),
+  it('ap', 13, 29, 'AP 1', { r: 20 }), it('ap', 41, 21, 'AP 2', { r: 24 }), it('pos', 20, 13, 'POS 1'), it('computer', 20, 17.5, 'PC 1'), it('computer', 30, 7, 'PC 2'), it('computer', 42, 7, 'PC 3'), it('computer', 54, 7, 'PC 4'), it('reader', 25.5, 27, 'CR 1')];
+rack.rack = { size: 12, units: [['patch', 1, 12, 'Patch panel', { p: 24 }], ['switch', 1, 11, 'PoE switch', { p: 24 }], ['router', 1, 10, 'Gateway'], ['nvr', 2, 7, 'Camera recorder'], ['ups', 2, 1, 'Battery backup']].map(([k, u, unit, n, more = {}]) => ({ id: did(), k, u, at: unit, n, ...more })) };
+const office = { id: did(), name: 'Office', src: 'blank', bg: '', w: 2000, h: 1313, credit: '', ft: 1 / 31.25, scaled: true, items: [...wired, rack],
+  shapes: [box('Reception', 4, 4, 24, 38), box('Exam 1', 24, 4, 36, 18), box('Exam 2', 36, 4, 48, 18), box('Exam 3', 48, 4, 60, 18), box('Staff room', 24, 24, 46, 38), box('IT closet', 51, 24, 60, 38),
+    sh('wall', 'brick', [[4, 12], [4, 4], [60, 4], [60, 38], [4, 38], [4, 30]]), sh('wall', 'glass', [[4, 12], [4, 30]]), sh('wall', 'drywall', [[24, 4], [24, 18], [32, 18]]), sh('wall', 'drywall', [[24, 38], [24, 24], [46, 24]]),
+    sh('wall', 'drywall', [[36, 4], [36, 18], [44, 18]]), sh('wall', 'drywall', [[48, 4], [48, 18], [56, 18]]), sh('wall', 'drywall', [[46, 38], [46, 24]]), sh('wall', 'drywall', [[51, 38], [51, 24], [56, 24]]),
+    ...wired.map((i, n) => ({ id: did(), t: 'run', k: 'cat6', pts: [[i.x, i.y], [i.x, rack.y], [rack.x, rack.y]], from: i.id, to: rack.id, auto: true, port: n + 1 }))] };
+db.designs = [{ id: 'design01', name: 'Cameras and Wi-Fi', clientId: cl('Delgado Dental').id, address: cl('Delgado Dental').address, rev: 1, createdAt: at(-2), updatedAt: at(-1), createdById: '', updatedBy: 'Alex Morgan', floors: JSON.stringify([office]),
+  share: { token: 'demodesignshare000000000', comments: true, save: true, rack: true, show: { cover: true, walls: true, rooms: true, runs: false, labels: true }, at: at(-1), by: 'Alex Morgan', sent: [] } }];
 
 // before and after photos (the Project Gallery), from the site's own stock pictures
 const up = path.join(dir, 'uploads'); fs.mkdirSync(up, { recursive: true });

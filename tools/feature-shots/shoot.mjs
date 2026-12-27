@@ -43,12 +43,15 @@ const SHOTS = {
   messages: ['/messages', 1440, 900, { before: (page) => clickText(page, 'Samir Patel') }],
   campaigns: ['/marketing/email/view?id=cmp1', 1440, 900],
   design: ['/design-center/edit?id=design01', 1440, 900, { before: (page) => page.evaluate(() => dispatchEvent(new Event('resize'))) }] /* fills the space the hidden Beta bar leaves */,
+  'design-rack': ['/design-center/edit?id=design01', 1440, 900, { before: (page) => page.click('[data-view="rack"]') }],
+  'design-price': ['/design-center/edit?id=design01', 1440, 900, { before: (page) => page.click('.dc-vt [data-view="price"]') }],
+  'design-client': [() => '/p/design/demodesignshare000000000', 390, 844, { client: true, phone: true }],
 };
 // click the smallest visible element with these words
 const clickText = (page, text) => page.evaluate((t) => { const m = [...document.querySelectorAll('a, button, li, [role=button], [data-id], div')].filter((e) => e.offsetParent && e.textContent.includes(t)); const e = m.find((x) => !m.some((o) => o !== x && x.contains(o))); (e.closest('a, button, li, [role=button], [data-id]') || e).click(); }, text);
 const want = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SHOTS);
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--hide-scrollbars', '--force-color-profile=srgb', '--lang=en-US'] });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, timeout: 90000, args: ['--hide-scrollbars', '--force-color-profile=srgb', '--lang=en-US'] });
 const settle = async (page) => { await page.waitForNetworkIdle({ idleTime: 400, timeout: 10000 }).catch(() => {}); await new Promise((r) => setTimeout(r, 700)); };
 for (const name of want) {
   const [p, w, h, o = {}] = SHOTS[name];
@@ -59,7 +62,7 @@ for (const name of want) {
   if (!o.client) await page.setCookie(...cookie.split('; ').map((c) => { const i = c.indexOf('='); return { name: c.slice(0, i), value: c.slice(i + 1), url: BASE }; }));
   await page.goto(BASE + (typeof p === 'function' ? p() : p), { waitUntil: 'load', timeout: 60000 }); await settle(page);
   // no first-run pop-ups, banners or the help chat bubble in the picture
-  await page.addStyleTag({ content: '.toast,.banner-verify,#chat-bubble,.chat-launch,[data-chat],.howto-tile,#hmSetup,.ec-note,#installBar,.mx-promo,.beta-bar{display:none!important}' }).catch(() => {});
+  await page.addStyleTag({ content: '.toast,.banner-verify,#chat-bubble,.chat-launch,[data-chat],.howto-tile,#hmSetup,.ec-note,#installBar,.mx-promo,.beta-bar,.dc-lg{display:none!important}' }).catch(() => {});
   if (o.before) await o.before(page);
   await settle(page);
   await page.screenshot({ path: path.join(OUT, name + '.webp'), type: 'webp', quality: 82 });
